@@ -1,0 +1,97 @@
+<div class="browser">
+<div class="chrome"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#4ade80"></span><div class="url"><i data-lucide="lock"></i>love.local · Under the hood</div></div>
+<div class="row" style="flex:1;min-height:0;align-items:stretch">
+  <div class="col" style="width:260px;border-right:1px solid var(--border);padding:18px 14px;gap:4px">
+    <div class="row gap-2" style="color:var(--primary);font-weight:700;font-size:20px;padding:0 8px 14px"><i data-lucide="heart"></i> Love</div>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="layers"></i>Today's deck</a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="message-circle"></i>Chats<span class="grow"></span><span class="badge badge-default">2</span></a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="user"></i>Profile</a>
+    <a class="btn btn-secondary" style="justify-content:flex-start"><i data-lucide="network"></i>Under the hood</a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="settings"></i>Settings</a>
+  </div>
+  <div class="col" style="flex:1;padding:22px 32px;gap:16px;min-width:0">
+    <div class="row between">
+      <div><div class="h2">Under the hood</div><div class="sm muted">Everything your node does, nothing hidden. Optional, never needed.</div></div>
+      <a class="btn btn-outline"><i data-lucide="send"></i>Export all (CBOR / JSON)</a>
+    </div>
+    <div class="row gap-4" style="flex:1;min-height:0;align-items:stretch">
+      <!-- left column -->
+      <div class="col gap-4" style="flex:1.35;min-width:0">
+        <div class="card" style="background:#0a0a0a;color:#fafafa;border-color:#262626;flex:1;display:flex;flex-direction:column">
+          <div class="row between" style="padding:14px 18px 0"><b class="row gap-2"><i data-lucide="network"></i>Live network</b><div class="row gap-3 xs" style="color:#a3a3a3"><span class="row gap-2"><span class="dot" style="background:#22c55e;width:8px;height:8px"></span>direct</span><span class="row gap-2"><span class="dot" style="background:#f59e0b;width:8px;height:8px"></span>relayed</span><span class="row gap-2"><span class="dot" style="background:#fafafa;width:8px;height:8px"></span>home node</span></div></div>
+          <svg viewBox="0 0 640 300" width="100%" style="flex:1;display:block">
+            <g stroke="#333" stroke-width="1.2"><line x1="320" y1="150" x2="120" y2="70"/><line x1="320" y1="150" x2="110" y2="230"/><line x1="320" y1="150" x2="520" y2="60" stroke-dasharray="5 5" stroke="#a16207"/><line x1="320" y1="150" x2="540" y2="210"/><line x1="320" y1="150" x2="320" y2="40"/><line x1="120" y1="70" x2="110" y2="230"/><line x1="320" y1="40" x2="520" y2="60"/><line x1="540" y1="210" x2="600" y2="120"/></g>
+            <line x1="320" y1="150" x2="430" y2="265" stroke="#e11d48" stroke-width="2.5"/>
+            <circle cx="320" cy="150" r="16" fill="#e11d48"/><circle cx="320" cy="150" r="26" fill="none" stroke="#e11d48" stroke-opacity=".35"/>
+            <circle cx="120" cy="70" r="9" fill="#22c55e"/><circle cx="110" cy="230" r="9" fill="#22c55e"/><circle cx="520" cy="60" r="9" fill="#f59e0b"/><circle cx="540" cy="210" r="9" fill="#22c55e"/><circle cx="320" cy="40" r="9" fill="#22c55e"/><circle cx="600" cy="120" r="6" fill="#525252"/><circle cx="430" cy="265" r="10" fill="#fafafa"/>
+            <g fill="#a3a3a3" font-size="11" font-family="ui-monospace,Menlo">
+              <text x="345" y="155">you · browser leaf</text>
+              <text x="60" y="52">anchor · RUG campus · 6 ms</text>
+              <text x="40" y="258">anchor · Hanze · 11 ms</text>
+              <text x="470" y="88">peer · relayed</text>
+              <text x="470" y="236">anchor · Delfzijl · 14 ms</text>
+              <text x="210" y="30">anchor · witness</text>
+              <text x="447" y="270">home node · Pi</text>
+            </g>
+          </svg>
+          <div class="row gap-4 xs" style="padding:0 18px 14px;color:#a3a3a3"><span>6 peers</span><span>5 direct · 1 relayed</span><span>protocol /love/sync/0</span><span>shard 841f…ff (Groningen)</span></div>
+        </div>
+        <div class="row gap-4" style="align-items:stretch">
+          <div class="card" style="flex:1"><div class="card-c" style="padding-top:14px">
+            <b class="row gap-2"><i data-lucide="activity"></i>Today's budgets</b>
+            <div class="row between sm" style="margin-top:10px"><span>Profile unlocks</span><span class="muted">31 / 40</span></div><div class="progress" style="margin-top:4px"><i style="width:77%"></i></div>
+            <div class="row between sm" style="margin-top:8px"><span>Likes</span><span class="muted">3 / 12</span></div><div class="progress" style="margin-top:4px"><i style="width:25%"></i></div>
+            <div class="row between sm" style="margin-top:8px"><span>Roses this week</span><span class="muted">0 / 1</span></div><div class="progress" style="margin-top:4px"><i style="width:0%"></i></div>
+            <div class="xs muted" style="margin-top:8px">RLN epoch 2026-12-13 · proofs precomputed: 14</div>
+          </div></div>
+          <div class="card" style="flex:1"><div class="card-c" style="padding-top:14px">
+            <div class="row between"><b class="row gap-2"><i data-lucide="server"></i>Help the network</b><div class="switch on"></div></div>
+            <div class="row gap-4" style="margin-top:12px"><div><div class="h2">2.1 GB</div><div class="xs muted">relayed this month</div></div><div><div class="h2">340</div><div class="xs muted">people helped</div></div></div>
+            <div class="row between sm" style="margin-top:10px"><span>Monthly cap</span><span class="muted">20 GB</span></div><div class="progress" style="margin-top:4px"><i style="width:11%"></i></div>
+            <div class="xs muted" style="margin-top:8px">Runs on your home node, never on battery</div>
+          </div></div>
+        </div>
+      </div>
+      <!-- right column -->
+      <div class="col gap-3" style="flex:1;min-width:0">
+        <div class="card"><div class="card-c" style="padding-top:14px">
+          <div class="row between"><b class="row gap-2"><i data-lucide="key-round"></i>Identity</b><span class="badge badge-outline kbd">did:love:EKx9…q3Fz</span></div>
+          <div class="col gap-2 kbd" style="margin-top:12px;font-size:12px">
+            <div class="row between"><span>#0 inception</span><span class="muted">2026-09-02 · next key committed</span></div>
+            <div class="row between"><span>#1 add device · phone</span><span class="muted">P-256 · Secure Enclave</span></div>
+            <div class="row between"><span>#2 add device · Pi</span><span class="muted">P-256 · TPM</span></div>
+            <div class="row between"><span>#3 add device · this browser</span><span class="muted">WebCrypto · non-extractable</span></div>
+          </div>
+          <div class="xs muted" style="margin-top:10px">5 witness receipts · no duplicity seen</div>
+        </div></div>
+        <div class="card"><div class="card-c" style="padding-top:14px">
+          <div class="row between"><b class="row gap-2"><i data-lucide="shield-check"></i>Verification proof</b><a class="btn btn-outline" style="height:30px;padding:0 10px;font-size:12px">Re-verify</a></div>
+          <div class="col gap-2 sm" style="margin-top:10px">
+            <div class="row between"><span class="muted">Proves</span><span>real adult, 18+, one card per person</span></div>
+            <div class="row between"><span class="muted">System</span><span class="kbd">Groth16 · BN254</span></div>
+            <div class="row between"><span class="muted">Registry root</span><span class="kbd">epoch 48211 · 7c1e…09b2</span></div>
+            <div class="row between"><span class="muted">Status</span><span style="color:var(--success)">valid</span></div>
+          </div>
+        </div></div>
+        <div class="card"><div class="card-c" style="padding-top:14px">
+          <div class="row between"><b class="row gap-2"><i data-lucide="cpu"></i>Your ranking model</b><a class="btn btn-ghost" style="height:30px;padding:0 10px;font-size:12px">Reset</a></div>
+          <div class="xs muted" style="margin-top:2px">Lives only on your devices</div>
+          <div class="col gap-2 sm" style="margin-top:10px">
+            <div class="row gap-3"><span style="width:130px">Intent fit</span><div class="progress grow"><i style="width:82%"></i></div></div>
+            <div class="row gap-3"><span style="width:130px">Shared languages</span><div class="progress grow"><i style="width:55%"></i></div></div>
+            <div class="row gap-3"><span style="width:130px">Prompt overlap</span><div class="progress grow"><i style="width:40%"></i></div></div>
+            <div class="row gap-3"><span style="width:130px">Exploration</span><div class="progress grow"><i style="width:15%"></i></div></div>
+          </div>
+        </div></div>
+        <div class="card"><div class="card-c" style="padding-top:14px">
+          <div class="row between"><b class="row gap-2"><i data-lucide="flag"></i>Labelers you trust</b><a class="btn btn-ghost" style="height:30px;padding:0 10px;font-size:12px">Add</a></div>
+          <div class="col gap-2 sm" style="margin-top:10px">
+            <div class="row between"><span>Love community labeler</span><div class="switch on"></div></div>
+            <div class="row between"><span>COC Groningen</span><div class="switch on"></div></div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>

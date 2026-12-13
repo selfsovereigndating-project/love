@@ -1,0 +1,61 @@
+<div class="browser">
+<div class="chrome"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#4ade80"></span><div class="url"><i data-lucide="lock"></i>love.local · Travel mode</div></div>
+<div class="row" style="flex:1;min-height:0;align-items:stretch">
+  <div class="col" style="width:260px;border-right:1px solid var(--border);padding:18px 14px;gap:4px">
+    <div class="row gap-2" style="color:var(--primary);font-weight:700;font-size:20px;padding:0 8px 14px"><i data-lucide="heart"></i> Love</div>
+    <a class="btn btn-secondary" style="justify-content:flex-start"><i data-lucide="layers"></i>Today's deck</a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="message-circle"></i>Chats</a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="user"></i>Profile</a>
+    <a class="btn btn-ghost" style="justify-content:flex-start"><i data-lucide="settings"></i>Settings</a>
+  </div>
+  <div class="col" style="flex:1;padding:22px 32px;gap:16px;min-width:0">
+    <div><div class="h2 row gap-2"><i data-lucide="map-pin"></i>Travel mode</div><div class="sm muted">Look around somewhere else before you go. Your real location is never used or shared.</div></div>
+    <div class="row gap-4" style="flex:1;min-height:0;align-items:stretch">
+      <!-- map -->
+      <div class="card col" style="flex:1.4;overflow:hidden">
+        <div style="padding:14px 16px"><div class="input" style="color:var(--foreground)"><i data-lucide="search" class="muted"></i>Utrecht</div></div>
+        <div style="flex:1;position:relative;background:#eef2f3;overflow:hidden">
+          <svg viewBox="0 0 700 460" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0">
+            <path d="M0 300 C120 260 200 330 320 290 S520 230 700 270 L700 460 L0 460Z" fill="#dfe7e9"/>
+            <path d="M-20 120 C140 160 260 90 420 140 S620 200 720 160" stroke="#bfdbfe" stroke-width="18" fill="none"/>
+            <g stroke="#d4d4d4" stroke-width="3" fill="none"><path d="M60 0 L180 460"/><path d="M420 0 L360 460"/><path d="M0 380 L700 330"/><path d="M0 60 L700 30"/></g>
+            <g fill="none" stroke="#e11d48" stroke-width="2">
+              <polygon points="350,120 410,155 410,225 350,260 290,225 290,155" fill="rgba(225,29,72,.12)"/>
+              <polygon points="410,225 470,260 470,330 410,365 350,330 350,260" fill="rgba(225,29,72,.05)" stroke-opacity=".5"/>
+              <polygon points="290,225 350,260 350,330 290,365 230,330 230,260" fill="rgba(225,29,72,.05)" stroke-opacity=".5"/>
+              <polygon points="230,120 290,155 290,225 230,260 170,225 170,155" fill="rgba(225,29,72,.05)" stroke-opacity=".5"/>
+              <polygon points="470,120 530,155 530,225 470,260 410,225 410,155" fill="rgba(225,29,72,.05)" stroke-opacity=".5"/>
+            </g>
+            <circle cx="350" cy="190" r="140" fill="none" stroke="#e11d48" stroke-dasharray="6 6" stroke-opacity=".6"/>
+            <text x="318" y="196" font-size="15" font-weight="600" fill="#0a0a0a" font-family="Inter,system-ui">Utrecht</text>
+          </svg>
+          <div class="badge" style="position:absolute;left:14px;bottom:14px;background:#fff;border-color:var(--border);height:28px">Areas are ≈ 36 km² hexagons, never exact points</div>
+        </div>
+      </div>
+      <!-- settings -->
+      <div class="col gap-3" style="flex:1;min-width:0">
+        <div class="card"><div class="card-c" style="padding-top:16px">
+          <b>When will you be there?</b>
+          <div class="row gap-2" style="margin-top:10px"><div class="input grow" style="color:var(--foreground)"><i data-lucide="timer" class="muted"></i>Fri 9 Jan</div><span class="muted">→</span><div class="input grow" style="color:var(--foreground)">Sun 11 Jan</div></div>
+          <div class="row between sm" style="margin-top:14px"><span>Distance around Utrecht</span><span class="muted">25 km</span></div>
+          <div class="progress" style="margin-top:6px"><i style="width:35%"></i></div>
+        </div></div>
+        <div class="card"><div class="card-c" style="padding-top:16px">
+          <b>Who sees you there?</b>
+          <div class="col gap-2" style="margin-top:10px">
+            <div class="row gap-3" style="border:2px solid var(--primary);border-radius:10px;padding:10px 12px"><span style="width:16px;height:16px;border-radius:50%;border:5px solid var(--primary);flex:none"></span><div class="sm"><b>Nobody yet, I'm just looking</b><div class="xs muted">You browse Utrecht; your card stays in Groningen</div></div></div>
+            <div class="row gap-3" style="border:1px solid var(--border);border-radius:10px;padding:10px 12px"><span style="width:16px;height:16px;border-radius:50%;border:1px solid var(--ring);flex:none"></span><div class="sm"><b>Move my card to Utrecht for those days</b><div class="xs muted">Labelled "Visiting 9–11 Jan" · moves back to Groningen after</div></div></div>
+          </div>
+        </div></div>
+        <div class="card"><div class="card-c" style="padding-top:16px">
+          <div class="row between"><b>Utrecht right now</b><span class="badge badge-outline" style="color:var(--success);border-color:#bbf7d0">Open</span></div>
+          <div class="row gap-4" style="margin-top:10px"><div><div class="h2">2,870</div><div class="xs muted">verified nearby</div></div><div><div class="h2">412</div><div class="xs muted">match your preferences</div></div></div>
+          <div class="xs muted" style="margin-top:8px">Uses today's likes and unlocks, same as at home</div>
+        </div></div>
+        <div class="grow"></div>
+        <div class="row gap-2"><a class="btn btn-outline btn-lg">Cancel</a><a class="btn btn-default btn-lg grow"><i data-lucide="map-pin"></i>Browse Utrecht</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>

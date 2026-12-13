@@ -1,0 +1,31 @@
+<div class="phone">
+{{status}}
+<div class="screen" style="gap:12px">
+  <div class="row gap-2"><a class="btn btn-ghost btn-icon"><i data-lucide="chevron-left"></i></a><div class="h2">Under the hood</div></div>
+  <div class="card" style="background:#0a0a0a;color:#fafafa;border-color:#262626">
+    <svg viewBox="0 0 350 150" width="100%" height="150" style="display:block">
+      <g stroke="#404040" stroke-width="1.5"><line x1="175" y1="75" x2="60" y2="35"/><line x1="175" y1="75" x2="70" y2="120"/><line x1="175" y1="75" x2="290" y2="40" stroke-dasharray="4 4"/><line x1="175" y1="75" x2="300" y2="115"/><line x1="60" y1="35" x2="70" y2="120"/></g>
+      <g stroke="#e11d48" stroke-width="2"><line x1="175" y1="75" x2="250" y2="128"/></g>
+      <circle cx="175" cy="75" r="11" fill="#e11d48"/><circle cx="60" cy="35" r="7" fill="#22c55e"/><circle cx="70" cy="120" r="7" fill="#22c55e"/><circle cx="290" cy="40" r="7" fill="#f59e0b"/><circle cx="300" cy="115" r="7" fill="#22c55e"/><circle cx="250" cy="128" r="8" fill="#fafafa"/>
+      <g fill="#a3a3a3" font-size="10" font-family="ui-monospace,Menlo"><text x="150" y="100">you · leaf</text><text x="20" y="22">anchor · 9 ms</text><text x="20" y="143">anchor · 14 ms</text><text x="250" y="27">relayed</text><text x="290" y="100">anchor</text><text x="165" y="148">home node · Pi</text></g>
+    </svg>
+    <div class="row gap-3 xs" style="padding:0 14px 12px;color:#a3a3a3"><span>6 peers</span><span>5 direct · 1 relayed</span><span>NAT: port-restricted</span></div>
+  </div>
+  <div class="card"><div class="card-c" style="padding-top:14px">
+    <div class="row between"><span class="row gap-2"><i data-lucide="key-round"></i><b>Identity</b></span><span class="badge badge-outline kbd">did:love:EKx9…q3Fz</span></div>
+    <div class="row between sm muted" style="margin-top:8px"><span>Key events</span><span>4 · 3 devices · 5 witnesses</span></div>
+    <div class="sep" style="margin:12px 0"></div>
+    <div class="row between"><span class="row gap-2"><i data-lucide="shield-check"></i><b>Verification proof</b></span><a class="btn btn-outline" style="height:30px;padding:0 10px;font-size:12px">Re-verify</a></div>
+    <div class="row between sm muted" style="margin-top:8px"><span>Groth16 · epoch 48211</span><span style="color:var(--success)">valid</span></div>
+  </div></div>
+  <div class="card"><div class="card-c" style="padding-top:14px">
+    <b class="row gap-2"><i data-lucide="activity"></i>Today's budgets</b>
+    <div class="row between sm" style="margin-top:10px"><span>Profile unlocks</span><span class="muted">31 / 40</span></div><div class="progress" style="margin-top:4px"><i style="width:77%"></i></div>
+    <div class="row between sm" style="margin-top:10px"><span>Likes</span><span class="muted">3 / 12</span></div><div class="progress" style="margin-top:4px"><i style="width:25%"></i></div>
+  </div></div>
+  <div class="card"><div class="card-c row gap-3" style="padding-top:14px">
+    <i data-lucide="server"></i><div class="grow"><b>Help the network</b><div class="xs muted">Relayed 2.1 GB for 340 people this month · cap 20 GB</div></div><div class="switch on"></div>
+  </div></div>
+</div>
+{{home}}
+</div>
