@@ -80,7 +80,7 @@ mob("07-focus-full", "Focus", [center("layers", "7 of 7 open", "Close one to see
 # ---------- 08 budget empty ----------
 bud = (center("heart", "That was today's last like", "Likes are limited to 12 a day so each one means something. They come back tomorrow at 06:00.") +
        card("Today", "activity", slider("Likes", "12 / 12", 100) + slider("Profile unlocks", "31 / 40", 77) + slider("Roses this week", "1 / 1", 100)) +
-       alert("info", "You can still read and reply to every chat. Limits are enforced by the protocol, not sold: there is no way to buy more."))
+       alert("info", "You can still read and reply to every chat. Limits are enforced by the protocol and set by a vote of verified people, not sold: there is no way to buy more."))
 web("08-budget-empty", "love.local · Today's deck", "", raw=f'<div class="col gap-3" style="max-width:600px;margin:0 auto;width:100%">{bud}</div>')
 mob("08-budget-empty", "", raw=f'<div class="col gap-3" style="padding-top:20px">{bud}</div>', nav="deck")
 
@@ -396,5 +396,68 @@ mob("48-dutch-welcome", "", raw='<div class="row gap-2" style="color:var(--prima
     '<div class="photo" style="height:300px;border-radius:24px;margin-top:20px"><div class="silhouette" style="left:32%;width:52%"></div><div class="silhouette" style="left:68%;width:52%;opacity:.8"></div></div>' +
     '<div class="h1" style="margin-top:24px">Daten zonder bedrijf ertussen.</div><p class="muted" style="margin-top:8px;font-size:15px">Echte, geverifieerde mensen bij jou in de buurt. Geen advertenties, geen betaalde boosts. We hopen dat je samen vertrekt.</p>',
     bottom=btn("Aan de slag", icon="chevron-right", lg=True, style="width:100%") + btn("Eerst rondkijken", "ghost", "eye", lg=True, style="width:100%;margin-top:6px"))
+
+# ---------- 49 / 50 limit governance: vote and results ----------
+def optgrid(cur, picks, cols=4):
+    """the eleven deterministic proposals for one limit; picks = approved steps (0 = keep)"""
+    cells = []
+    for st in [0, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5]:
+        m = round(cur * 1000 * (100 + st) / 100)
+        lab = "Keep" if st == 0 else f"{st:+d} %".replace("-", "−")
+        shown = max(1, (m + 500) // 1000)
+        on = st in picks
+        sty = ("border:2px solid var(--primary);background:#fff1f2" if on else "border:1px solid var(--border)")
+        tick = I("check", "width:12px;height:12px;color:var(--primary)") if on else ""
+        cells.append(f'<div style="{sty};border-radius:10px;padding:6px 8px;{"grid-column:span 2;" if st == 0 else ""}">'
+                     f'<div class="row between xs"><b>{lab}</b>{tick}</div><div style="font-weight:650;font-size:17px;line-height:1.2">{shown}</div><div class="xs muted">{m / 1000:.3f}</div></div>')
+    return f'<div style="display:grid;grid-template-columns:repeat({cols},1fr);gap:6px">{"".join(cells)}</div>'
+
+def quorum(pct, label="Turnout so far"):
+    mark = '<i style="position:absolute;left:60%;top:-3px;bottom:-3px;width:2px;background:var(--foreground)"></i>'
+    return (f'<div class="row between sm"><span>{label}</span><b>{pct} %</b></div>'
+            f'<div class="progress" style="margin-top:6px;position:relative;overflow:visible">{mark}<i style="width:{pct}%"></i></div>'
+            '<div class="row between xs muted" style="margin-top:4px"><span>48,210 verified people can vote</span><span>quorum 60 %</span></div>')
+
+gv_period = card("Period 2 · March–April 2027", "calendar-clock",
+                 '<div class="sm muted">Ballot closes in 12 days. Results apply from 1 May.</div>' + gap(10) + quorum(47))
+gv_likes = card("Likes · now 12 a day", "heart",
+                '<div class="xs muted" style="margin-bottom:8px">Approve every option you can live with. Stored as 12.360 since the last vote; the bold number is what you\'d get each day.</div>'
+                + optgrid(12.36, {0, 1, 2}) + gap(8) + '<div class="xs muted">You approve <b>Keep</b>, <b>+1 %</b> and <b>+2 %</b>. Keep and +1 % stay at 12 a day; +2 % would make it 13.</div>',
+                badge("Not cast yet", "outline"))
+gv_unlocks = card("Profile unlocks · now 40 a day", "eye", optgrid(40, {0, -1}), badge("Cast", "secondary"))
+gv_rest = card("Other limits", "scale",
+               lrow(ic("flower-2", "#fff1f2", "#be123c"), "Roses · 1 a week", "Cast: Keep", badge("Cast", "secondary")) +
+               lrow(ic("layers"), "Open conversations · 7 per mode", "Not cast yet", btn("Vote", "outline", style="height:30px;font-size:12px")) +
+               lrow(ic("flag"), "Reports · 10 a day", "Not cast yet", btn("Vote", "outline", style="height:30px;font-size:12px")))
+gv_rules = card("How this vote works", "info",
+                '<div class="sm muted">One verified person, one vote per limit. The protocol writes the ballot: keep, or a change of up to 5 % either way. '
+                'A limit changes only if 60 % of verified people vote on it. The most-approved option wins; ties go to the smaller change. Six votes a year. Nobody can vote for you.</div>')
+gv_priv = alert("shield-check", "<b>Anonymous.</b> Your ballot proves you're one verified person, not which one. One ballot per limit, and it's final.")
+web("49-gov-vote", "love.local · Limits and voting", "Vote on the limits", "The limits belong to the people who live with them",
+    [gv_likes, gv_unlocks], [gv_period, gv_rest, gv_rules, gv_priv], btn("Cast ballot for Likes", icon="vote"), nav="settings")
+mob("49-gov-vote", "Vote on the limits", [gv_period, gv_likes, gv_rest, gv_priv], nav="settings",
+    bottom=btn("Cast ballot for Likes", icon="vote", lg=True, style="width:100%"))
+
+def res(icon_, name, turnout, ok, outcome, sub):
+    tag = (badge(I("circle-check", "width:12px;height:12px") + f"{turnout} %", "secondary") if ok
+           else badge(I("circle-x", "width:12px;height:12px") + f"{turnout} %", "outline"))
+    return lrow(ic(icon_), f"{name}: {outcome}", sub, tag)
+
+gr_list = card("Period 1 · January–February 2027", "check-check",
+               res("heart", "Likes", 63, True, "+3 %", "12.000 → 12.360 · still 12 a day") +
+               res("eye", "Profile unlocks", 61, True, "keep", "40 a day") +
+               res("flower-2", "Roses", 66, True, "+5 %", "1.000 → 1.050 · still 1 a week") +
+               res("layers", "Open conversations", 58, False, "no change", "Quorum of 60 % not reached") +
+               res("flag", "Reports", 52, False, "no change", "Quorum of 60 % not reached"))
+bars = "".join(slider(l, f"{v} %", v) for l, v in [("+3 %", 48), ("+2 %", 44), ("Keep", 41), ("+5 %", 29), ("−1 %", 9)])
+gr_likes = card("Likes: approvals", "chart-column", bars + '<div class="xs muted" style="margin-top:6px">Share of 30,372 ballots that approved each option. Others under 5 %.</div>')
+gr_tally = card("Checked on this phone", "badge-check",
+                lrow(ic("users-round", "#dcfce7", "var(--success)"), "Tally signed by 7 of 9 witnesses", "Root 4f1c…9b02") +
+                lrow(ic("hash", "#dcfce7", "var(--success)"), "200 random ballots verified", "Proofs and nullifiers valid") +
+                lrow(ic("terminal"), "Recompute it yourself", "lovectl gov tally 2027-1"))
+gr_note = alert("info", "New values applied on 1 March. Votes are counted by every node the same way; the foundation can't change or veto them.")
+web("50-gov-results", "love.local · Limits and voting", "Vote results", "Period 1 of 2027 · 48,210 verified people could vote",
+    [gr_list, gr_likes], [gr_tally, gr_note], nav="settings")
+mob("50-gov-results", "Vote results", [gr_list, gr_tally, gr_note], nav="settings")
 
 print("generated")
