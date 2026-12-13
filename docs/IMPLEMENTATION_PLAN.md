@@ -1,0 +1,501 @@
+# Love: implementation plan
+
+> Companion to [PLAN.md](PLAN.md) (v0.4). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
+> Status: v0.2, 2026-12-13. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+
+---
+
+## 0. How to read and use this plan
+
+### 0.1 Task IDs and format
+Each task has an ID `P<phase>.<workstream>.<n>` (for example `P1.NET.3`). In every table:
+- **Needs:** tasks that must be done first. A short ID (`DISC.5`) means the same phase; a task from another phase carries its prefix (`P1.DISC.5`). `—` means nothing blocks it.
+- **Size:** S ≤ 2 volunteer-weeks, M ≤ 6, L ≤ 12, XL means split it before starting. One volunteer-week is about 10 hours.
+- **Done when:** a check that can be verified. Each one ends in a merged PR, a test in CI, or a published measurement.
+
+Tasks map one-to-one onto issues in the tracker. Milestones map onto phases. Epics map onto workstreams.
+
+### 0.2 Workstreams
+| Code | Workstream | Lead role (PLAN §13.4) |
+|---|---|---|
+| GOV | Foundation, legal, funding, community | trust and safety / community lead |
+| SPEC | LP documents, test vectors, conformance | protocol lead |
+| ID | Identity, KEL, devices, backup | protocol + crypto |
+| ZK | Personhood registration, binding, RLN | crypto |
+| NET | Transport, overlay, NAT ladder, relays, bootstrap | protocol |
+| DATA | Records, blobs, encryption, local store | protocol |
+| DISC | Shards, stubs, sync, locked media | protocol |
+| MSG | Likes, mailboxes, push, MLS chat, calls | protocol + crypto |
+| SDK | FFI, bindings, packaging, docs | SDK / devrel |
+| APP | Flutter app | app |
+| UX | Research, design system, usability, accessibility | design |
+| SAFE | Labelers, reports, copilot, nudity shield | trust and safety |
+| QA | Simulation, NAT lab, device lab, chaos, fuzzing | everyone, owned by protocol lead |
+| SEC | Threat model, formal models, audits, supply chain | crypto |
+| OPS | Anchors, push gateways, releases, signing | protocol + community |
+
+### 0.3 Definition of done (every code task)
+1. Code merged to `main` with review by one maintainer, or **two** for anything under `love-crypto`, `love-zk`, `love-identity`, `love-media`, `love-chat` or `love-mailbox`, or any other crypto code.
+2. Unit tests plus property tests where state machines or parsers are involved. Fuzz target for every decoder.
+3. Wire-visible behaviour is described in the matching LP document, with test vectors.
+4. Public API documented. A changelog entry.
+5. CI is green on the Tier 1 matrix (§0.5).
+
+### 0.4 Repository layout (monorepo)
+```
+love/
+├─ spec/                 LP-n documents (Markdown + CDDL), test vectors (JSON + CBOR hex)
+├─ core/                 Rust workspace
+│  ├─ love-proto/        CDDL → generated types; dCBOR; COSE helpers
+│  ├─ love-crypto/       thin wrappers: Ed25519, P-256, X-Wing, HPKE, AEAD, BLAKE3 (no new primitives)
+│  ├─ love-identity/     AID, KEL, devices, backup
+│  ├─ love-zk/           circuits (separate dir), provers, verifiers, registry tree
+│  ├─ love-net/          rust-libp2p composition, NAT ladder, relays, endpoint records
+│  ├─ love-store/        SQLCipher store, blob store, migrations
+│  ├─ love-discovery/    shards, stubs, sync, ranking hooks
+│  ├─ love-media/        chunking, encryption, locked media, key release
+│  ├─ love-mailbox/      intro inbox, conversation inboxes, push capabilities
+│  ├─ love-chat/         OpenMLS integration
+│  ├─ love-call/         WebRTC stack wrapper, call signalling
+│  ├─ love-node/         the node: composes everything, event bus, config
+│  └─ love-ffi/          UniFFI, C ABI, wasm-bindgen, napi-rs facades
+├─ daemon/               `loved` (home node / anchor) and `lovectl`
+├─ gateway/              push gateway (stateless)
+├─ bindings/             generated + hand-written idiomatic layers per language
+├─ app/                  Flutter app (flutter_rust_bridge)
+├─ sim/                  Shadow configs, scenario scripts, NAT lab (netns)
+├─ docs/                 contributor guide, architecture, ADRs (docs/adr/NNNN-*.md)
+└─ tools/                release, signing, reproducibility checks
+```
+
+### 0.5 CI matrix
+- **Tier 1, every PR:** Linux x86_64 (glibc, musl), macOS arm64, Windows x86_64, Android arm64 (cross build + emulator tests), iOS (sim build), wasm32 (headless Chrome + Firefox), FreeBSD (Cirrus CI).
+- **Nightly:** Linux aarch64, Windows arm64, OpenBSD and NetBSD (QEMU or sourcehut), interop matrix, Shadow smoke scenario (1 k nodes), fuzzing (≥ 1 CPU-hour per target), reproducibility check.
+- **Gates:** `cargo deny` (licenses: permissive only), `cargo vet`, clippy `-D warnings`, `unsafe` only in `love-ffi` and listed exceptions.
+
+### 0.6 Version and branch policy
+`main` is always releasable to testnet. Feature flags live in local config, never remote. Pre-1.0 wire versions are `0.x` and may break with a migration note. From spec 1.0 on, two majors stay supported for 12 months (PLAN §7).
+
+---
+
+## 1. Phase 0 · Foundations and spikes (M0–M3)
+
+**Goal:** a legal home, a working contributor setup, and **measured answers** to the seven riskiest technical questions before anyone writes production code.
+**Demo at the end:** a public "spike report" with numbers, plus a recorded walkthrough of each prototype.
+
+### P0.GOV: foundation and community
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P0.GOV.1 | Draft stichting statutes with the charter clauses (PLAN §1.3, §13.2); notary; KvK registration in Groningen | — | M | stichting registered, board of ≥ 3 named |
+| P0.GOV.2 | Bank account; Open Collective / Liberapay pages | GOV.1 | S | first donation can be received |
+| P0.GOV.3 | ANBI application | GOV.1 | S | application filed |
+| P0.GOV.4 | D-U-N-S number; Apple and Google organization developer accounts | GOV.1 | S | both accounts active |
+| P0.GOV.5 | Code of conduct, contributor guide, governance doc (maintainers, two-reviewer rule, decision records) | — | S | merged in `docs/` |
+| P0.GOV.6 | Patent non-assertion pledge text; contributor sign-off flow (DCO-style) | — | S | CI checks sign-off on every PR |
+| P0.GOV.7 | First NLnet / NGI Zero grant proposal covering Phase 1 milestones (§9) | SPEC.1 | M | proposal submitted |
+| P0.GOV.8 | Trademark clearance search for "Love" (dating, classes 9, 38, 42, 45) and domain choice | — | S | written result; domain registered by the stichting |
+| P0.GOV.9 | Academic outreach: RUG and Hanze (theses, campus anchors), Radboud / CWI (crypto review) | — | S | ≥ 1 thesis topic posted, ≥ 1 review contact |
+
+### P0.SPEC: process and skeletons
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P0.SPEC.1 | **LP-1: process** (states draft → last call → final; editors; rough consensus; numbering) | — | S | LP-1 merged |
+| P0.SPEC.2 | LP skeletons with scope and open questions: LP-10, 20, 21, 30, 31, 32, 40, 41, 50, 51, 52, 53 (calls), 60, 70 | SPEC.1 | M | all skeletons merged |
+| P0.SPEC.3 | Test-vector format (JSON wrapper, CBOR hex, expected outcomes) and a runner stub | — | S | runner passes on a sample vector |
+
+### P0.SEC: threat model and decision records
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P0.SEC.1 | Threat model v1 (PLAN §11.1 expanded into attack trees per adversary) | — | M | `docs/threat-model.md` reviewed by 2 people |
+| P0.SEC.2 | ADR template; first ADRs: monorepo, Rust core, Flutter, dCBOR/COSE, 0BSD/CC0 | — | S | ADR 0001–0005 merged |
+| P0.SEC.3 | Dependency policy (allowed licenses, vetting, pinning) wired into CI | QA.1 | S | `cargo deny` + `cargo vet` gate active |
+
+### P0.QA: infrastructure
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P0.QA.1 | Monorepo scaffold, CI matrix (§0.5) on a hello-world crate + FFI + Flutter shell | — | M | all Tier 1 targets green |
+| P0.QA.2 | NAT lab: Linux network namespaces emulating full-cone, restricted, port-restricted, symmetric NAT, CGNAT and IPv6-only + NAT64 | — | M | scripted topologies, documented |
+| P0.QA.3 | Device lab: €150 Android, 4-year-old iPhone, Pixel 6a, Raspberry Pi 4; battery and memory harness | GOV.2 | S | harness logs battery and RSS per test |
+| P0.QA.4 | Shadow simulator bootstrapped with 2 dummy nodes running real binaries | QA.1 | S | Shadow run in nightly CI |
+
+### P0.SPK: the seven spikes (throwaway code, real numbers)
+Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others, and ends with a two-page report: method, numbers, recommendation, fallback. Reports go to `docs/spikes/`.
+
+| ID | Question | Method | Go criterion | Fallback |
+|---|---|---|---|---|
+| P0.SPK.1 | **rust-libp2p or iroh?** | Same echo-and-file app on both; run on the NAT lab and 20 real networks (campus eduroam; KPN, Odido and VodafoneZiggo mobile; home routers; hotel and corporate Wi-Fi) | direct-connect rate ≥ 70 % overall; time to first byte < 2 s p95; idle battery < 1 %/h on phones | pick the better one; if neither meets the bar, relay-first design with opportunistic upgrade |
+| P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read Dutch and German ID cards and passports over NFC; prove on 3 reference phones; plus an RLN proof. Compare Groth16 (needs a per-circuit trusted setup) with a universal-setup system | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
+| P0.SPK.3 | **MLS in the iOS push extension** | OpenMLS decrypt of a queued message inside a Notification Service Extension | peak memory under the extension limit with ≥ 30 % headroom; < 2 s | lighter "notification key" ratchet just for previews |
+| P0.SPK.4 | **Film pipeline** | 15 s capture → H.264 720p → chunk → encrypt → seed on 2 nodes → play on a third | first frame < 1 s on Wi-Fi, < 1.5 s on 4G | lower bitrate, poster frame first |
+| P0.SPK.5 | **Flutter + Rust everywhere** | flutter_rust_bridge shell calling a Rust async API and receiving an event stream on iOS, Android, macOS, Windows, Linux, Web; FreeBSD daemon build | builds and runs on all; cold start < 1.5 s on mid-range phone | per-platform bridge workarounds documented |
+| P0.SPK.6 | **Content-free push** | Prototype gateway; APNs + FCM + UnifiedPush; wake → fetch → local notification | p95 < 5 s from mailbox write to visible notification | longer polling windows on Android without push |
+| P0.SPK.7 | **Video date** | WebRTC call between two phones on mobile networks, TURN on a self-hosted anchor; CallKit + PushKit on iOS, ConnectionService on Android; pick the core's Rust WebRTC stack (str0m or webrtc-rs) | ringing < 3 s p95; ≥ 95 % calls connect; Apple's VoIP rules satisfied | audio-first calls; call only when both apps are open |
+
+### P0.UX: research
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P0.UX.1 | 20 interviews in Groningen (6 aged 60+, international students, LGBTQ+, ENM, women who left mainstream apps) | — | M | synthesis doc with top 10 needs and fears |
+| P0.UX.2 | Paper and Figma prototypes: onboarding (verified and look-around), deck, match, chat, call | UX.1 | M | 8 moderated tests; changes logged |
+| P0.UX.3 | Brand basics for "Love": wordmark, colours, type, tone-of-voice guide (honest, warm, no dark patterns) | UX.1 | S | brand sheet in `docs/brand/` |
+
+### Phase 0 exit gate
+- [ ] All seven spike reports published with a go or a named fallback.
+- [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
+- [ ] Stichting registered, developer accounts active, first grant proposal submitted.
+- [ ] CI green on the Tier 1 matrix; NAT lab and device lab usable by any contributor.
+- [ ] At least 4 core maintainers (PLAN §13.4) and a named owner for every Phase 1 workstream; staffing checked against §8.1.
+
+---
+
+## 2. Phase 1 · Protocol core and SDK alpha (M3–M12)
+
+**Goal:** a working, verifiable protocol with no app: identities, connectivity, personhood, discovery, likes, chat and call signalling, usable from the CLI and the Tier 1 SDKs.
+**Demo at the end:** two laptops behind different NATs find each other, verify with real ID cards, see each other's stubs, unlock locked media, match, chat and call, **with no server anywhere**. Shadow passes at 10 k nodes.
+
+**Build order (critical path):** DATA → (ID ∥ NET) → ZK → (DISC ∥ MSG) → SDK. Work in parallel wherever **Needs** allows.
+
+### P1.DATA: records, crypto wrappers, store (LP-10)
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.DATA.1 | `love-proto`: CDDL schemas for all records in LP skeletons; codegen to Rust types; dCBOR encoder/decoder with canonical checks | P0.SPEC.2 | M | round-trip property tests; non-canonical input rejected; fuzz target |
+| P1.DATA.2 | `love-crypto`: wrappers for Ed25519, P-256 (ES256), X-Wing, HPKE, ChaCha20-Poly1305 and AES-256-GCM, BLAKE3, with zeroize on secrets (Poseidon lives with the circuits in `love-zk`) | — | M | known-answer tests from upstream vectors; no new primitives |
+| P1.DATA.3 | COSE_Sign1 and COSE_Encrypt helpers; signature domain separation labels per record type | DATA.1, DATA.2 | S | cross-record signature reuse is impossible (negative tests) |
+| P1.DATA.4 | Content-addressed blobs: chunking, BLAKE3 tree (verified streaming), range fetch | DATA.2 | M | corrupted chunk detected at first byte of bad chunk |
+| P1.DATA.5 | `love-store`: SQLCipher DB, schema migrations, blob store with quotas and GC, key from secure hardware wrap | DATA.1 | M | crash-safety tests (kill -9 during write); migration tests |
+| P1.DATA.6 | Expiry, tombstones and replacement rules (sequence numbers, latest-wins) | DATA.1 | S | LP-10 draft with vectors |
+
+### P1.ID: identity (LP-30)
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.ID.1 | Inception event with pre-rotation commitment; AID derivation | DATA.3 | M | vectors; AID is stable across encodings |
+| P1.ID.2 | Rotation, device delegation, revocation and deletion events; KEL validation state machine | ID.1 | L | property test: random event sequences never accept an invalid KEL |
+| P1.ID.3 | Witness receipts; duplicity detection (two events at same sequence) | ID.2, NET.4 | M | forked KEL detected and flagged in tests |
+| P1.ID.4 | Device keys in secure hardware: Secure Enclave, StrongBox/Keystore, TPM (Windows), Keychain (macOS), WebCrypto non-extractable | ID.2 | L | sign through each platform keystore in CI or device lab |
+| P1.ID.5 | QR device linking (new device shows QR, old device signs delegation over a direct or relayed session) | ID.2, NET.3 | M | link across two NATs in NAT lab |
+| P1.ID.6 | Encrypted backup: passkey PRF and passphrase (Argon2id) modes; export/import | ID.2 | M | restore on a fresh device reproduces AID and devices |
+| P1.ID.7 | Printed recovery card (pre-rotation key as words + QR) and recovery rotation | ID.2 | S | recovery after "all devices lost" test |
+| P1.ID.8 | `did:love` resolver (LP-30 appendix) | ID.2 | S | resolves to a DID document; universal-resolver style test |
+
+### P1.NET: transport and overlay (LP-20, LP-21)
+Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
+
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.NET.1 | QUIC transport with node keys bound to TLS raw public keys; TCP/TLS + WebSocket fallback on 443 | DATA.2 | M | connects in all NAT-lab topologies with relay |
+| P1.NET.2 | Kademlia DHT with S/Kademlia disjoint lookups and IP/ASN diversity limits; phones run client mode only | NET.1 | L | eclipse scenario in Shadow fails to isolate target |
+| P1.NET.3 | Connectivity ladder: mDNS, UPnP/NAT-PMP/PCP, IPv6, AutoNAT, hole punching (DCUtR-style), bounded hard-NAT port probing, relay v2; path upgrade from relayed to direct | NET.1 | L | NAT-lab matrix: 100 % reachability; direct rate logged per topology |
+| P1.NET.4 | Endpoint records (signed, TTL ≤ 1 h) published in the DHT; Mainline DHT (pkarr-style) fallback publication | NET.2, ID.2 | M | resolve a peer with Kademlia disabled |
+| P1.NET.5 | Bootstrap: compiled anchor list, DNS TXT seeds, Mainline DHT rendezvous key, LAN, invite links/QR with the inviter's anchors; persistent, diverse address book | NET.2, NET.4 | M | cold start works with any single source alone |
+| P1.NET.6 | Anchor role: reachability + uptime + unmetered checks, consent flag, caps (storage, bandwidth, monthly), demotion | NET.3 | M | auto-promotion and demotion in Shadow |
+| P1.NET.7 | Backoff and admission control: jittered exponential reconnects, per-IP limits, QUIC retry tokens, load shedding order (mailboxes before discovery) | NET.1 | M | Skype-2007 storm scenario (50 % reconnect in 60 s) recovers in Shadow |
+| P1.NET.8 | Two-hop publish path for stubs (PLAN §11.1) | NET.3 | S | destination anchor never sees publisher IP (test) |
+| P1.NET.9 | Browser transports: WebTransport with certificate hashes to anchors; WebRTC to peers | NET.1 | M | browser node syncs from an anchor without any domain or CA |
+
+### P1.ZK: personhood, binding, budgets (LP-31, LP-32)
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.ZK.1 | NFC document reading: MRZ OCR or typed CAN, PACE/BAC, read SOD, DG1, DG2 on iOS and Android | P0.SPK.2 | M | reads NL + DE ID cards and passports in device lab |
+| P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected |
+| P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C) from SPK.2 choice | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain) fail |
+| P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots | DATA.6, NET.2, ZK.3 (mock proofs until it lands) | L | same root on 100 anchors in Shadow after shuffled arrival |
+| P1.ZK.5 | Binding proof π_bind (membership + N_bind, signal = AID) | ZK.4 | M | one N_bind → one active card enforced by anchors |
+| P1.ZK.6 | RLN: per-scope epochs, message indices, share reveal, secret recovery on overspend, 30-day suspension; device partitioning of indices | ZK.4 | L | double-spend in test recovers the secret and suspends; partitioned devices never collide |
+| P1.ZK.7 | Prover service on device: background proving, precompute while charging, batching, progress events | ZK.3, ZK.6 | M | registration proving runs while onboarding continues (event stream) |
+| P1.ZK.8 | On-device face match selfie vs DG2 (local model, client-attested result) | ZK.1 | M | false-accept / false-reject rates measured and documented |
+| P1.ZK.9 | Signed-budget fallback (PLAN §8.4) behind a flag | ZK.6 | S | works when RLN proving is disabled |
+| P1.ZK.10 | Development proving keys for testnet (single-party setup if Groth16, clearly marked insecure); key-rotation path for the production ceremony (P3.SEC.7) | ZK.3, ZK.5, ZK.6 | S | testnet runs on dev keys; clients refuse dev keys on a production network ID |
+
+### P1.DISC: discovery and locked media (LP-40, LP-41)
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.DISC.1 | H3 cells: resolution cap 6, Discreet coarsening to 5, distance buckets | — | S | vectors; finer cells rejected |
+| P1.DISC.2 | Card stub record (modes, intent, style, partners, thumbhash, media root, pressure, block filter, binding, expiry); Discreet variant (blank thumbhash, coarser cell, wider age range); silent renewal before the 7-day expiry | DATA.1, DISC.1, ZK.5 | M | validation rules in LP-40 with vectors; an unrenewed stub vanishes from all shard anchors in ≤ 7 days |
+| P1.DISC.3 | Shard provider records; anchors join shards near them | NET.2, DISC.1 | S | anchors discoverable per shard |
+| P1.DISC.4 | Ingest validation at anchors (signature, KEL, π_bind, expiry, N_bind uniqueness) | DISC.2, ZK.5 | M | invalid stubs never replicate (fuzzed) |
+| P1.DISC.5 | Range-based set reconciliation between anchors and leaf ↔ anchor sync; multi-anchor fingerprint comparison | DISC.3, DISC.4 | L | 50 k-stub shard: initial sync ≤ 25 MB, daily delta ≤ 4 MB |
+| P1.DISC.6 | Anonymous sync rate limits, QUIC retry tokens and small proof-of-work under load; member priority lane (look-around mode) | DISC.5, ZK.5 | S | flood from one IP degrades only that IP |
+| P1.DISC.7 | Locked media: per-item keys, manifest under K_m, second "after match" manifest for Discreet mode; seeding by the owner plus 5 anchors chosen by HRW; K_m rotation on edit | DATA.4, DISC.3 | M | seeders hold ciphertext only (test inspects storage) |
+| P1.DISC.8 | Threshold key release: Shamir 3-of-7 to keyholders, release on RLN unlock proof + policy; owner-online path | DISC.7, ZK.6 | L | 2 colluding keyholders learn nothing; unlock works with 4 keyholders offline |
+| P1.DISC.9 | Pairwise-blinded block filter (Bloom over H(DH)) | DISC.2 | S | only the blocked party can test membership |
+| P1.DISC.10 | Ranking hooks API (filters, scorers, explanations) for the app to plug into | DISC.5 | S | sample ranker with "why this card" output |
+
+### P1.MSG: likes, mailboxes, chat, calls (LP-50 to LP-53)
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.MSG.1 | Mailbox placement (rendezvous hashing over shard anchors) and store-and-forward with acks, TTL 30 days, padding buckets (1/4/16/64 KB) | NET.4, DISC.3 | M | delivery survives the target being offline 7 days |
+| P1.MSG.2 | Intro inbox accepting only sealed likes/roses with valid RLN proofs | MSG.1, ZK.6 | M | spam without proof rejected at the anchor |
+| P1.MSG.3 | Sealed like envelope (HPKE, liker AID, stub ref, KeyPackage, rose flag) and local mutual detection; match-confirm with MLS Welcome | MSG.2, MSG.4 | M | match forms in either order of likes |
+| P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; PQ-hybrid ciphersuite where available, 0x0003 fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors |
+| P1.MSG.5 | Conversation inboxes: rotating addresses from MLS exporter, write capabilities, revocation on unmatch | MSG.1, MSG.4 | M | revoked partner cannot write (test) |
+| P1.MSG.6 | Attachments: encrypted blobs pinned by mailbox anchors, key in message | DATA.4, MSG.4 | S | photo send/receive across NATs |
+| P1.MSG.7 | Unmatch and block flows: MLS removal, tombstones, K_m rotation | MSG.5, DISC.8 | S | blocked party loses chat and future unlocks (official client) |
+| P1.MSG.8 | Push capabilities: registration with gateway, encrypted hand-off to mailbox anchors, wake calls | MSG.1, OPS.1 | M | gateway logs show no identity or content |
+| P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps; signed call-setup records | MSG.4, NET.3, NET.6 | L | CLI-to-CLI audio/video call across two NATs |
+| P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
+
+### P1.OPS and P1.SDK
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.OPS.1 | Push gateway service (stateless, APNs incl. VoIP, FCM, UnifiedPush), batching and cover pushes | P0.SPK.6 | M | deployed by 2 independent operators |
+| P1.OPS.2 | `loved` daemon: home-node and anchor modes, config file, metrics endpoint (local only), systemd/rc.d/launchd units | NET.6 | M | runs on Linux, macOS, Windows, FreeBSD, OpenBSD, Raspberry Pi |
+| P1.OPS.3 | `lovectl`: identity, verify (phone-assisted NFC or a USB PC/SC reader), stubs, likes, chat, call, anchor admin | OPS.2, ZK.7 | M | Phase 1 demo runs fully on `lovectl` |
+| P1.OPS.4 | Groningen testnet: ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors); status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
+| P1.SDK.1 | `love-node` public API (async, event streams, errors as typed enums) and API review; drafts start at M6 so the app can mock it | DISC.5, MSG.5, ZK.7 | M | API freeze for alpha |
+| P1.SDK.2 | Bindings Tier 1 (PLAN §10.2): Rust (native), Swift, Kotlin, Dart (flutter_rust_bridge), TypeScript (wasm + napi-rs), Python (UniFFI/PyO3), C/C++ (cbindgen) | SDK.1 | L | the same sample app (create → verify → like → chat) runs in all 7 languages |
+| P1.SDK.3 | Packaging: crates.io, SwiftPM/XCFramework, Maven, pub.dev, npm `@loveprotocol/*`, PyPI wheels, C headers | SDK.2 | M | install-and-run docs tested on clean machines |
+| P1.SDK.4 | Docs site: concepts, quickstarts per language, LP index | SDK.2 | M | published |
+
+### P1.QA and P1.SPEC
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P1.QA.1 | Shadow scenarios: churn, NAT mix, partition, eclipse, 10 k nodes running real `loved` | NET.*, MSG.1 | L | all scenarios in nightly; 10 k pass |
+| P1.QA.2 | Interop harness: implementation × platform × NAT topology; vectors for every LP; signed conformance report format | P0.SPEC.3 | M | nightly report published |
+| P1.QA.3 | Fuzz targets for every decoder and state machine (KEL, registry, RLN, MLS envelope, stubs) | — | M | ≥ 30 targets, corpus shared |
+| P1.SPEC.1 | Bring LP-10…53, 60, 70 to "draft" with vectors | per workstream | L | all drafts merged; vectors run in CI |
+
+### Phase 1 exit gate
+- [ ] Phase 1 demo recorded and reproducible by an outside contributor from the docs.
+- [ ] Shadow 10 k nodes: delivery ≥ 99.9 % in 24 h; Skype-2007 storm recovered.
+- [ ] NAT lab: 100 % reachability; direct rates published.
+- [ ] Registration proof and RLN times on reference phones within the SPK.2 go criteria.
+- [ ] Tier 1 SDK samples green in CI. Wire version frozen as `0.1` for the app alpha.
+
+---
+
+## 3. Phase 2 · App alpha (M9–M18, overlaps Phase 1)
+
+**Goal:** the real Love app on all six GUI targets, used by a closed group in Groningen.
+**Demo at the end:** a real first date arranged and video-called through the app. Performance budgets (PLAN §3.9) met on reference devices. Grandma test ≥ 80 % unaided.
+**Start condition:** the APP shell, design system and look-around mode can begin at M9 against SDK mocks. Features that depend on P1 tasks start when those merge.
+
+### P2.UX: design system and research
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P2.UX.1 | Design system in Figma and Flutter: tokens, type scale up to 200 %, colour (contrast AA+), motion with reduce-motion variants, components | P0.UX.3 | L | component gallery app; a11y lint clean |
+| P2.UX.2 | Copy deck in Dutch, English, German; tone guide applied; no technical words in UI (PLAN App. B) | P0.UX.3 | M | all strings externalized; review by native speakers |
+| P2.UX.3 | Hi-fi flows: onboarding (verified, look-around, Discreet choice), deck, card, match, chat, call, safety, settings, under the hood | UX.1 | L | tested with 8 users per flow |
+| P2.UX.4 | Grandma study round 1 (60+ cohort) and screen-reader study | APP.3, APP.12 | M | ≥ 80 % unaided onboarding; issues triaged |
+
+### P2.APP: the Flutter app
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P2.APP.1 | App shell: navigation, state management, flutter_rust_bridge integration, background service per platform, crash reporting **local only** (user can export) | P0.SPK.5 | M | shell runs on all six targets |
+| P2.APP.2 | Look-around mode: approximate location or typed city, preferences, private profile draft, blurred deck, area stats, honest waitlist counter, invite link/QR (no rewards) | APP.1, P1.DISC.6 | M | ≤ 60 s from install to deck (timed test) |
+| P2.APP.3 | Verified onboarding: Face ID/PIN key creation, MRZ scan, NFC read with guidance animation, selfie, background proving progress, Discreet choice (with optional random first-publication delay ≤ 72 h), backup step and recovery card | P1.ZK.7, P1.ZK.8, P1.ID.4, P1.ID.6 | L | median ≤ 4 min in tests; proving never blocks the UI |
+| P2.APP.4 | Profile capture: up to 6 photos (crop, EXIF strip, AVIF ≤ 1440 px, ThumbHash), up to 2 films of ≤ 15 s (record, trim, H.264 720p), auto-captions to WebVTT (platform speech APIs; whisper.cpp on desktop), signed "Captured in-app" badge, 3 prompts, modes, intent, style, languages, dealbreakers, partner link invite | P1.DISC.7, P1.MSG.10 | L | films play back with captions; EXIF absent (test) |
+| P2.APP.5 | Deck: local ranker (mutual hard filters, scores, "already liked you" boost, ~15 % exploration, attention fairness, inspectable learned model with reset), daily deck of 20–30, travel mode, prefetch next 5 cards' keys and media, swipe + buttons + undo + rose, "why this card?", end-of-deck screen | P1.DISC.8, P1.DISC.10, P1.ZK.6 | L | next card ≤ 100 ms p95; budgets enforced via RLN |
+| P2.APP.6 | Match moment and icebreaker; Focus limits per mode, with "not for me" to close a conversation | P1.MSG.3 | S | match in both like orders shown correctly |
+| P2.APP.7 | Chat: bubbles, reactions, photos, read receipts toggle, unmatch, block, report entry, nudity shield, scam copilot banners, momentum nudge (video date, then "Let's meet"), private post-date check-in | P1.MSG.4–7, SAFE.2–4 | L | offline queue and delivery states correct across restarts |
+| P2.APP.8 | **Video dates** (`flutter_webrtc`): CallKit (iOS) + PushKit only for call invites, ConnectionService and full-screen intent (Android), desktop and web ringing; camera-off start, optional 10-minute timer, audio-only fallback on weak links, end-and-block, "How did that feel?" check, FLAG_SECURE on Android | P1.MSG.9 | L | ringing ≤ 3 s p95; App Store VoIP rules checklist passed |
+| P2.APP.9 | Push: APNs NSE fetch and decrypt, FCM/UnifiedPush handlers, foreground-service mode for de-Googled Android, Web Push | P1.MSG.8 | M | match notification p95 < 30 s with phone asleep |
+| P2.APP.10 | Pause profile (renewal stops), delete in two taps with chat export, shame-free "Welcome back" re-entry. Full graduation flows follow in P3.APP.4, as in PLAN §16.1 | P1.DISC.2 | S | profile disappears from network ≤ 7 days after pause (testnet check) |
+| P2.APP.11 | Safety UX: Discreet mode, app lock, hidden notification content, disguised icon (iOS alternate icons, Android activity-alias), panic wipe, share-my-date, check-in timer | APP.1 | M | each feature covered by a UI test |
+| P2.APP.12 | Accessibility pass: semantics on every widget, focus order, gesture alternatives, captions, RTL layout check | UX.1 | M | automated a11y checks green; manual VoiceOver/TalkBack script passes |
+| P2.APP.13 | Under the hood: node map, identity and KEL view, proof details, budgets, ranking weights, labeler subscriptions, export, Help-the-network toggle with caps and stats | P1.NET.6, P1.SDK.1 | M | values match `lovectl` output |
+| P2.APP.14 | Home-node mode in desktop builds (one toggle: "Keep me reachable when my phone sleeps"), pairing with the phone by QR | P1.OPS.2, P1.ID.5 | M | phone asleep, desktop serves media keys and mailbox |
+| P2.APP.15 | Settings and data: export everything (CBOR/JSON), delete identity (revocation + tombstones), languages, notifications | P1.ID.2 | S | export re-imports cleanly |
+| P2.APP.17 | Web client (PLAN §10.5): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
+| P2.APP.16 | Performance work against PLAN §3.9 budgets on reference devices | most APP | M | all budgets met in device-lab report |
+
+### P2.SAFE: trust and safety
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P2.SAFE.1 | Labeler record format and client subscription (LP-60): labels on cards or N_bind with reason, expiry and appeal policy; "suspected underage" hides a card until re-verified; default labeler service run by the stichting | P1.DISC.2 | M | labels hide cards and show reasons; unsubscribe works |
+| P2.SAFE.2 | Verifiable reports: signed MLS plaintext excerpts + signed call-setup records + RLN report proof → labeler inbox; categories include mode mismatch (PLAN R19) | P1.MSG.4, P1.MSG.9 | M | labeler verifies authorship; forged excerpt rejected |
+| P2.SAFE.3 | Scam copilot v1: rules (money, crypto, gift cards, urgency, off-platform moves) + small on-device classifier; NL/EN/DE | — | M | precision/recall on a labelled test set published; nothing leaves device |
+| P2.SAFE.4 | Nudity shield: integrate an open on-device classifier for incoming images | — | S | blur by default; tap to reveal; latency < 200 ms |
+| P2.SAFE.5 | Labeler moderation tooling (queue, decisions with reasons and expiry, appeals) for the default labeler | SAFE.1 | M | 2 trained volunteer moderators using it in alpha |
+| P2.SAFE.6 | Community labelers onboarding kit (for the local COC branch, women's safety groups) | SAFE.1 | S | ≥ 1 community labeler live in alpha |
+
+### P2.OPS: distribution and alpha operations
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P2.OPS.1 | Release pipeline: reproducible builds (Android, desktop, web), threshold signing (2-of-3), SBOMs, release-hash registry with a transparency log, in-app "Is this the real app?" check, staged rollouts for `loved` and anchors (PLAN R13) | P0.SEC.3 | L | an outsider reproduces the Android APK bit-for-bit |
+| P2.OPS.2 | TestFlight, Play internal testing, F-Droid repo (own repo for alpha), desktop installers (notarized DMG, MSIX, Flatpak/AppImage), PWA hosting via static mirrors | OPS.1 | M | all channels deliver the same version |
+| P2.OPS.3 | Call-capable anchors: TURN enabled with separate caps on ≥ 5 Groningen anchors | P1.OPS.4, P1.MSG.9 | S | relayed calls work under load test |
+| P2.OPS.4 | Closed alpha in Groningen: 150–300 invited testers (balanced by gender, age, orientation, mode), feedback channel, weekly builds | APP.*, SAFE.1, SAFE.5, OPS.2, OPS.3 | M | 8 weeks of alpha; issue triage SLA 72 h |
+
+### Phase 2 exit gate
+- [ ] At least one real date arranged and video-called through the app (alpha testers' consent to share).
+- [ ] PLAN §3.9 performance budgets met on reference devices.
+- [ ] Grandma test ≥ 80 % unaided; screen-reader study with no blocking issues.
+- [ ] Zero known critical security issues; threat model updated for the app.
+- [ ] Reproducible Android build verified by an outside party.
+
+---
+
+## 4. Phase 3 · Beta and hardening (M18–M26)
+
+**Goal:** prove the system is safe, robust and liked enough to open to the public in Groningen.
+**Demo at the end:** public beta live in Groningen, density thresholds met, audit reports published.
+
+### P3.SEC: security assurance
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
+| P3.SEC.2 | Proof sketches and external review of novel constructions (binding unlinkability, locked media, RLN scopes) by academic partners | P1.ZK.*, P1.DISC.8 | M | written review; issues closed |
+| P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high |
+| P3.SEC.4 | External audit #2: app, platform keystores, push and call paths, supply chain | P2 complete | L | report published; no open critical/high |
+| P3.SEC.5 | Bug bounty (funded by donations), `security.txt`, 90-day disclosure policy, security advisories process | — | S | first external report handled end-to-end |
+| P3.SEC.6 | Privacy review and DPIA (GDPR Art. 9), with legal counsel; Dutch DPA questions answered | P0.GOV.1 | M | DPIA signed off |
+| P3.SEC.7 | Production trusted-setup ceremony if Groth16 was chosen: circuits frozen after audit #1, phase-2 MPC per circuit with ≥ 20 independent contributors (several outside the project), transcripts and a verification tool published; any later circuit change needs a new ceremony | SEC.3, P1.ZK.10 | M | anyone can verify the transcripts; clients ship the production keys |
+| P3.SEC.8 | Publish the centralization-surface audit (PLAN §11.3) and keep it in the release checklist | — | S | published and linked from the app's "Under the hood" |
+
+### P3.QA: scale, chaos, real networks
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P3.QA.1 | Shadow at 100 k nodes: churn, partitions, eclipse attempts, scraping attempts | P1.QA.1 | L | delivery ≥ 99.9 % in 24 h; no eclipse success |
+| P3.QA.2 | **Skype regression suite:** kill 30 % of anchors at once; reconnect 50 % of nodes in 60 s | QA.1 | M | < 5 % delivery degradation, no cascade |
+| P3.QA.3 | Real-world NAT matrix re-run with the production stack (≥ 20 networks) | — | S | ≥ 85 % direct home, ≥ 65 % mobile, 100 % reachable |
+| P3.QA.4 | Battery, memory and data budgets on the device lab over 7-day soak tests | P2.APP.16 | M | ≤ 2 %/day idle battery; ≤ 30 MB/day cellular |
+| P3.QA.5 | Second implementation start (Go or TypeScript) of LP-10/20/30 against vectors, by a separate contributor group | P1.SPEC.1 | L | interop with the Rust core on identity and records |
+
+### P3.UX and P3.APP
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P3.UX.1 | Accessibility audit by an external reviewer (WCAG 2.2 AA) | P2.APP.12 | M | no AA failures open |
+| P3.UX.2 | Grandma study round 2 (60+), international students, ENM and LGBTQ+ groups | P2 | M | ≥ 90 % unaided onboarding; SUS ≥ 80 |
+| P3.APP.1 | Fix list from alpha, audits and studies | — | L | all P0/P1 issues closed |
+| P3.APP.2 | Private metrics (LP-70): opt-in DAP/Prio-style aggregation with two independent aggregators, or local DP | SEC.6 | M | PLAN §15 dashboards show only aggregates |
+| P3.APP.3 | Store readiness: App Review notes (4.3(b) uniqueness case, 1.2 UGC, 5.1.1(v) deletion), privacy labels, screenshots in NL/EN/DE, listing "Love – open dating"; Google Play data-safety form | P2 | M | TestFlight external review and Play pre-launch review passed |
+| P3.APP.4 | Graduation flows (PLAN §5.5): "We're together" / "We're friends", pause by default vs keep looking for ENM and polyamory, beacons, home-screen counter, optional one-time tip link | P1.MSG.10, P2.APP.10 | M | counter on testnet counts unique people; a friendship never pauses a profile |
+
+### P3.GOV and P3.OPS: going public in Groningen
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P3.GOV.1 | Legal sign-off: DSA position, age-assurance compliance, encryption export notices, terms and privacy notice (plain language) | SEC.6 | M | counsel's written opinion |
+| P3.GOV.2 | Launch partners: student and sports associations, cultural groups, the local COC branch; KEI-week and ESNS presence | — | M | ≥ 10 partner groups signed up |
+| P3.GOV.3 | Waitlist and density tracking per cell (client-side counts) | P2.APP.2 | S | Groningen cells pass 500 verified and the 2:1 balance rule |
+| P3.OPS.1 | Anchor capacity plan for beta: ≥ 50 anchors, ≥ 10 call-capable, reserve community anchors, 2 push gateway operators; track the anchor-to-user ratio (PLAN R7) | P2.OPS.3 | M | load test at 3× expected beta peak passes |
+| P3.OPS.2 | Incident runbook: anchor outage, bad release (rollback via signed previous release), gateway outage, abuse wave | — | S | two drills run |
+| P3.OPS.3 | Public beta in Groningen (stores' beta channels + F-Droid + PWA) | all above | M | 8 weeks of beta with PLAN §15 targets tracked |
+| P3.OPS.4 | Daemon packaging: OCI image, Nix/NixOS module, Homebrew, winget, deb/rpm, FreeBSD and OpenBSD ports, pkgsrc, Umbrel, Start9, YunoHost, OpenWrt; anchor opt-in offered at desktop install | P1.OPS.2 | M | `loved` installs from each channel on a clean machine |
+
+### Phase 3 exit gate
+- [ ] No open critical or high findings from either audit; formal models clean; production proving keys from the ceremony (if Groth16).
+- [ ] Skype regression suite and Shadow 100 k pass.
+- [ ] All PLAN §15 1.0 targets met in beta (onboarding ≥ 90 %, SUS ≥ 80, delivery ≥ 99.9 %, crash-free ≥ 99.8 %).
+- [ ] DPIA and legal opinion signed off.
+
+---
+
+## 5. Phase 4 · Love 1.0 (~M26–M30)
+
+| ID | Task | Needs | Size | Done when |
+|---|---|---|---|---|
+| P4.SPEC.1 | Spec 1.0: LPs move to "final"; wire format frozen; two-major support policy starts | P3 | M | LP index shows final for all 1.0 LPs |
+| P4.SDK.1 | SDK 1.0 for Tier 1 languages with semver guarantees; migration guide from 0.x | SPEC.1 | M | packages published at 1.0.0 |
+| P4.OPS.1 | Store releases (App Store, Google Play, EU alternative marketplaces), F-Droid main repo submission, desktop installers, PWA | P3.APP.3 | M | 1.0 live everywhere from one signed, reproducible build set |
+| P4.GOV.1 | First transparency report ("we hold no user data", requests received, labeler stats) | — | S | published |
+| P4.GOV.2 | Next-city selection using PLAN §16.4 criteria; partner outreach | P3.GOV.3 | S | city chosen, waitlist open |
+| P4.GOV.3 | Retrospective and roadmap for 1.x; maintainer rotation | — | S | published |
+| P4.SEC.1 | Pre-1.0 audit of everything changed since the beta audits (PLAN §11.4) | P3 | M | report published; no open critical/high |
+| P4.OPS.2 | Bootstrap list for 1.0: ≈ 20 anchors from ≥ 8 independent operators in ≥ 5 countries (PLAN §6.6) | P3.OPS.1 | S | list compiled into the release; operators named |
+| P4.QA.1 | Signed conformance reports published for every Tier 1 SDK and for the second implementation's covered LPs | SPEC.1 | S | reports in the LP index |
+
+### Phase 4 exit gate (1.0 release criteria)
+- [ ] Spec 1.0 final; SDK 1.0 published; conformance reports signed.
+- [ ] Pre-1.0 audit clean; release reproducible and threshold-signed on every channel.
+- [ ] Bootstrap diversity met; transparency report and centralization audit published.
+
+---
+
+## 6. 1.x and 2.0 (outline)
+
+**1.x backlog, in rough priority:** events mode (BLE / LAN, offline) → vouches → voice notes → live captions in calls → partner introductions (small MLS groups) → EUDI wallet and mDL credentials → verified age brackets → ZK non-membership proofs for blocks → social recovery → Tier 2 SDKs (C#, Go, Java, Ruby) → next cities.
+
+**2.0 research tracks** run as theses or grant projects with go/no-go gates (PLAN §16.3): blind matching, issuer-hiding registration, mixnet transport, private federated learning, PQ signatures in KELs. Each track starts with an LP draft and a proof sketch, never with production code.
+
+---
+
+## 7. Critical path and dependencies
+
+```mermaid
+flowchart LR
+  S0[P0 spikes + ADRs] --> D[P1.DATA records/crypto/store]
+  D --> I[P1.ID identity]
+  D --> N[P1.NET transport/overlay]
+  I --> Z[P1.ZK registry/binding/RLN]
+  N --> Z
+  Z --> DI[P1.DISC stubs/sync/locked media]
+  N --> M[P1.MSG mailboxes/chat/calls]
+  Z --> M
+  DI --> SDK[P1.SDK bindings]
+  M --> SDK
+  SDK --> APP[P2 app]
+  APP --> A[P2 closed alpha]
+  A --> AU[P3 audits + scale]
+  AU --> B[P3 public beta]
+  B --> R[P4 1.0]
+```
+
+**Longest chain:** spikes → records → identity → registry + RLN → locked media + mailboxes → SDK → app deck and chat → alpha → audits → beta. The ZK registration circuit (P1.ZK.3, and with Groth16 the ceremony P3.SEC.7 between audit #1 and beta) and the call stack (P1.MSG.9 → P2.APP.8) are the items most likely to slip. Start both as early as their Needs allow, with a dedicated pair of contributors each.
+
+**Parallel from day one:** GOV, UX research, NAT lab, design system, scam copilot, nudity shield, docs.
+
+---
+
+## 8. Staffing the workstreams (volunteer-first)
+
+| Workstream | Regular contributors needed | Good thesis or student topics |
+|---|---|---|
+| NET + QA | 2 | NAT traversal measurement in NL networks; Shadow scenarios |
+| ID + ZK + SEC | 2 (one with crypto background) | RLN on mobile; circuit benchmarking; formal models |
+| DISC + MSG | 2 | set reconciliation at scale; MLS multi-device |
+| SDK + OPS | 1 | binding generators; reproducible builds |
+| APP + UX | 2 + 1 designer | accessibility for older adults; onboarding usability |
+| SAFE + GOV | 1–2 | on-device scam detection; community moderation |
+
+The table totals about 11–12 regular contributors. That is more than the 4–6 core maintainers in PLAN §13.4 on purpose: maintainers review and own the workstreams, while grantees, thesis students and occasional contributors carry much of the task load.
+
+Rule: no critical-path task is held by one person for more than 4 weeks without a visible PR. Stalled tasks get paired or reassigned, kindly and openly.
+
+### 8.1 Capacity check
+Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-weeks):
+
+| Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
+|---|---|---|---|---|
+| P0 (incl. 7 spikes) | 29 | 80 | 13 weeks | ≈ 6 |
+| P1 | 65 | 300 | 39 weeks | ≈ 8 |
+| P2 | 31 | 150 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
+| P3 | 26 | 120 | 35 weeks | ≈ 3.5 |
+| P4 | 9 | 25 | ≈ 17 weeks | ≈ 1.5 |
+| **Total** | **160** | **≈ 675** | | |
+
+**The target stays 24–30 months to 1.0.** Holding it takes about 8 volunteer-weeks per calendar week in Phase 1 and up to 12 while Phase 2 overlaps it, so **about 8–12 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
+
+How the target is protected:
+- **Staffing check at every gate.** Compare the active contributors and measured velocity with the next phase's "needed per calendar week". A shortfall triggers recruiting (grant milestone, thesis topics, hack weekend) before the phase starts, not halfway through.
+- **Grant pipeline sized to the gap.** From P0 on, keep enough milestone grants (§9) in flight to fund the 3–6 contributors beyond the core team.
+- **Trim before slipping.** If a phase is still short of capacity, move work that 1.0 does not require: the second implementation (P3.QA.5, needed before 2.0), daemon packaging channels beyond OCI, Nix and FreeBSD (P3.OPS.4), and any 1.x idea that crept in. Nothing that an exit gate or the PLAN §3.2 "Must" list depends on is trimmed. **Release gates themselves never bend** (§10).
+- Re-measure velocity at every gate and record changes in the changelog.
+
+---
+
+## 9. Grant milestones (for NLnet / NGI Zero style proposals)
+
+| Milestone | Contents | Evidence |
+|---|---|---|
+| M-A Foundations | P0 complete: spikes, ADRs, CI, threat model | spike reports, CI badge |
+| M-B Identity and records | P1.DATA + P1.ID | LP-10/30 drafts, vectors, device-lab keystore tests |
+| M-C Connectivity | P1.NET + testnet | NAT-lab report, Shadow 10 k, testnet status page |
+| M-D Personhood | P1.ZK | proofs on reference phones, registry convergence test |
+| M-E Discovery and messaging | P1.DISC + P1.MSG | Phase 1 demo video |
+| M-F SDKs | P1.SDK | samples in all 7 Tier 1 languages |
+| M-G App alpha | P2 | alpha report, performance report |
+| M-H Hardening | P3.SEC + P3.QA | audit reports, Skype regression results |
+| M-I 1.0 | P4 | release hashes, transparency report |
+
+Each milestone is sized so one or two contributors can finish it in 2–4 months and be paid for that work by the grant.
+
+---
+
+## 10. Keeping this plan honest
+- Re-plan at every phase gate: update sizes from actual velocity, move tasks, record changes in a dated changelog at the bottom of this file.
+- Any change to scope, budgets or gates also updates PLAN.md.
+- **Gates never bend to dates.** If a gate fails, the phase continues. Nobody launches a dating app with known critical safety issues to hit a calendar.
+
+### Changelog
+- 2026-12-13 · v0.1 · first full plan from PLAN.md v0.4.
+- 2026-12-13 · v0.2 · review pass: prefixed cross-phase dependencies; numbered all sections; added the trusted-setup tasks (P1.ZK.10, P3.SEC.7), the pre-1.0 audit, a Phase 4 exit gate, the web client (browsers cannot read ID chips), daemon packaging, and the centralization audit; moved full graduation flows to Phase 3 to match PLAN §16.1; filled gaps against PLAN §3–§12 (CAN entry, hard-NAT probing, bootstrap sources, media seeding, stub renewal, TURN in `loved`, Rust and C/C++ bindings, ranking details, R7/R13/R19 mitigations); added the capacity check (§8.1).
+- 2026-12-13 · v0.2.1 · 24–30 months kept as the target; §8.1 now states the staffing it needs (8–12 active in Phases 1–2), a staffing check at every gate, and what may be trimmed without touching gates.
