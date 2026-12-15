@@ -460,4 +460,34 @@ web("50-gov-results", "love.local · Limits and voting", "Vote results", "Period
     [gr_list, gr_likes], [gr_tally, gr_note], nav="settings")
 mob("50-gov-results", "Vote results", [gr_list, gr_tally, gr_note], nav="settings")
 
+# ---------- 51 / 52 testnet mode: synthetic identity and private test network ----------
+tband = ('<div style="margin:0 -16px;padding:6px 16px;font-size:11px;font-weight:750;letter-spacing:.12em;color:rgb(28,25,23);'
+         'background:repeating-linear-gradient(135deg,rgb(250,204,21) 0 12px,rgb(253,230,138) 12px 24px);display:flex;align-items:center;gap:6px">'
+         + I("flask-conical", "width:13px;height:13px") + 'TEST NETWORK · made-up people only</div>')
+lockrow = lambda t, sub: lrow(ic("lock"), t, sub, badge("Read-only", "outline"))
+tn_who = card("Your test identity", "user-round",
+              '<div class="row gap-3" style="align-items:center"><div style="width:52px;height:52px;border-radius:50%;flex:none;'
+              'background:conic-gradient(#f9a8d4,#a5b4fc,#99f6e4,#fde68a,#f9a8d4)"></div><div class="grow"><div style="font-weight:700;font-size:18px">Mila Verhoeven</div>'
+              '<div class="xs muted">Tag K7Q · name style: feminine</div></div>' + badge("TEST", "outline") + "</div>" + gap(10) +
+              lockrow("First and last name", "Made up from your test key"))
+tn_you = card("Everything else is yours to set", "sliders-horizontal",
+              '<div class="xs muted">Birth date (18+ is still checked)</div><div class="input" style="color:var(--foreground);margin:4px 0 10px">' + I("cake", "color:var(--muted-foreground)") + '14 May 1996 · 30</div>'
+              '<div class="xs muted">Where you are, for testing</div><div class="input" style="color:var(--foreground);margin:4px 0 10px">' + I("map-pin", "color:var(--muted-foreground)") + 'Lagos, Nigeria · simulated</div>'
+              + toggle("Use generated avatars and sample films", "No real face needed", True))
+tn_note = alert("info", "<b>Public test data,</b> wiped every 90 days. Don't share anything real.")
+mob("51-testnet-identity", "Test identity", [tband, tn_who, tn_you, tn_note], nav="settings",
+    bottom=btn("Start testing", icon="flask-conical", lg=True, style="width:100%"))
+
+tn_net = card("Private test network", "qr-code", qr + gap(10) +
+              '<div class="sm muted" style="text-align:center">Scan with another phone. Same Wi-Fi is enough, no internet needed.</div>',
+              badge("devnet 9f2a", "outline"))
+tn_peers = card("On this network", "users-round",
+                lrow(ic("smartphone", "#fef9c3", "#854d0e"), "Mila Verhoeven · K7Q", "This phone") +
+                lrow(ic("smartphone", "#fef9c3", "#854d0e"), "Daan Okafor · 3MZ", "Same Wi-Fi · direct", badge("Match", "secondary")) +
+                lrow(ic("laptop"), "Laptop running loved", "Online while phones sleep", badge("Anchor", "outline")))
+tn_back = card("", None, lrow(ic("globe"), "Public testnet", "Starts over in 41 days") +
+               lrow(ic("heart", "#fff1f2", "#be123c"), "Your real Love account", "Hidden while testnet is on. Nothing crosses over."))
+mob("52-testnet-network", "Test networks", [tband, tn_net, tn_peers], nav="settings",
+    bottom=btn("Switch back to the real network", "outline", icon="log-out", lg=True, style="width:100%"))
+
 print("generated")
