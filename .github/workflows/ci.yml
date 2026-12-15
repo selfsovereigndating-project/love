@@ -1,0 +1,93 @@
+# Fast and full CI stages (docs/quality.md §5). Recipes live in the justfile,
+# so CI runs exactly what contributors run locally.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  NIGHTLY: nightly-2026-12-01
+
+jobs:
+  fast:
+    name: Fast (fmt, lint, test, doc, debt, changelog)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: just }
+      - uses: Swatinem/rust-cache@v2
+      - run: just check
+
+  test-matrix:
+    name: Test (${{ matrix.os }})
+    needs: fast
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --all-features
+
+  coverage:
+    name: Coverage gate (100 % lines, regions, functions, branches)
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install ${{ env.NIGHTLY }} --profile minimal --component llvm-tools
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-llvm-cov }
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 tools/coverage_gate.py --toolchain ${{ env.NIGHTLY }}
+
+  mutants:
+    name: Mutation test on the diff
+    if: github.event_name == 'pull_request'
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: "just,cargo-mutants" }
+      - uses: Swatinem/rust-cache@v2
+      - run: just mutants origin/${{ github.base_ref }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: mutants-out, path: mutants.out }
+
+  dependencies:
+    name: Dependencies (deny, machete, semver)
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: "just,cargo-deny,cargo-machete,cargo-semver-checks" }
+      - run: just deny machete semver
+
+  debt-cap:
+    name: Debt cap (≤ 10 open debt issues)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list -R "$GITHUB_REPOSITORY" --label debt --state open --limit 200 --json number --jq length)
+          echo "Open debt issues: $n (cap 10)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$n" -le 10 ]

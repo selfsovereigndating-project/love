@@ -1,0 +1,12 @@
+# Review rules (docs/quality.md §1.4). Paths listed here need approval from
+# the security reviewers team; branch protection requires two approvals for them.
+* @selfsovereigndating-project
+/core/love-crypto/   @selfsovereigndating-project
+/core/love-zk/       @selfsovereigndating-project
+/core/love-identity/ @selfsovereigndating-project
+/core/love-media/    @selfsovereigndating-project
+/core/love-chat/     @selfsovereigndating-project
+/core/love-mailbox/  @selfsovereigndating-project
+/coverage-exclusions.toml @selfsovereigndating-project
+/mutants.toml        @selfsovereigndating-project
+/docs/quality.md     @selfsovereigndating-project

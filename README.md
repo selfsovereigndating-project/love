@@ -20,6 +20,14 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 - Website: <https://selfsovereigndating.com>
 - Plan: [docs/PLAN.md](docs/PLAN.md) · implementation plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
+## Getting started
+
+    nix develop        # or open in the devcontainer
+    just check         # fast checks: format, lints, tests, docs, debt
+    just ci            # everything a pull request must pass
+
+The rules are in [docs/quality.md](docs/quality.md).
+
 ## Licence
 - Code: [0BSD](LICENSE).
 - Specification (`spec/`): [CC0 1.0](spec/LICENSE).

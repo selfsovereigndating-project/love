@@ -1,0 +1,26 @@
+# Nightly stage (docs/quality.md §5): non-blocking; failures open issues.
+name: Nightly
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  mutants-all:
+    name: Full mutation run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with: { tool: "just,cargo-mutants" }
+      - uses: Swatinem/rust-cache@v2
+      - run: just mutants-all
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Nightly: surviving mutants ($(date -u +%F))" \
+            --body "The nightly full mutation run found surviving mutants. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

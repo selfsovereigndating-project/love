@@ -17,3 +17,7 @@ design/mockups/html/
 design/mockups/html-*/
 design/mockups/png/
 design/mockups/png-*/
+
+# coverage and mutation output
+lcov.info
+mutants.out*/

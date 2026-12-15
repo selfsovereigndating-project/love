@@ -1,0 +1,11 @@
+# FreeBSD, Tier 1 (IMPLEMENTATION_PLAN §0.5).
+freebsd_task:
+  name: Test (FreeBSD)
+  freebsd_instance:
+    image_family: freebsd-14-2
+  setup_script:
+    - pkg install -y curl
+    - curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+  test_script:
+    - . $HOME/.cargo/env
+    - cargo test --workspace --all-features

@@ -1,0 +1,6 @@
+# Pinned stable toolchain (ADR-0001). Coverage with branches uses the pinned
+# nightly in the justfile, because branch coverage is still unstable in rustc.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy", "llvm-tools"]
+profile = "minimal"

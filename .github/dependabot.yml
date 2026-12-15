@@ -1,0 +1,9 @@
+# Weekly dependency updates (docs/quality.md §4, rule 6).
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }

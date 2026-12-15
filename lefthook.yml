@@ -1,0 +1,16 @@
+# Pre-commit hooks mirroring the fast CI stage (docs/quality.md §1.5).
+pre-commit:
+  parallel: true
+  commands:
+    fmt:
+      glob: "*.rs"
+      run: cargo fmt --all -- --check
+    clippy:
+      glob: "*.rs"
+      run: cargo clippy --workspace --all-targets -- -D warnings
+    debt:
+      run: python3 tools/debt_lint.py
+pre-push:
+  commands:
+    check:
+      run: just check
