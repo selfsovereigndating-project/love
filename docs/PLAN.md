@@ -1,7 +1,7 @@
 # Love: a sovereign dating protocol and app
 
 > **Name:** **Love** (the app) and **Love Protocol** (the protocol), decided 2026-12-13. Both are ordinary words that nobody can own (§18.1). Formerly *Aynil*: **A**ll **Y**ou **N**eed **I**s **L**ove.
-> **Status:** plan v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
+> **Status:** plan v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
 > **One line:** a dating network with no company in the middle. You hold your identity, your data and your algorithm. Its only goal is for you to meet someone who fits, and then leave.
 
 ---
@@ -10,7 +10,7 @@
 
 **What it is.** Each person is one cryptographic identity. Their phone runs a small node. Nodes find each other over an open, permissionless protocol. Nobody can read your data, sell it, or hold it hostage. No company runs the servers. Version 1.0 does three things very well:
 
-1. **Join and sign in with self-sovereign identity.** Your account is created on your phone. It is verified as a *real, unique adult* with a zero-knowledge proof from your passport or ID-card chip. Nobody sees the document. There is no verification company and no login server. **Anyone can look around first, with no ID:** blurred previews and local stats. Verifying unlocks faces, likes, chat and being seen.
+1. **Join and sign in with self-sovereign identity.** Your account is created on your phone. It is verified as a *real, unique adult* with a zero-knowledge proof from your passport or ID-card chip. Nobody sees the document. There is no verification company and no login server. **Anyone can look around first, with no ID:** blurred previews and local stats. Verifying unlocks faces, likes, chat and being seen. **Testers and developers** get a separate test network where the app makes up a synthetic person on the fly, so two or more apps work end to end with no ID document (§3.11).
 2. **Swipe through photos and short films** (≤ 15 s), looking for a partner, several partners or new friends. Left means pass, right means like. Big buttons do the same for anyone who doesn't swipe.
 3. **Chat and video-date when you match.** Chats and calls are end-to-end encrypted and work across your devices. Messages arrive even while the other phone is asleep. A short video date before meeting is the strongest catfish filter there is.
 
@@ -188,6 +188,34 @@ WCAG 2.2 AA; Dynamic Type and font scaling to 200 %; VoiceOver and TalkBack on e
 - **Load protection.** Anonymous stub sync is best-effort. Anchors rate-limit it per IP and can require QUIC retry tokens or a small proof-of-work under load. Requests carrying a membership proof get priority.
 - **The pitch writes itself:** every card a visitor sees belongs to a verified adult.
 
+### 3.11 Testnet mode (no ID document; synthetic people)
+*Decided 2026-12-15.* Every build of the app, and `loved` and `lovectl`, can switch to **testnet**: a separate Love network where personhood comes from a **synthetic identity generated on the fly** instead of an ID chip. Two or more apps can find each other, match, chat and video-date end to end, and nobody needs a passport, an NFC phone or a selfie. It is for developers, CI, the device lab, grandma tests, app-store reviewers (who cannot scan an ID), community testers and pilot organisers who want to show Love to their town.
+
+**How it works for the tester**
+- **Switch on:** *Under the hood → Testnet*, or `--testnet` on the command line. The app restarts into a **separate store**. Mainnet keys, matches and chats are untouched and invisible while testnet is on, and come back when you switch off. A testnet identity can never be carried into mainnet, and a mainnet identity never appears on a testnet.
+- **A synthetic identity in about a second:** the app creates a fresh identity and a synthetic ID document for it (§8.5). No camera, no NFC, no selfie. The only question is which *name style* fits: feminine, masculine or neutral.
+- **Name and last name are fixed.** Both are derived from the identity key, out of bundled, deliberately mixed name lists from many languages and regions (§8.5). They **cannot be edited**: every app recomputes them from the identity, so no field to change exists anywhere. A name on a test card therefore always means "synthetic"; nobody can pose as a real or famous person, and a short tag from the key tells apart two people who drew the same name: *"Mila Verhoeven · K7Q"*. Want another name? *Start over as someone new* deletes the identity and makes a new one.
+- **Everything else is yours to set:**
+
+  | Setting | On testnet |
+  |---|---|
+  | Name and last name | generated, read-only |
+  | Age | any birth date that makes you 18 or older; it goes on the synthetic document, and the real circuit still checks 18+ |
+  | Location | any place: pick it on a map or type a city, so testers in one room can simulate Groningen and Lagos at once |
+  | Gender, seeking, mode, intent, relationship style, languages, prompts, dealbreakers, Discreet mode, partner links | as on mainnet |
+  | Photos and films | in-app camera as usual, or one tap for generated avatars and sample films, so no real face is needed |
+  | Budgets (likes, unlocks, roses, Focus) | the testnet's own values from its genesis (§8.5), shown in *Under the hood*; the public testnet uses the mainnet defaults (§5.3) |
+
+- **Impossible to mistake for the real thing:** a striped **TEST NETWORK** band on every screen, a **TEST** stamp on every card and chat header, an icon badge where the platform allows alternate icons, and notifications that say *"Love Test"*.
+- **Private test networks (devnets):** *Start a private test network* creates a new network and shows a QR invite. Two phones on the same Wi-Fi need nothing else: LAN discovery connects them, and in a devnet any node, phones included, may take anchor jobs (registry, mailboxes, key shares). A laptop running `loved --devnet <invite>` keeps the network alive while the phones sleep.
+- **The public testnet** is run by volunteers like mainnet, starts over from a new genesis every 90 days (announced in the app 7 days ahead), and never counts toward mainnet density, metrics or votes.
+
+**Why it is not a back door around verification**
+- Generated names, the TEST band and the 90-day resets make it useless as a place to date for real. The onboarding, store listings and website never point to it; it lives in *Under the hood* only.
+- The app says so plainly the first time: *"Everything on the test network is public test data and is wiped every 90 days. Don't share real names, real meeting plans, or photos you wouldn't post publicly."*
+- Blocks, reports and labelers work as on mainnet. Public-testnet anchors throttle new synthetic registrations per IP and per epoch, with proof-of-work under load.
+- Networks are cryptographically separate (§8.5): nothing signed on a testnet verifies on mainnet, so a test identity, proof or message cannot leak across.
+
 ---
 
 ## 4. Profiles and short films
@@ -334,7 +362,7 @@ Conclusion: **the swarm can carry this without any cloud.** Relayed video is the
 Targets: **100 % reachability** including relay; **≥ 85 % direct** on home and desktop networks; **≥ 65 % direct** on mobile. For reference, a large libp2p measurement campaign found hole punching succeeding in about 70 % of attempts.
 
 ### 6.6 Bootstrap: how the very first connection happens
-A compiled-in list of about 20 anchors from at least 8 independent operators in at least 5 countries; DNS TXT seeds on several domains; a well-known rendezvous key on BitTorrent's Mainline DHT (pkarr-style signed records) as a fallback that nobody can switch off; LAN discovery; and **invite links or QR codes** that carry the inviter's anchors ("a friend bootstraps you"). After the first contact, a node keeps a persistent and diverse address book and never needs a bootstrap again.
+A compiled-in list of about 20 anchors from at least 8 independent operators in at least 5 countries; DNS TXT seeds on several domains; a well-known rendezvous key on BitTorrent's Mainline DHT (pkarr-style signed records) as a fallback that nobody can switch off; LAN discovery; and **invite links or QR codes** that carry the inviter's anchors ("a friend bootstraps you"). After the first contact, a node keeps a persistent and diverse address book and never needs a bootstrap again. Each network has its own bootstrap list in its genesis; a devnet can bootstrap from the LAN and an invite alone (§8.5).
 
 ---
 
@@ -346,13 +374,15 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 |---|---|---|---|
 | L0 Transport | LP-20 | QUIC + TLS 1.3 with raw public keys bound to node keys; WebTransport and WebRTC for browsers; TCP/TLS and WebSocket fallback on 443 | RFC 9000/9001, RFC 7250 |
 | L1 Overlay | LP-21 | node IDs, Kademlia DHT (S/Kademlia disjoint lookups, IP/ASN diversity limits), AutoNAT, hole punching, relays, endpoint records | rust-libp2p modules |
-| L2 Identity | LP-30/31/32 | AIDs, key event logs, devices, backup (§8.1–8.2); personhood registry and binding (§8.3); RLN budgets (§8.4) | KERI ideas, Semaphore and RLN |
+| L2 Identity | LP-30/31/32/33 | AIDs, key event logs, devices, backup (§8.1–8.2); personhood registry and binding (§8.3); RLN budgets (§8.4); networks, genesis and synthetic testnet identities (§8.5) | KERI ideas, Semaphore and RLN |
 | L3 Data | LP-10 | signed records, content-addressed blobs, encryption envelopes, expiry and tombstones | dCBOR (RFC 8949 §4.2), COSE (RFC 9052), CDDL (RFC 8610), HPKE (RFC 9180), BLAKE3 |
 | L4 Discovery | LP-40/41 | cells and shards, stubs, set-reconciliation sync, locked media (§9.1–9.2) | H3, range-based set reconciliation (Negentropy-style) |
 | L5 Interaction | LP-50/51/52/53 | sealed likes and match, mailboxes and push, chat, video-date signalling (§9.3–9.7) | MLS (RFC 9420) |
 | L6 Safety | LP-60/70 | blocks, verifiable reports, labelers, private telemetry and happy-exit beacons (§12, §15) | AT Protocol-style labels, RLN |
 
 **Cryptography inventory (v1).** Ed25519 for identity and rotation keys. P-256 (ES256) for *device* keys, because that is what Secure Enclave, StrongBox, TPMs and WebCrypto can hold non-exportably. The KEM is X-Wing (X25519 + ML-KEM-768), so encryption is **post-quantum hybrid from day one**. AEAD is ChaCha20-Poly1305 or AES-256-GCM. Hashes are BLAKE3 for content and Poseidon inside circuits. ZK proofs use Groth16 (registration, binding and RLN) or a universal-setup system, decided in a spike. Groth16 needs a public multi-party trusted-setup ceremony per circuit, run after the circuits are audited and frozen. *No home-made primitives.*
+
+**Networks.** Mainnet, the public testnet and private devnets run the same protocol, separated by a network ID that every signature, proof and protocol ID commits to (§8.5).
 
 **Versioning.** Protocol IDs look like `/love/<name>/<major>`. Unknown fields must be ignored unless they are marked critical. Capabilities are negotiated per connection. Implementations must support two consecutive majors for at least 12 months.
 
@@ -409,7 +439,7 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
   Social recovery with guardians comes in 1.x.
 
 ### 8.3 Personhood and age: "verified real adult", unlinkable even by the issuer
-**Two tiers.** *Visitors* have no registration and can only look around (§3.10). *Members* are registered and bound, and can publish, unlock, like and chat.
+**Two tiers.** *Visitors* have no registration and can only look around (§3.10). *Members* are registered and bound, and can publish, unlock, like and chat. Test networks register synthetic members instead (§3.11, §8.5).
 
 **Registration** (once, on device, about 30 s of background proving):
 1. The camera reads the MRZ, or the user types the CAN. The phone then reads the chip over NFC (PACE/BAC), getting SOD, DG1 and DG2.
@@ -436,6 +466,17 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
 - Scopes and defaults are in §5.3. Budget indices are **partitioned across devices**, so a phone and a laptop can never double-spend by accident.
 - Cost: about 1 s of proving on a phone. Proofs are precomputed while charging or idle, and batched.
 - **Fallback** if proving is too slow on low-end phones: budgets signed per identity and enforced by keyholder anchors. The privacy cost is that those anchors learn who unlocked whom, and the user is told.
+
+### 8.5 Networks and testnet identities (LP-33)
+**Network ID.** Every Love network starts from a signed **genesis record**: name, trust list for documents, proving keys, budgets, anchor rules, reset date and bootstrap list. `network-id = BLAKE3(genesis)`. Mainnet's genesis is compiled into every release. The network ID goes into protocol IDs and ALPN (`/love/<name>/<major>` on mainnet, `/love-<net>/<name>/<major>` elsewhere), DHT keys, the COSE protected header of every record, the personhood registry and every nullifier and RLN scope. A record, proof or message from one network fails verification on every other. Mainnet clients refuse test trust lists and development proving keys (IMPLEMENTATION P1.ZK.10).
+
+**Synthetic documents.** A testnet genesis contains a **test CSCA whose private key is published** in the genesis and the repository: anyone can issue test documents, which is the point. The app issues itself one: a random document number, the birth date the tester chose, expiry in 5 years, the generated name, and an SOD signed by a document signer that chains to the test CSCA. From there the **real pipeline runs unchanged**: π_reg (chaining to the genesis trust list instead of the ICAO master list), N_doc, commitment, registry, π_bind and RLN (§8.3–8.4). Testnet therefore exercises the same circuits and code as mainnet; only the trust anchor differs. The selfie match is skipped and marked "not checked". Until the registration circuit is ready, a genesis may set `registration: mock`, so the app and its tests can run end to end early.
+
+**Name derivation.** `seed = BLAKE3(AID ‖ "love/testnet/name/v1")`. The first name is picked from the list for the chosen style (feminine, masculine or neutral) by seed bytes 0–7, the last name from the surname list by bytes 8–15, each as an unsigned integer modulo the list length, and the tag is the first 3 base32 characters of the seed. The style is fixed at creation and stored in the inception event. **The name is never transmitted:** every client computes it from the AID and the style, and shows nothing else. The lists are CC0, versioned by hash in the genesis, hold at least 2,000 first names per style and 5,000 surnames from many regions, and are screened to drop well-known public figures.
+
+**No Sybil resistance, by design.** Anyone can mint as many testnet identities as they like. RLN still limits each identity. To keep the registry small, public-testnet anchors throttle registrations per IP and epoch and ask for proof-of-work under load.
+
+**Devnets.** A genesis may set `anchors: any`, which lets every node, phones included, take anchor roles without the §6.1 checks, and `bootstrap: lan+invite`, which needs no internet at all. Mainnet and the public testnet keep the normal rules.
 
 ---
 
@@ -734,6 +775,7 @@ The budgets in §5.3 are not the foundation's to set. They belong to the people 
 - **Real-world NAT matrix:** at least 20 networks, including home routers, 4 mobile carriers (CGNAT, IPv6-only with 464XLAT), hotel, corporate and university Wi-Fi, and captive portals. Direct and relayed rates are tracked per release.
 - **Fuzzing and property tests** on every parser, state machine and crypto envelope (cargo-fuzz, proptest). There are interop tests for every LP.
 - **Device lab:** reference low-end phones (around €150 Android), an iPhone that is 4 years old, and a Raspberry Pi 4 as home node. Battery, memory and proving time are tested in CI.
+- **Testnet everywhere:** CI, Shadow runs, the device lab, user studies and app-store review use test networks with synthetic identities (§3.11), so no test ever needs a real ID document. Separate gates still cover real NFC reading and proving on real documents in the device lab.
 - **Accessibility audit and grandma tests:** moderated sessions with people aged 60 and older, plus screen-reader users, every phase. **Gate:** at least 90 % complete onboarding unaided, and a SUS score of at least 80.
 
 ---
@@ -818,6 +860,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | R17 | Volunteer velocity, burnout, bus factor | H | H | demo-sized milestones, two maintainers per critical crate, milestone grants, academic partners, release gates that never bend to the calendar |
 | R18 | Groningen skews young and turns over every summer | H | M | recruit beyond campus from day one, friendship mode for newcomers, per-cell age and gender mix tracking |
 | R19 | ENM profiles used to cover cheating; friendship mode used for unwanted advances | M | M | co-signed partner links, mode-mismatch reports, labelers |
+| R20 | Testnet used to date without verification, or test data mistaken for real people | M | M | generated read-only names, TEST band and stamps, 90-day resets, never linked from onboarding or the website, registration throttling, networks cryptographically separate (§3.11, §8.5) |
 
 ---
 
@@ -847,6 +890,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | Inclusion in 1.0 | **friendship mode and ENM/polyamory support** | §3.2, §4, §5.5 |
 | Discreet mode | **offered to everyone during onboarding** | §3.3, §3.6 |
 | Limit governance | **protocol vote, 1 verified identity = 1 vote**, ±5 % per period, 6 periods a year, 60 % quorum, approval ballots, no delegation | §13.5 |
+| Testnet mode (2026-12-15) | **in every build**, behind *Under the hood*: synthetic identities generated on the fly, name and last name generated and read-only, everything else configurable; public testnet reset every 90 days; private devnets by QR | §3.11, §8.5 |
 
 ---
 
@@ -889,6 +933,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | Labeler subscriptions | "Safety filters" |
 | Card expiry | "Profiles stay fresh. Inactive people disappear after a week." |
 | Visitor node syncing open stubs, no membership | "Just look around first" |
+| Testnet with synthetic identities | "Test network: practice with made-up people" |
 | "Together" and "Friends" beacons | "We're together 💞" · "We're friends" |
 
 ## Appendix C: Key references

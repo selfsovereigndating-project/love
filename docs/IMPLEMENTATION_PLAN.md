@@ -1,7 +1,7 @@
 # Love: implementation plan
 
-> Companion to [PLAN.md](PLAN.md) (v0.4). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.2, 2026-12-13. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Companion to [PLAN.md](PLAN.md) (v0.5). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
+> Status: v0.3, 2026-12-15. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -100,7 +100,7 @@ love/
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P0.SPEC.1 | **LP-1: process** (states draft → last call → final; editors; rough consensus; numbering) | — | S | LP-1 merged |
-| P0.SPEC.2 | LP skeletons with scope and open questions: LP-10, 20, 21, 30, 31, 32, 40, 41, 50, 51, 52, 53 (calls), 60, 70 | SPEC.1 | M | all skeletons merged |
+| P0.SPEC.2 | LP skeletons with scope and open questions: LP-10, 20, 21, 30, 31, 32, 33, 40, 41, 50, 51, 52, 53 (calls), 60, 70 | SPEC.1 | M | all skeletons merged |
 | P0.SPEC.3 | Test-vector format (JSON wrapper, CBOR hex, expected outcomes) and a runner stub | — | S | runner passes on a sample vector |
 
 ### P0.SEC: threat model and decision records
@@ -150,7 +150,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 ## 2. Phase 1 · Protocol core and SDK alpha (M3–M12)
 
 **Goal:** a working, verifiable protocol with no app: identities, connectivity, personhood, discovery, likes, chat and call signalling, usable from the CLI and the Tier 1 SDKs.
-**Demo at the end:** two laptops behind different NATs find each other, verify with real ID cards, see each other's stubs, unlock locked media, match, chat and call, **with no server anywhere**. Shadow passes at 10 k nodes.
+**Demo at the end:** two laptops behind different NATs find each other, verify with real ID cards (and, on a devnet, with synthetic identities and no card), see each other's stubs, unlock locked media, match, chat and call, **with no server anywhere**. Shadow passes at 10 k nodes.
 
 **Build order (critical path):** DATA → (ID ∥ NET) → ZK → (DISC ∥ MSG) → SDK. Work in parallel wherever **Needs** allows.
 
@@ -175,6 +175,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P1.ID.6 | Encrypted backup: passkey PRF and passphrase (Argon2id) modes; export/import | ID.2 | M | restore on a fresh device reproduces AID and devices |
 | P1.ID.7 | Printed recovery card (pre-rotation key as words + QR) and recovery rotation | ID.2 | S | recovery after "all devices lost" test |
 | P1.ID.8 | `did:love` resolver (LP-30 appendix) | ID.2 | S | resolves to a DID document; universal-resolver style test |
+| P1.ID.9 | Testnet name derivation (PLAN §8.5): CC0 name lists (≥ 2,000 first names per style, ≥ 5,000 surnames, many regions, public figures screened out), style in the inception event, derivation from the AID, tag; vectors in LP-33 | ID.1 | S | every implementation derives the same name from the vectors; no API or record field can set a name on a testnet |
 
 ### P1.NET: transport and overlay (LP-20, LP-21)
 Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
@@ -190,6 +191,8 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.NET.7 | Backoff and admission control: jittered exponential reconnects, per-IP limits, QUIC retry tokens, load shedding order (mailboxes before discovery) | NET.1 | M | Skype-2007 storm scenario (50 % reconnect in 60 s) recovers in Shadow |
 | P1.NET.8 | Two-hop publish path for stubs (PLAN §11.1) | NET.3 | S | destination anchor never sees publisher IP (test) |
 | P1.NET.9 | Browser transports: WebTransport with certificate hashes to anchors; WebRTC to peers | NET.1 | M | browser node syncs from an anchor without any domain or CA |
+| P1.NET.10 | Networks (LP-33): genesis record, network ID in protocol IDs, ALPN, DHT keys, COSE headers, registry and nullifier scopes; per-network bootstrap lists; mainnet genesis compiled in | NET.1, DATA.3 | M | replay tests: every record type signed on one network fails on another; mainnet client rejects test trust lists and dev keys |
+| P1.NET.11 | Devnets: create a network and a QR invite; LAN-only bootstrap; genesis flag `anchors: any` lets phones take anchor roles | NET.10, NET.5, NET.6 | M | two phones in airplane mode on one Wi-Fi match, chat and call with no other node |
 
 ### P1.ZK: personhood, binding, budgets (LP-31, LP-32)
 | ID | Task | Needs | Size | Done when |
@@ -204,6 +207,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.ZK.8 | On-device face match selfie vs DG2 (local model, client-attested result) | ZK.1 | M | false-accept / false-reject rates measured and documented |
 | P1.ZK.9 | Signed-budget fallback (PLAN §8.4) behind a flag | ZK.6 | S | works when RLN proving is disabled |
 | P1.ZK.10 | Development proving keys for testnet (single-party setup if Groth16, clearly marked insecure); key-rotation path for the production ceremony (P3.SEC.7) | ZK.3, ZK.5, ZK.6 | S | testnet runs on dev keys; clients refuse dev keys on a production network ID |
+| P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 (ZK.3 for real proofs) | M | a fresh install registers in ≤ 2 s plus proving time, with no NFC; the same circuit accepts real and synthetic documents, each only on its own network |
 
 ### P1.DISC: discovery and locked media (LP-40, LP-41)
 | ID | Task | Needs | Size | Done when |
@@ -239,7 +243,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.OPS.1 | Push gateway service (stateless, APNs incl. VoIP, FCM, UnifiedPush), batching and cover pushes | P0.SPK.6 | M | deployed by 2 independent operators |
 | P1.OPS.2 | `loved` daemon: home-node and anchor modes, config file, metrics endpoint (local only), systemd/rc.d/launchd units | NET.6 | M | runs on Linux, macOS, Windows, FreeBSD, OpenBSD, Raspberry Pi |
 | P1.OPS.3 | `lovectl`: identity, verify (phone-assisted NFC or a USB PC/SC reader), stubs, likes, chat, call, anchor admin | OPS.2, ZK.7 | M | Phase 1 demo runs fully on `lovectl` |
-| P1.OPS.4 | Groningen testnet: ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors); status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
+| P1.OPS.4 | Public testnet with synthetic identities (PLAN §3.11): ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors), registration throttling per IP and epoch, a new genesis every 90 days announced 7 days ahead; status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
 | P1.SDK.1 | `love-node` public API (async, event streams, errors as typed enums) and API review; drafts start at M6 so the app can mock it | DISC.5, MSG.5, ZK.7 | M | API freeze for alpha |
 | P1.SDK.2 | Bindings Tier 1 (PLAN §10.2): Rust (native), Swift, Kotlin, Dart (flutter_rust_bridge), TypeScript (wasm + napi-rs), Python (UniFFI/PyO3), C/C++ (cbindgen) | SDK.1 | L | the same sample app (create → verify → like → chat) runs in all 7 languages |
 | P1.SDK.3 | Packaging: crates.io, SwiftPM/XCFramework, Maven, pub.dev, npm `@loveprotocol/*`, PyPI wheels, C headers | SDK.2 | M | install-and-run docs tested on clean machines |
@@ -251,6 +255,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.QA.1 | Shadow scenarios: churn, NAT mix, partition, eclipse, 10 k nodes running real `loved` | NET.*, MSG.1 | L | all scenarios in nightly; 10 k pass |
 | P1.QA.2 | Interop harness: implementation × platform × NAT topology; vectors for every LP; signed conformance report format | P0.SPEC.3 | M | nightly report published |
 | P1.QA.3 | Fuzz targets for every decoder and state machine (KEL, registry, RLN, MLS envelope, stubs) | — | M | ≥ 30 targets, corpus shared |
+| P1.QA.4 | End-to-end tests on throwaway devnets with synthetic identities: create → register → publish → like → match → chat → call, on every PR | NET.11, ZK.11 | M | suite green in CI on every Tier 1 platform; no test needs a real document |
 | P1.SPEC.1 | Bring LP-10…53, 60, 70 to "draft" with vectors | per workstream | L | all drafts merged; vectors run in CI |
 
 ### Phase 1 exit gate
@@ -296,6 +301,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P2.APP.15 | Settings and data: export everything (CBOR/JSON), delete identity (revocation + tombstones), languages, notifications | P1.ID.2 | S | export re-imports cleanly |
 | P2.APP.17 | Web client (PLAN §10.5): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
 | P2.APP.16 | Performance work against PLAN §3.9 budgets on reference devices | most APP | M | all budgets met in device-lab report |
+| P2.APP.18 | **Testnet mode** (PLAN §3.11): switch in Under the hood with restart into a separate store; synthetic onboarding (name style, then a generated read-only name and last name); editable birth date (18+ enforced), map or city location, all other profile fields; generated avatars and sample films; TEST band, card and chat stamps, icon badge, "Love Test" notifications; first-run notice; *start over as someone new*; private test network by QR; reset warning | APP.1, APP.3, APP.4, P1.ZK.11, P1.ID.9, P1.NET.11 | M | two fresh installs reach a match, chat and video call in ≤ 3 min with no ID; UI tests prove name fields are read-only; screenshot test finds no testnet screen without the TEST band |
 
 ### P2.SAFE: trust and safety
 | ID | Task | Needs | Size | Done when |
@@ -314,6 +320,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P2.OPS.2 | TestFlight, Play internal testing, F-Droid repo (own repo for alpha), desktop installers (notarized DMG, MSIX, Flatpak/AppImage), PWA hosting via static mirrors | OPS.1 | M | all channels deliver the same version |
 | P2.OPS.3 | Call-capable anchors: TURN enabled with separate caps on ≥ 5 Groningen anchors | P1.OPS.4, P1.MSG.9 | S | relayed calls work under load test |
 | P2.OPS.4 | Closed alpha in Groningen: 150–300 invited testers (balanced by gender, age, orientation, mode), feedback channel, weekly builds | APP.*, SAFE.1, SAFE.5, OPS.2, OPS.3 | M | 8 weeks of alpha; issue triage SLA 72 h |
+| P2.OPS.5 | App-store review path: review notes with step-by-step testnet instructions and a reviewer devnet kept online during each review | APP.18, OPS.2 | S | a build passes TestFlight and Play review using only the testnet path |
 
 ### Phase 2 exit gate
 - [ ] At least one real date arranged and video-called through the app (alpha testers' consent to share).
@@ -433,6 +440,8 @@ flowchart LR
 
 **Parallel from day one:** GOV, UX research, NAT lab, design system, scam copilot, nudity shield, docs.
 
+**Testnet takes the ID path off the app's critical path.** With synthetic identities on devnets (P1.ID.9, P1.NET.10–11, P1.ZK.11 with `registration: mock`), the app and its tests can run end to end long before NFC reading and the registration circuit are finished.
+
 ---
 
 ## 8. Staffing the workstreams (volunteer-first)
@@ -499,3 +508,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-13 · v0.1 · first full plan from PLAN.md v0.4.
 - 2026-12-13 · v0.2 · review pass: prefixed cross-phase dependencies; numbered all sections; added the trusted-setup tasks (P1.ZK.10, P3.SEC.7), the pre-1.0 audit, a Phase 4 exit gate, the web client (browsers cannot read ID chips), daemon packaging, and the centralization audit; moved full graduation flows to Phase 3 to match PLAN §16.1; filled gaps against PLAN §3–§12 (CAN entry, hard-NAT probing, bootstrap sources, media seeding, stub renewal, TURN in `loved`, Rust and C/C++ bindings, ranking details, R7/R13/R19 mitigations); added the capacity check (§8.1).
 - 2026-12-13 · v0.2.1 · 24–30 months kept as the target; §8.1 now states the staffing it needs (8–12 active in Phases 1–2), a staffing check at every gate, and what may be trimmed without touching gates.
+- 2026-12-15 · v0.3 · testnet mode with synthetic identities (PLAN §3.11, §8.5): name derivation (P1.ID.9), networks and devnets (P1.NET.10–11), synthetic documents (P1.ZK.11), devnet end-to-end tests (P1.QA.4), the app's testnet mode (P2.APP.18), the app-store review path (P2.OPS.5); P1.OPS.4 becomes the public testnet with 90-day resets.
