@@ -11,3 +11,9 @@ app/**/.dart_tool/
 app/**/.flutter-plugins*
 # local tools
 .claude/
+__pycache__/
+# mockup render output: rebuild with `python3 design/mockups/build.py [--theme dark|night]`
+design/mockups/html/
+design/mockups/html-*/
+design/mockups/png/
+design/mockups/png-*/

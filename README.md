@@ -15,6 +15,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 | `sim/` | Shadow network simulator configs, scenario scripts and the NAT lab (netns) |
 | `docs/` | Contributor guide, architecture and decision records (`docs/adr/NNNN-*.md`) |
 | `tools/` | Release, signing and reproducibility checks |
+| `design/` | Mockups of every screen, phone and web, in light, dark and night |
 
 - Website: <https://selfsovereigndating.com>
 - Plan: [docs/PLAN.md](docs/PLAN.md) · implementation plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
