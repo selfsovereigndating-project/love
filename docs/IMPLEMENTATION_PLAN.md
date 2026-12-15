@@ -1,7 +1,7 @@
 # Love: implementation plan
 
 > Companion to [PLAN.md](PLAN.md) (v0.5). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.3, 2026-12-15. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Status: v0.4, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -35,11 +35,14 @@ Tasks map one-to-one onto issues in the tracker. Milestones map onto phases. Epi
 | OPS | Anchors, push gateways, releases, signing | protocol + community |
 
 ### 0.3 Definition of done (every code task)
+The full rules are in [quality.md](quality.md) (§6 there); tool choices in [ADR-0001](adr/0001-toolchain-and-quality-gates.md). In short:
 1. Code merged to `main` with review by one maintainer, or **two** for anything under `love-crypto`, `love-zk`, `love-identity`, `love-media`, `love-chat` or `love-mailbox`, or any other crypto code.
-2. Unit tests plus property tests where state machines or parsers are involved. Fuzz target for every decoder.
-3. Wire-visible behaviour is described in the matching LP document, with test vectors.
-4. Public API documented. A changelog entry.
-5. CI is green on the Tier 1 matrix (§0.5).
+2. **100 % line and branch coverage** of the change, or a reviewed exclusion naming the device-lab or integration test that covers it; **no surviving mutants** on the changed lines.
+3. Property tests where state machines or parsers are involved. Fuzz target for every decoder.
+4. Wire-visible behaviour is described in the matching LP document, with test vectors; every MUST has a test (traceability report).
+5. Public API documented with examples; a decision record if the change is hard to reverse; a changelog entry.
+6. No untracked debt: every `TODO`, lint allow or skipped test links an issue; open `debt` issues stay at 10 or fewer.
+7. CI is green on the Tier 1 matrix (§0.5).
 
 ### 0.4 Repository layout (monorepo)
 ```
@@ -71,7 +74,9 @@ love/
 ### 0.5 CI matrix
 - **Tier 1, every PR:** Linux x86_64 (glibc, musl), macOS arm64, Windows x86_64, Android arm64 (cross build + emulator tests), iOS (sim build), wasm32 (headless Chrome + Firefox), FreeBSD (Cirrus CI).
 - **Nightly:** Linux aarch64, Windows arm64, OpenBSD and NetBSD (QEMU or sourcehut), interop matrix, Shadow smoke scenario (1 k nodes), fuzzing (≥ 1 CPU-hour per target), reproducibility check.
-- **Gates:** `cargo deny` (licenses: permissive only), `cargo vet`, clippy `-D warnings`, `unsafe` only in `love-ffi` and listed exceptions.
+- **Gates, every PR:** format; clippy pedantic `-D warnings`; `unsafe` only in `love-ffi` (under Miri); `cargo-deny` (permissive licences only), `cargo-vet`, `cargo-machete`, `cargo-semver-checks`; coverage 100 % lines and branches with the reviewed exclusion file; `cargo-mutants` on the diff with no survivors; test vectors; spec traceability; docs build and link check; changelog entry; debt-marker lint and debt cap.
+- **Nightly, non-blocking:** full mutation run (Rust and Dart); survivors and other failures become issues.
+- Stages, required checks and the reasons for each tool: [quality.md §5](quality.md) and [ADR-0001](adr/0001-toolchain-and-quality-gates.md).
 
 ### 0.6 Version and branch policy
 `main` is always releasable to testnet. Feature flags live in local config, never remote. Pre-1.0 wire versions are `0.x` and may break with a migration note. From spec 1.0 on, two majors stay supported for 12 months (PLAN §7).
@@ -117,6 +122,11 @@ love/
 | P0.QA.2 | NAT lab: Linux network namespaces emulating full-cone, restricted, port-restricted, symmetric NAT, CGNAT and IPv6-only + NAT64 | — | M | scripted topologies, documented |
 | P0.QA.3 | Device lab: €150 Android, 4-year-old iPhone, Pixel 6a, Raspberry Pi 4; battery and memory harness | GOV.2 | S | harness logs battery and RSS per test |
 | P0.QA.4 | Shadow simulator bootstrapped with 2 dummy nodes running real binaries | QA.1 | S | Shadow run in nightly CI |
+| P0.QA.5 | Dev environment: Nix flake pinning every tool (Rust, Flutter, Android NDK, linters, coverage and mutation tools, Shadow), devcontainer built from it, lefthook pre-commit hooks mirroring the fast CI stage | — | M | a fresh Linux and macOS machine reach a green `just check` with one command; devcontainer passes the same |
+| P0.QA.6 | Quality gates in CI (quality.md §5): rustfmt, clippy pedantic, `forbid(unsafe_code)`, Miri on `love-ffi`, cargo-deny/vet/machete/semver-checks, Dart strict analysis, required checks on `main`, PR template with the definition of done, CODEOWNERS for two-reviewer crates | QA.1 | M | a PR that breaks any rule is blocked; branch protection verified by a test PR |
+| P0.QA.7 | Coverage and mutation gates: cargo-llvm-cov line and branch at 100 % with `coverage-exclusions.toml`, Dart coverage on the logic layer, cargo-mutants on the PR diff (blocking) and nightly full runs, survivor-to-issue bot | QA.1 | M | a PR adding an untested branch or a test without assertions is blocked |
+| P0.QA.8 | Spec traceability and docs: requirement IDs in the LP template, tool matching IDs to tests, mdBook for `docs/` with link check, `missing_docs` deny, changelog-entry check | QA.1, P0.SPEC.1 | M | report lists every MUST with its tests; a MUST without a test fails CI |
+| P0.QA.9 | Debt controls: marker lint (TODO, FIXME, allows, skipped tests need an issue link), `debt` label with a cap of 10 and a PR bot, weekly dependency update PRs, flaky-test quarantine with visible list | QA.6 | S | an unlinked TODO fails CI; the debt count shows on every PR |
 
 ### P0.SPK: the seven spikes (throwaway code, real numbers)
 Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others, and ends with a two-page report: method, numbers, recommendation, fallback. Reports go to `docs/spikes/`.
@@ -509,3 +519,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-13 · v0.2 · review pass: prefixed cross-phase dependencies; numbered all sections; added the trusted-setup tasks (P1.ZK.10, P3.SEC.7), the pre-1.0 audit, a Phase 4 exit gate, the web client (browsers cannot read ID chips), daemon packaging, and the centralization audit; moved full graduation flows to Phase 3 to match PLAN §16.1; filled gaps against PLAN §3–§12 (CAN entry, hard-NAT probing, bootstrap sources, media seeding, stub renewal, TURN in `loved`, Rust and C/C++ bindings, ranking details, R7/R13/R19 mitigations); added the capacity check (§8.1).
 - 2026-12-13 · v0.2.1 · 24–30 months kept as the target; §8.1 now states the staffing it needs (8–12 active in Phases 1–2), a staffing check at every gate, and what may be trimmed without touching gates.
 - 2026-12-15 · v0.3 · testnet mode with synthetic identities (PLAN §3.11, §8.5): name derivation (P1.ID.9), networks and devnets (P1.NET.10–11), synthetic documents (P1.ZK.11), devnet end-to-end tests (P1.QA.4), the app's testnet mode (P2.APP.18), the app-store review path (P2.OPS.5); P1.OPS.4 becomes the public testnet with 90-day resets.
+- 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
