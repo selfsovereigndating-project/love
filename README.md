@@ -1,0 +1,24 @@
+# Love
+
+A dating network with no company in the middle. You hold your identity, your data and your algorithm.
+
+This is the monorepo for the Love Protocol and the Love app: the protocol specification, the Rust reference core, the `loved` daemon, the push gateway, language bindings, the Flutter app, and the network simulator.
+
+| Folder | What lives there |
+|---|---|
+| `spec/` | LP-n documents (Markdown + CDDL) and test vectors (JSON + CBOR hex) |
+| `core/` | Rust workspace: love-proto, love-crypto, love-identity, love-zk, love-net, love-store, love-discovery, love-media, love-mailbox, love-chat, love-call, love-node, love-ffi |
+| `daemon/` | `loved` (home node and anchor) and `lovectl` (command line) |
+| `gateway/` | Stateless push gateway: APNs, FCM, UnifiedPush |
+| `bindings/` | Generated and hand-written idiomatic layers per language: Swift, Kotlin, Dart, TypeScript, Python, C/C++ |
+| `app/` | Flutter app over the Rust core (flutter_rust_bridge), for iOS, Android, macOS, Windows, Linux and the web |
+| `sim/` | Shadow network simulator configs, scenario scripts and the NAT lab (netns) |
+| `docs/` | Contributor guide, architecture and decision records (`docs/adr/NNNN-*.md`) |
+| `tools/` | Release, signing and reproducibility checks |
+
+- Website: <https://selfsovereigndating.com>
+- Plan and implementation plan: the `plan` repository (to move into `docs/`).
+
+## Licence
+- Code: [0BSD](LICENSE).
+- Specification (`spec/`): [CC0 1.0](spec/LICENSE).

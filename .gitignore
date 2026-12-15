@@ -1,0 +1,13 @@
+.DS_Store
+/target/
+**/target/
+*.swp
+.idea/
+.vscode/
+.env
+# Flutter
+app/**/build/
+app/**/.dart_tool/
+app/**/.flutter-plugins*
+# local tools
+.claude/
