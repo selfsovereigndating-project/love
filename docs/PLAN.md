@@ -211,7 +211,7 @@ WCAG 2.2 AA; Dynamic Type and font scaling to 200 %; VoiceOver and TalkBack on e
 - **The public testnet** is run by volunteers like mainnet, starts over from a new genesis every 90 days (announced in the app 7 days ahead), and never counts toward mainnet density, metrics or votes.
 
 **Why it is not a back door around verification**
-- Generated names, the TEST band and the 90-day resets make it useless as a place to date for real. The onboarding, store listings and website never point to it; it lives in *Under the hood* only.
+- Generated names, the TEST band and the 90-day resets make it useless as a place to date for real. The onboarding and store listings never point to it, and it lives in *Under the hood* only. The website and the User's Guide describe it as a way to try and test Love, never as a way to date.
 - The app says so plainly the first time: *"Everything on the test network is public test data and is wiped every 90 days. Don't share real names, real meeting plans, or photos you wouldn't post publicly."*
 - Blocks, reports and labelers work as on mainnet. Public-testnet anchors throttle new synthetic registrations per IP and per epoch, with proof-of-work under load.
 - Networks are cryptographically separate (§8.5): nothing signed on a testnet verifies on mainnet, so a test identity, proof or message cannot leak across.
@@ -860,7 +860,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | R17 | Volunteer velocity, burnout, bus factor | H | H | demo-sized milestones, two maintainers per critical crate, milestone grants, academic partners, release gates that never bend to the calendar |
 | R18 | Groningen skews young and turns over every summer | H | M | recruit beyond campus from day one, friendship mode for newcomers, per-cell age and gender mix tracking |
 | R19 | ENM profiles used to cover cheating; friendship mode used for unwanted advances | M | M | co-signed partner links, mode-mismatch reports, labelers |
-| R20 | Testnet used to date without verification, or test data mistaken for real people | M | M | generated read-only names, TEST band and stamps, 90-day resets, never linked from onboarding or the website, registration throttling, networks cryptographically separate (§3.11, §8.5) |
+| R20 | Testnet used to date without verification, or test data mistaken for real people | M | M | generated read-only names, TEST band and stamps, 90-day resets, never linked from onboarding or store listings, described on the website only as a way to try and test, registration throttling, networks cryptographically separate (§3.11, §8.5) |
 
 ---
 
