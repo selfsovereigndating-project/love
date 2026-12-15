@@ -17,7 +17,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 | `tools/` | Release, signing and reproducibility checks |
 
 - Website: <https://selfsovereigndating.com>
-- Plan and implementation plan: the `plan` repository (to move into `docs/`).
+- Plan: [docs/PLAN.md](docs/PLAN.md) · implementation plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Licence
 - Code: [0BSD](LICENSE).
