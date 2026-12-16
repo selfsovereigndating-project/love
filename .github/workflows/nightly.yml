@@ -8,6 +8,23 @@ permissions:
   contents: read
   issues: write
 jobs:
+  external-links:
+    name: External links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: --no-progress --max-retries 3 './**/*.md' --exclude-path design/mockups --exclude-path target
+          fail: true
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Nightly: broken external links ($(date -u +%F))" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   test-macos:
     name: Test (macos-latest)
     runs-on: macos-latest

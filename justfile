@@ -6,10 +6,10 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt changelog
+check: fmt lint test doc debt changelog links trace tools-test
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
-ci: check coverage mutants deny machete semver miri
+ci: check coverage mutants deny machete semver miri book
 
 fmt:
     cargo fmt --all -- --check
@@ -25,6 +25,22 @@ doc:
 
 debt:
     python3 tools/debt_lint.py
+
+# Relative links and #anchors in every tracked Markdown file.
+links:
+    python3 tools/link_check.py
+
+# Spec traceability report in target/traceability.md (docs/quality.md §2.4).
+trace:
+    python3 tools/spec_trace.py
+
+# Unit tests for the Python tools in tools/.
+tools-test:
+    python3 -m unittest discover -s tools/tests
+
+# Documentation book from docs/ into target/book.
+book:
+    mdbook build
 
 # Every change needs a changelog entry in changelog.d/ (skipped on main).
 changelog base="origin/main":
