@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use love_vectors::{
     Expected, FORMAT, Registry, Summary, Vector, Verdict, cli, hex_decode, load_dir, parse_file,
-    run_vector,
+    report, run_vector,
 };
 use serde_json::{Value, json};
 
@@ -485,6 +485,52 @@ fn sample_vectors_in_the_repository_pass() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors");
     let (code, out) = run_cli(&[dir.to_str().unwrap(), "--require-all"]);
     assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn report_counts_every_kind_of_result() {
+    let dir = temp_dir();
+    let mut skipped = accept("LP-2/skip", "00", 1);
+    skipped["operation"] = json!("record.decode");
+    let vectors = json!([
+        accept("LP-2/pass-1", "00", 1),
+        accept("LP-2/pass-2", "0000", 2),
+        reject("LP-2/mismatch", "abc", "too-short"),
+        accept("LP-2/fail", "00", 9),
+        skipped,
+    ]);
+    write(&dir, "LP-2/a.json", &file(&vectors));
+    write(&dir, "LP-2/bad.json", "{");
+    let (summary, text) = report(&dir, &Registry::with_builtins());
+    assert_eq!(
+        summary,
+        Summary {
+            passed: 3,
+            mismatched: 1,
+            failed: 1,
+            skipped: 1,
+            problems: 1
+        }
+    );
+    assert!(text.ends_with(
+        "5 vectors: 3 passed (1 with a different error code), 1 failed, 1 skipped; 1 invalid\n"
+    ));
+}
+
+#[test]
+fn binary_exits_non_zero_on_failure() {
+    let dir = temp_dir();
+    write(
+        &dir,
+        "LP-2/a.json",
+        &file(&json!([accept("LP-2/a", "00", 9)])),
+    );
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_love-vectors"))
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("FAIL     LP-2/a"));
 }
 
 #[test]
