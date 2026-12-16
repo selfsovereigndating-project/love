@@ -1,0 +1,5 @@
+# cross configuration for the Android CI target (IMPLEMENTATION_PLAN §0.5).
+# The 0.2.5 release image ships NDK r21, which lacks libunwind and cannot link
+# current Rust; the `main` image carries a supported NDK.
+[target.aarch64-linux-android]
+image = "ghcr.io/cross-rs/aarch64-linux-android:main"

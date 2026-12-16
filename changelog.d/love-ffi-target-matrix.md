@@ -1,0 +1,1 @@
+New crate `love-ffi`, the C ABI over the core (the only crate allowed `unsafe`, tested under Miri), and the Rust Tier 1 matrix in CI: musl, Android arm64 under QEMU, wasm32 in headless Chrome and Firefox, plus nightly iOS builds.

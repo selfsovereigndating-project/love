@@ -52,6 +52,52 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
 
+  targets:
+    name: Target (${{ matrix.name }})
+    needs: fast
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-musl
+            tools: ""
+            setup: rustup target add x86_64-unknown-linux-musl
+            run: cargo test --workspace --all-features --target x86_64-unknown-linux-musl
+          - name: android-arm64
+            tools: cross
+            setup: "true"
+            # love-ffi only, under QEMU in cross's Android image: it is the
+            # crate that ships to phones, and the desktop tools' tests spawn
+            # processes, which QEMU user mode cannot run.
+            run: cross test -p love-ffi --target aarch64-linux-android
+          - name: wasm32
+            tools: wasm-pack
+            setup: rustup target add wasm32-unknown-unknown
+            # love-ffi only: the other crates use files and processes, which
+            # wasm32-unknown-unknown does not have.
+            run: wasm-pack test --headless --chrome --firefox core/love-ffi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.tools != ''
+        uses: taiki-e/install-action@v2
+        with: { tool: "${{ matrix.tools }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: "${{ matrix.name }}" }
+      - run: ${{ matrix.setup }}
+      - run: ${{ matrix.run }}
+
+  miri:
+    name: Miri (love-ffi)
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install ${{ env.NIGHTLY }} --profile minimal --component miri,rust-src
+      - uses: taiki-e/install-action@v2
+        with: { tool: just }
+      - run: just miri
+
   coverage:
     name: Coverage gate (100 % lines, regions, functions, branches)
     needs: fast

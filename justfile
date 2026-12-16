@@ -57,10 +57,10 @@ coverage:
 # Mutation testing on the lines changed since `base`; no survivors allowed.
 mutants base="origin/main":
     mkdir -p target && git diff {{base}} > target/pr.diff
-    cargo mutants --workspace --in-diff target/pr.diff --no-shuffle
+    cargo mutants --config mutants.toml --workspace --in-diff target/pr.diff --no-shuffle
 
 mutants-all:
-    cargo mutants --workspace
+    cargo mutants --config mutants.toml --workspace
 
 deny:
     cargo deny check
@@ -72,6 +72,6 @@ machete:
 semver:
     if git tag -l 'v*' | grep -q .; then cargo semver-checks --workspace --baseline-rev "$(git describe --tags --abbrev=0 --match 'v*')"; else echo "semver: no release yet, nothing to compare"; fi
 
-# Unsafe code runs under Miri; love-ffi is the only crate allowed `unsafe` (lands in Phase 1).
+# Unsafe code runs under Miri; love-ffi is the only crate allowed `unsafe`.
 miri:
-    if [ -d core/love-ffi ]; then cargo +{{nightly}} miri test -p love-ffi; else echo "miri: no love-ffi crate yet"; fi
+    cargo +{{nightly}} miri test -p love-ffi
