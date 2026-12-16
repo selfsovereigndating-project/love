@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
       - if: failure()
@@ -28,7 +28,7 @@ jobs:
     name: Full mutation run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with: { tool: "just,cargo-mutants" }
       - uses: Swatinem/rust-cache@v2
