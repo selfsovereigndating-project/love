@@ -1,0 +1,25 @@
+[package]
+name = "avatar"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "0BSD"
+publish = false
+description = "Generates the project's network-heart avatar as SVG."
+
+# Design tooling, kept out of the product workspace (and its coverage and
+# mutation gates) like the Python mockup generators next to it.
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
