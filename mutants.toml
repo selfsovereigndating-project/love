@@ -1,4 +1,5 @@
-# cargo-mutants configuration (docs/quality.md §2.2).
+# cargo-mutants configuration (docs/quality.md §2.2), passed with `--config`
+# by the justfile (cargo-mutants itself only reads .cargo/mutants.toml).
 # Equivalent mutants that cannot be killed are listed with a reason, e.g.
 # exclude_re = ["replace foo -> bool with true  # equivalent: see #123"]
 exclude_re = [

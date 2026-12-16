@@ -57,10 +57,10 @@ coverage:
 # Mutation testing on the lines changed since `base`; no survivors allowed.
 mutants base="origin/main":
     mkdir -p target && git diff {{base}} > target/pr.diff
-    cargo mutants --workspace --in-diff target/pr.diff --no-shuffle
+    cargo mutants --config mutants.toml --workspace --in-diff target/pr.diff --no-shuffle
 
 mutants-all:
-    cargo mutants --workspace
+    cargo mutants --config mutants.toml --workspace
 
 deny:
     cargo deny check
