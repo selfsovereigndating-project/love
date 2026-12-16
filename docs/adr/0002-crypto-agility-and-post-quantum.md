@@ -131,8 +131,8 @@ This is more useful against a stolen issuing key, which is more likely than a br
 5. LP-30: composite identity, rotation and device keys; composite next-key commitments; `did:love` key types (this replaces the earlier proposal to publish P-256 keys).
 6. LP-31 and LP-32: trust-list algorithm annotations; proof-system IDs; the outcome of P0.SPK.2.
 7. LP-52: post-quantum hybrid MLS suite only.
-8. P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
-9. A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
+8. *(Applied in IMPLEMENTATION_PLAN v0.6.)* P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
+9. *(Applied in IMPLEMENTATION_PLAN v0.6, P1.DISC.11.)* A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
 
 ## Sources
 
