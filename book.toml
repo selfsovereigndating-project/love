@@ -1,0 +1,13 @@
+# mdBook for docs/ (docs/quality.md §3). Build: `just book`; output in target/book.
+[book]
+title = "Love: project documentation"
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[output.html]
+git-repository-url = "https://github.com/selfsovereigndating-project/love"
+edit-url-template = "https://github.com/selfsovereigndating-project/love/edit/main/{path}"

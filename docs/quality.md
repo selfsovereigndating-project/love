@@ -78,7 +78,11 @@ Coverage proves code ran, not that a test would notice it breaking.
 | Device lab | hardware-only paths | NFC, keystores, push, battery and memory budgets (PLAN §3.9) |
 
 ### 2.4 Spec traceability
-Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT) gets a stable ID, like `LP-30-R12`. Tests name the IDs they check. CI produces a traceability report and **fails if any MUST or MUST NOT has no test**. **(CI)**
+Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT) gets a stable ID, like `LP-30-R12`. Tests name the IDs they check. CI produces a traceability report and **fails if any MUST or MUST NOT has no test** once its LP leaves `draft`. **(CI)**
+- **Format:** each normative statement starts with its ID in square brackets (`[LP-30-R12] A receiver MUST NOT …`); tests carry a `spec: LP-30-R12` comment, vectors a `"spec"` array. See `spec/LP-TEMPLATE.md`.
+- **Draft LPs:** untested requirements are listed as warnings, so the spec can be written ahead of the code; moving an LP to `last-call` makes them blocking.
+- **Also fails CI:** a normative keyword in a statement without an ID, an ID defined twice, a test naming an ID that doesn't exist.
+- `just trace` writes the report to `target/traceability.md`; CI adds it to every run's summary.
 
 ### 2.5 Deterministic tests
 - No `sleep`, no wall clock, no real network in unit and property tests: time comes from an injected clock, randomness from a seeded generator, the network from an in-memory transport.
@@ -90,7 +94,7 @@ Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT)
 
 - **API docs:** `#![deny(missing_docs)]` in every crate; every public item says what it does, its errors, and, where it matters, its security assumptions. Examples compile as doc tests. **(CI)**
 - **Bindings:** API docs generated for every language binding, published with each release.
-- **Contributor docs:** `docs/` is an mdBook: getting started, architecture, how each layer maps to its LP, how to run devnets, how to debug. Built and link-checked in CI. **(CI)**
+- **Contributor docs:** `docs/` is an mdBook: getting started, architecture, how each layer maps to its LP, how to run devnets, how to debug. Built with `just book`; relative links and anchors are checked on every push (`just links`), external links nightly. **(CI)**
 - **Decision records:** any choice that is hard to reverse gets an ADR in `docs/adr/`, and the pull request links it.
 - **Specification:** wire-visible behaviour is in the matching LP with vectors before the code merges (definition of done, §6).
 - **Changelog:** every pull request adds an entry (a small file per change, collected at release), so release notes write themselves. **(CI)**

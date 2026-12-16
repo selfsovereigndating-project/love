@@ -26,6 +26,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: just check
 
+  docs:
+    name: Docs (book, traceability report)
+    needs: fast
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with: { tool: "just,mdbook" }
+      - run: just book
+      - run: python3 tools/spec_trace.py && cat target/traceability.md >> "$GITHUB_STEP_SUMMARY"
+
   test-matrix:
     name: Test (${{ matrix.os }})
     needs: fast

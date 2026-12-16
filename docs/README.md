@@ -5,4 +5,4 @@
 - [quality.md](quality.md): code quality, testing, documentation and debt rules, and the definition of done.
 - [adr/](adr/): decision records, starting with [ADR-0001](adr/0001-toolchain-and-quality-gates.md) (toolchain and quality gates).
 
-Contributor guide and architecture notes go here too.
+Contributor guide and architecture notes go here too. The folder is an mdBook: `just book` builds it into `target/book`, and [SUMMARY.md](SUMMARY.md) sets the table of contents.
