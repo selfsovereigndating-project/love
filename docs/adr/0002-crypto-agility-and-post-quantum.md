@@ -124,7 +124,7 @@ This is more useful against a stolen issuing key, which is more likely than a br
 
 ## Follow-ups after acceptance
 
-1. PLAN §7: rewrite the cryptography inventory; §9.5: drop the MLS fallback; §11.1: add the document and proof-system residual risks; §8.3: the restated unlinkability goals and registry disclosure.
+1. *(Applied in PLAN v0.7.)* PLAN §7: rewrite the cryptography inventory; §9.5: drop the MLS fallback; §11.1: add the document and proof-system residual risks; §8.3: the restated unlinkability goals and registry disclosure.
 2. LP-10: algorithm registry, composite signatures, per-network accepted algorithms and sunsets.
 3. LP-20: hybrid TLS key exchange required; node-key signature scheme.
 4. LP-21 and LP-31: relayed registration submission; issuing-certificate disclosure threshold; delayed binding; periodic re-proof.

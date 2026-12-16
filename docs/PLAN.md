@@ -1,7 +1,7 @@
 # Love: a sovereign dating protocol and app
 
 > **Name:** **Love** (the app) and **Love Protocol** (the protocol), decided 2026-12-13. Both are ordinary words that nobody can own (§18.1). Formerly *Aynil*: **A**ll **Y**ou **N**eed **I**s **L**ove.
-> **Status:** plan v0.6, 2026-12-16: no specific launch city or named partner institutions; the first city is chosen by the criteria in §16.4. v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
+> **Status:** plan v0.7, 2026-12-16: cryptography revised after the NSA advisory of 2 December 2026 (ADR-0002, proposed): composite post-quantum signatures, hybrid key exchange everywhere, issuer disclosure under safeguards (§7, §8.3, §11.1). v0.6, 2026-12-16: no specific launch city or named partner institutions; the first city is chosen by the criteria in §16.4. v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
 > **One line:** a dating network with no company in the middle. You hold your identity, your data and your algorithm. Its only goal is for you to meet someone who fits, and then leave.
 
 ---
@@ -334,7 +334,7 @@ flowchart LR
 | Contributors (3 % run a home node or anchor) | 30,000 nodes, about **1 GB each** |
 | Daily viewing | 40 unlocks × ~1.5 MB (progressive; films stream only if watched) ≈ 60 MB per user per day, or **≈ 5.6 Gbit/s network-wide** |
 | Per contributor | **≈ 185 kbit/s average** (about 0.5 Mbit/s at a 3× peak), easy for home broadband |
-| Stub sync (≈ 500 B each) | a metro with 50 k active profiles is ≈ **25 MB once** (Wi-Fi), then ≈ 3–4 MB per day of deltas |
+| Stub sync (≤ 4 KB each with post-quantum signatures, ADR-0002) | a metro with 50 k active profiles is up to ≈ **200 MB once** (Wi-Fi), then ≈ 25–30 MB per day of deltas. This is the ceiling; the real figure is measured after spike ② (LP-40), and a smaller signature or proof would lower it |
 | Video dates | ~1.5 Mbit/s each way; if ~30 % need a relay, 1,000 concurrent relayed dates ≈ **3 Gbit/s** across call-capable anchors |
 
 Conclusion: **the swarm can carry this without any cloud.** Relayed video is the heaviest load, so relaying calls is a separate opt-in for anchors, with its own caps. The real constraint is the *supply of anchors*, not bandwidth (risk R7, §17).
@@ -372,7 +372,7 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 
 | Layer | Spec | Contents | Built on |
 |---|---|---|---|
-| L0 Transport | LP-20 | QUIC + TLS 1.3 with raw public keys bound to node keys; WebTransport and WebRTC for browsers; TCP/TLS and WebSocket fallback on 443 | RFC 9000/9001, RFC 7250 |
+| L0 Transport | LP-20 | QUIC + TLS 1.3 with hybrid post-quantum key exchange (X25519MLKEM768) and raw public keys bound to node keys; WebTransport and WebRTC for browsers; TCP/TLS and WebSocket fallback on 443 | RFC 9000/9001, RFC 7250 |
 | L1 Overlay | LP-21 | node IDs, Kademlia DHT (S/Kademlia disjoint lookups, IP/ASN diversity limits), AutoNAT, hole punching, relays, endpoint records | rust-libp2p modules |
 | L2 Identity | LP-30/31/32/33 | AIDs, key event logs, devices, backup (§8.1–8.2); personhood registry and binding (§8.3); RLN budgets (§8.4); networks, genesis and synthetic testnet identities (§8.5) | KERI ideas, Semaphore and RLN |
 | L3 Data | LP-10 | signed records, content-addressed blobs, encryption envelopes, expiry and tombstones | dCBOR (RFC 8949 §4.2), COSE (RFC 9052), CDDL (RFC 8610), HPKE (RFC 9180), BLAKE3 |
@@ -380,7 +380,15 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 | L5 Interaction | LP-50/51/52/53 | sealed likes and match, mailboxes and push, chat, video-date signalling (§9.3–9.7) | MLS (RFC 9420) |
 | L6 Safety | LP-60/70 | blocks, verifiable reports, labelers, private telemetry and happy-exit beacons (§12, §15) | AT Protocol-style labels, RLN |
 
-**Cryptography inventory (v1).** Ed25519 for identity and rotation keys. P-256 (ES256) for *device* keys, because that is what Secure Enclave, StrongBox, TPMs and WebCrypto can hold non-exportably. The KEM is X-Wing (X25519 + ML-KEM-768), so encryption is **post-quantum hybrid from day one**. AEAD is ChaCha20-Poly1305 or AES-256-GCM. Hashes are BLAKE3 for content and Poseidon inside circuits. ZK proofs use Groth16 (registration, binding and RLN) or a universal-setup system, decided in a spike. Groth16 needs a public multi-party trusted-setup ceremony per circuit, run after the circuits are audited and frozen. *No home-made primitives.*
+**Cryptography inventory (v1, revised by [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md)).** On 2 December 2026 the NSA asked operators to flag elliptic curves other than P-384 and P-521, EdDSA and pairing-based cryptography, citing discoveries disclosed by AI labs. No attack is public, but 256-bit curves may be weaker than thought, so v1 is built to survive that:
+- **Agility first.** Every algorithm is named by an identifier (COSE `alg`, HPKE suite, MLS ciphersuite, TLS group, proof-system ID), and each network's genesis lists the algorithms it accepts, with sunset dates (§8.5). Retiring one is a policy update plus a versioned change, never a flag day.
+- **Signatures: composite ML-DSA-65 + P-384**, valid only if both verify, for identity, rotation, device and node keys, witness receipts, labels, releases and trust lists. Device keys live in secure hardware: fully where the platform holds ML-DSA (iOS 26 and later, Android 17 and later on supported hardware), otherwise the classical half stays in hardware (P-256 where that is all it offers) and the ML-DSA half is a software key encrypted under a hardware-bound key. Clients show which mode a device uses.
+- **Key exchange: post-quantum hybrid everywhere**, with no classical-only path. HPKE uses X-Wing (X25519 + ML-KEM-768); TLS uses X25519MLKEM768; MLS uses a hybrid suite only (§9.5); video adds SFrame keyed from MLS (§9.7).
+- **Unchanged:** AEAD (ChaCha20-Poly1305 or AES-256-GCM), BLAKE3 for content, Poseidon inside circuits, Argon2id for passphrases.
+- **ZK proofs:** the spike (②) compares Groth16, a universal-setup system and a transparent hash-based system, with post-quantum soundness as a criterion. Groth16 is pairing-based and needs a trusted-setup ceremony per circuit; a transparent system needs none. Every proof carries its system ID (LP-31).
+- **Pre-rotation is the escape hatch.** Next-key commitments are digests, which no signature break affects, so when an algorithm falls, identities rotate to keys committed in advance (§8.1).
+
+*No home-made primitives.*
 
 **Networks.** Mainnet, the public testnet and private devnets run the same protocol, separated by a network ID that every signature, proof and protocol ID commits to (§8.5).
 
@@ -398,7 +406,7 @@ endpoint-record = {           ; "where am I right now", in the DHT, TTL ≤ 1 h
   sig: cose-sign1             ; by a current device key from my KEL
 }
 
-card-stub = {                 ; synced openly within a shard, ~500 bytes
+card-stub = {                 ; synced openly within a shard, ≤ 4 KB compressed (LP-40)
   v: 1, aid: bstr,
   cell: uint,                 ; H3 index, resolution ≤ 6 (≈ 36 km² hexes), user may go coarser
   modes: [+ uint],            ; partner and/or friends
@@ -411,7 +419,7 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
   media-root: bstr,           ; BLAKE3 root of the locked media manifest
   pressure: uint,             ; coarse inbound-likes bucket (attention fairness)
   block-filter: bstr,         ; pairwise-blinded block filter (§12.1)
-  bind: personhood-binding,   ; ZK proof + binding nullifier (§8.3)
+  bind: personhood-binding,   ; binding nullifier + proof reference; anchors verify π_bind on ingest (§8.3, LP-40)
   exp: uint,                  ; ≤ 7 days after publication
   sig: cose-sign1
 }
@@ -425,6 +433,7 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
 - **AID** = the hash of an *inception event*. The event contains the current identity key and a **commitment to the next key** (pre-rotation, as in KERI). The identifier proves itself, so no registry, chain or company is needed.
 - **Key event log (KEL):** inception, rotations, device additions and revocations, and deletion. Each event is signed by the right key and **receipted by witnesses** (several anchors), which makes forks (duplicity) detectable.
 - **Compromise recovery:** a stolen current key cannot rotate, because only the pre-committed next key can. Rotation takes over the identity again.
+- **Keys and commitments:** identity, rotation and device keys are composite ML-DSA-65 + P-384 (§7). The next-key commitment is a weighted threshold over digests of composite keys, each tagged with its algorithm, so guardians (1.x) and future algorithms need no format change, and a broken signature algorithm cannot forge a commitment. Witnesses: five chosen by the client from at least three operators, threshold three, never also the person's keyholders (LP-30).
 - **SSI interop:** each AID resolves as a DID (`did:love:<aid>`, resolver spec in LP-30). Credentials come in through OpenID4VP, SD-JWT VC and mdoc (1.1), so Love Protocol fits the EUDI wallet world instead of inventing a parallel one.
 
 ### 8.2 Devices, "login" and recovery
@@ -444,21 +453,28 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
 **Registration** (once, on device, about 30 s of background proving):
 1. The camera reads the MRZ, or the user types the CAN. The phone then reads the chip over NFC (PACE/BAC), getting SOD, DG1 and DG2.
 2. The app builds a ZK proof **π_reg** of the following: the SOD is signed by a document signer that chains to a **public CSCA master list**; DG1 matches; the holder is **≥ 18 today**; the document has not expired; **N_doc** = H(document-bound secret material, `"love/v1"`) is computed correctly; and the proof is bound to a fresh commitment **C = H(s)**, where *s* is a secret that never leaves the device.
-3. The app publishes only `(N_doc, C, π_reg)`. No name, no number, no photo and no nationality.
+3. The app publishes only `(N_doc, C, π_reg)` and, under the safeguards below, the **issuing certificate**. No name, no number and no photo. The submission travels through a relay, so no anchor sees both the network address and the entry.
 4. **Liveness:** the selfie is matched against the chip photo *on device*. The result is attested by the client, so it is a signal rather than proof (§11.1).
 
-**Personhood registry.** A CRDT set replicated by anchors. One active commitment per `N_doc`; the latest registration wins, with a 90-day cooldown. A **sparse Merkle tree** over active commitments gives the *same root regardless of arrival order*, which matters in a leaderless network. Roots are finalized per hourly epoch after convergence.
+**Personhood registry.** A CRDT set replicated by anchors. One active commitment per `N_doc`; the latest registration wins, with a 90-day cooldown. A **sparse Merkle tree** over active commitments gives the *same root regardless of arrival order*, which matters in a leaderless network. Roots are finalized per hourly epoch once at least two thirds of the anchors listed in the network's genesis or policy have signed the same root (LP-31).
 
-**Binding to a profile.** Every card carries **π_bind**: "I know an *s* with H(s) in root_E", with **N_bind** = H(s, `"bind"`) and the signal set to the card's AID. There is one N_bind per human, so **one human has one active card**.
+**Binding to a profile.** Every card carries **π_bind**: "I know an *s* with H(s) in root_E", with **N_bind** = H(s, `"bind"`) and the signal set to the card's AID. There is one N_bind per human, so **one human has one active card**. Binding always proves membership in the **whole** registry, never a per-country subset, and only against a root at least three epochs newer than the registration (delayed binding), so a new card hides among every registration in that window.
 
-**Why this is unlinkable.** A state can compute `N_doc` for its citizens' documents and find `C`. That tells it someone registered. It **cannot compute N_bind** without *s*, so it cannot tell which profile is theirs. Residual risks: timing correlation and small anonymity sets in sparse regions. Mitigations: registrations are batched per epoch, and high-risk users can delay their first publication at random by up to 72 h.
+**Why this is unlinkable.** A state can compute `N_doc` for its citizens' documents and find `C`. That tells it someone registered. It **cannot compute N_bind** without *s*, so it cannot tell which profile is theirs. Residual risks: timing correlation and small anonymity sets in sparse regions. Mitigations: registrations are batched per epoch, binding is delayed by at least three epochs, and high-risk users can delay their first publication at random by up to 72 h.
+
+**Issuer disclosure, and the goals it must meet** (ADR-0002). Registry entries carry the issuing certificate, so a leaked or broken issuer key can be revoked precisely: a network expires exactly the affected entries. The goals, stated precisely:
+1. **Unlinkability:** nobody, the issuing state included, can link a profile to a document or to a nationality.
+2. **Registry disclosure:** an entry may carry its issuing certificate (and so its country) only if it cannot be linked to a profile (binding proves membership in the whole registry), to a network address (relayed submission), to a small group (below at least K active entries for that certificate, for example K = 1,000, the circuit reveals only "other") or by timing (delayed binding).
+3. **Aggregates:** registration counts per issuer may be published. This is a deliberate choice, because such counts can be politically sensitive; the threshold K limits it.
+
+Entries grouped as "other" are covered by periodic re-proof against the current trust list instead. The issuing state learns nothing new, since it could already recognize its citizens' entries.
 
 **The honest trade-off.** Labelers ban by `N_bind`. Someone who re-registers gets a new *s*, but only after the 90-day cooldown, so **bans last at least 90 days, not forever.** Lifetime bans would need exactly the linkability we refuse to build.
 
 **Coverage and engineering**
 - ICAO 9303 e-passports, which most countries issue, and **chip ID cards** (every EU ID card since August 2021 under Regulation 2019/1157). EUDI wallets, mDL and other national eIDs come in 1.1.
 - Reuse audited open-source passport circuits where the license fits (prior art: zkPassport, Self/OpenPassport). Proving happens **on device only**; delegated proving would leak the document. Target: ≤ 30 s on a mid-range phone, hidden behind onboarding steps 4–5.
-- CSCA master lists ship with releases. Updates must be **threshold-signed by maintainers**.
+- CSCA master lists ship with releases. Updates must be **threshold-signed by maintainers**. The trust list records each issuer certificate's algorithm and curve, so a network can suspend a curve or an issuer through the same threshold-signed update (ADR-0002).
 
 ### 8.4 Budgets with RLN (rate-limiting nullifiers)
 - Every budgeted action carries an RLN proof: *"I am a registered human, this is my message #i of N in this scope and epoch."* It reveals nothing else.
@@ -468,7 +484,7 @@ card-stub = {                 ; synced openly within a shard, ~500 bytes
 - **Fallback** if proving is too slow on low-end phones: budgets signed per identity and enforced by keyholder anchors. The privacy cost is that those anchors learn who unlocked whom, and the user is told.
 
 ### 8.5 Networks and testnet identities (LP-33)
-**Network ID.** Every Love network starts from a signed **genesis record**: name, trust list for documents, proving keys, budgets, anchor rules, reset date and bootstrap list. `network-id = BLAKE3(genesis)`. Mainnet's genesis is compiled into every release. The network ID goes into protocol IDs and ALPN (`/love/<name>/<major>` on mainnet, `/love-<net>/<name>/<major>` elsewhere), DHT keys, the COSE protected header of every record, the personhood registry and every nullifier and RLN scope. A record, proof or message from one network fails verification on every other. Mainnet clients refuse test trust lists and development proving keys (IMPLEMENTATION P1.ZK.10).
+**Network ID.** Every Love network starts from a signed **genesis record**: name, trust list for documents, proving keys, budgets, anchor rules, reset date, bootstrap list, accepted algorithms with sunset dates (§7) and the epoch offset from UTC (LP-32). `network-id = BLAKE3(genesis)`. Mainnet's genesis is compiled into every release. The network ID goes into protocol IDs and ALPN (`/love/<name>/<major>` on mainnet, `/love-<net>/<name>/<major>` elsewhere), DHT keys, the COSE protected header of every record, the personhood registry and every nullifier and RLN scope. A record, proof or message from one network fails verification on every other. Mainnet clients refuse test trust lists and development proving keys (IMPLEMENTATION P1.ZK.10).
 
 **Synthetic documents.** A testnet genesis contains a **test CSCA whose private key is published** in the genesis and the repository: anyone can issue test documents, which is the point. The app issues itself one: a random document number, the birth date the tester chose, expiry in 5 years, the generated name, and an SOD signed by a document signer that chains to the test CSCA. From there the **real pipeline runs unchanged**: π_reg (chaining to the genesis trust list instead of the ICAO master list), N_doc, commitment, registry, π_bind and RLN (§8.3–8.4). Testnet therefore exercises the same circuits and code as mainnet; only the trust anchor differs. The selfie match is skipped and marked "not checked". Until the registration circuit is ready, a genesis may set `registration: mock`, so the app and its tests can run end to end early.
 
@@ -525,11 +541,11 @@ sequenceDiagram
 - Each identity has a mailbox on 3–5 anchors, plus its home node if it has one.
 - The **intro inbox** accepts only sealed likes and roses carrying valid RLN proofs. It is spam-proof without knowing the sender.
 - **Conversation inboxes** use *rotating addresses* derived from the MLS exporter secret each epoch, and they are **capability-based**: only your match holds the write token. Unmatching revokes it.
-- Envelopes are padded to size buckets (1, 4, 16 and 64 KB), kept for 30 days, and deleted after acknowledgement. When both people are online, messages go directly over QUIC and skip the mailbox.
+- Envelopes are padded to size buckets (2, 8, 32 and 128 KB, sized for post-quantum envelopes), kept for 30 days, and deleted after acknowledgement. When both people are online, messages go directly over QUIC and skip the mailbox.
 
 ### 9.5 Chat
 - Built on **MLS (RFC 9420)** via OpenMLS. Every match is an MLS group whose members are **both people's devices**, so multi-device sync comes for free.
-- Ciphersuite: X-Wing hybrid (post-quantum) where available, with `0x0003` (X25519 / ChaCha20-Poly1305 / Ed25519) as the fallback.
+- Ciphersuite: a post-quantum hybrid suite only (ML-KEM-768 + X25519 key exchange, ML-DSA-65 signatures), with **no classical fallback** (ADR-0002). Until the IETF assigns its codepoint, a private-use codepoint is announced in genesis; groups are re-created when the official one is final (LP-52). Signatures add about 3.3 KB per message, which is measured and, if needed, offset by compression outside MLS.
 - **MLS messages are signed**, so an abuse report can prove who said what (§12.2). This deliberately trades deniability for verifiable safety, which is the right call in a dating context.
 - Attachments are encrypted, content-addressed blobs pinned by mailbox anchors for up to 30 days, with the key carried in the message.
 - **Unmatch** removes the MLS group members, sends a tombstone and revokes the write capability. Official clients delete the history on both sides.
@@ -543,7 +559,7 @@ sequenceDiagram
 The gateway sees a token, a capability and timing. It sees no identity and no content. Batching and cover pushes blunt timing analysis. Risk: the iOS extension's tight memory limit. Mitigation: a slim Rust path for fetch plus MLS decrypt, tested in a Phase 0 spike.
 
 ### 9.7 Video dates (1.0)
-- **Media:** WebRTC (DTLS-SRTP), so browsers interoperate. Calls go peer to peer where possible. Otherwise they are relayed by call-capable anchors acting as TURN servers, which only ever forward encrypted packets. Weak links fall back to audio only.
+- **Media:** WebRTC (DTLS-SRTP), so browsers interoperate, plus **SFrame** (RFC 9605) end-to-end encryption keyed from the MLS group, because DTLS's key exchange is classical: a recorded call stays protected by the chat's post-quantum hybrid keys, even through a relay. Calls go peer to peer where possible. Otherwise they are relayed by call-capable anchors acting as TURN servers, which only ever forward encrypted packets. Weak links fall back to audio only.
 - **Signalling** (offer, answer, ICE candidates) travels inside the MLS chat, so only the two matched people can start a call.
 - **Ringing a sleeping phone:** on iOS, a PushKit VoIP push, which Apple requires to show a CallKit call immediately, so it is used only for real call invites. On Android, a high-priority data message and a full-screen call notification (ConnectionService). Desktops and browsers ring directly.
 - **Safety:** cameras start off and each person turns theirs on deliberately; an optional 10-minute "first date" timer; no recording feature; Android blocks screenshots of the call window, while iOS can only detect them; one tap ends the call and blocks. Both clients sign the call setup, so a report can prove a call took place, never what was said or shown.
@@ -617,7 +633,7 @@ node.matches.on("match", (m) => node.chat(m.id).send("Ciao! 👋"));   // MLS, E
 Listed as **"Love – open dating"** (§18.1) on the App Store (plus EU alternative marketplaces), Google Play, **F-Droid** (reproducible), direct APK, desktop installers and the PWA. **Reproducible builds** and **threshold-signed releases** apply everywhere. App Store readiness: a uniqueness case for guideline 4.3(b); user-generated-content compliance (filtering, reporting, blocking, published contact; guideline 1.2); and in-app account deletion (guideline 5.1.1(v)).
 
 ### 10.5 Web: honest constraints
-Browsers cannot accept inbound connections, cannot open raw UDP and do not run in the background. The web client therefore uses WebTransport (to anchors) and WebRTC (to peers), stores data in OPFS and IndexedDB, keeps device keys non-extractable in WebCrypto (P-256) alongside passkeys, and wakes through Web Push. **Code delivery is the weakest link** on the web, so the bundle is signed and reproducible with published hashes, and high-risk users are pointed to the native apps. The web client can also attach to *your own* home node.
+Browsers cannot accept inbound connections, cannot open raw UDP and do not run in the background. The web client therefore uses WebTransport (to anchors) and WebRTC (to peers), stores data in OPFS and IndexedDB, keeps the classical half of device keys non-extractable in WebCrypto (P-256) with the ML-DSA half encrypted under it (§7), alongside passkeys, and wakes through Web Push. **Code delivery is the weakest link** on the web, so the bundle is signed and reproducible with published hashes, and high-risk users are pointed to the native apps. The web client can also attach to *your own* home node.
 
 ### 10.6 Conformance
 Every LP ships test vectors. A nightly **interop matrix** runs implementations × platforms × emulated NAT types in containers with network namespaces. Fuzz corpora are shared. Implementations that pass publish a signed conformance report. A false compatibility claim is plain misrepresentation, so no trademark is needed (§13).
@@ -641,6 +657,8 @@ Every LP ships test vectors. A nightly **interop matrix** runs implementations �
 | **Sybil, eclipse or DoS against the overlay** | isolate or flood nodes | S/Kademlia disjoint paths, IP/ASN diversity, multiple bootstrap sources, QUIC retry tokens, per-IP limits, RLN on expensive operations | a large, well-resourced attacker can degrade service locally |
 | **Intimate partner with access to the phone** | read chats, watch activity | biometric app lock, content-free notifications, disguised icon, panic wipe | an unlocked phone handed over under pressure |
 | **Supply chain** | backdoor a build | reproducible builds, threshold signing, cargo-vet and cargo-deny, a minimal dependency set, SBOMs | a compromised upstream dependency |
+| **Cryptanalytic break** (classical or quantum) | forge signatures, decrypt recorded traffic, forge ZK proofs | hybrid post-quantum key exchange everywhere; composite signatures; pre-rotation to committed keys; algorithm IDs and sunsets (ADR-0002) | if Groth16 is kept, forged proofs on a broken pairing curve (past proofs stay zero-knowledge); a simultaneous break of both halves of a composite |
+| **Forged documents or a leaked issuer key** | register fake adults in bulk | trust list records each issuer's curve; suspension by threshold-signed update; issuer certificate on registry entries for precise revocation; periodic re-proof for small issuers (§8.3) | **issuer signatures are chosen by states and last up to ten years**; fakes register until a break or leak is known |
 
 **Two-hop publishing.** Stubs are published and synced through a two-hop relay path by default, so no single anchor can tie your IP address to your card.
 
@@ -665,7 +683,7 @@ In Discreet mode the area widens to ≈ 250 km², the age range widens and the p
 | APNs, FCM, Web Push | waking phones and browsers | Apple, Google, browser vendors | content-free wakes, UnifiedPush; desktops and home nodes need none |
 | Push gateway | APNs needs the app's key | the publisher of each build | stateless, open source, several operators, cover traffic |
 | Bootstrap anchors and DNS seeds | first contact | diverse independent operators | Mainline DHT fallback, invite links, LAN, persistent address books |
-| CSCA master lists | verifying documents | states, ICAO | public lists; updates threshold-signed by maintainers |
+| CSCA master lists | verifying documents | states, ICAO | public lists; updates threshold-signed by maintainers; per-curve and per-issuer suspension |
 | Release signing | code integrity | maintainers | threshold signatures, reproducible builds, transparency log |
 | Default labelers | moderation defaults | foundation plus community organizations | plural defaults, replaceable by every user |
 
@@ -809,7 +827,7 @@ The timeline assumes 4–6 core maintainers plus grant-funded contributors and t
 
 | Phase | When | Deliverables | Demo and exit gate |
 |---|---|---|---|
-| **0 · Foundations and spikes** | M0–M3 | stichting, bank account and ANBI application; repo, LP process, code of conduct, contributor guide; threat model; decision records. **Spikes:** ① rust-libp2p vs iroh on the NAT matrix, including networks in the launch city (campus eduroam, the major mobile carriers); ② ZK proofs from Dutch and German ID cards and passports, plus RLN, on 3 reference phones; ③ OpenMLS inside the iOS push extension's memory limit; ④ 15 s film: capture → encrypt → seed → play from 2 seeders in < 1 s; ⑤ Flutter + Rust shell on six GUI targets, plus a FreeBSD daemon build; ⑥ content-free push to local notification in < 5 s; ⑦ **video date** via WebRTC through an anchor TURN relay on mobile networks, with CallKit and PushKit compliance. 20 interviews in the launch city (6 aged 60+, international students, LGBTQ+ and ENM people, women who left mainstream apps) | numbers for every spike; a go or a fallback recorded for each |
+| **0 · Foundations and spikes** | M0–M3 | stichting, bank account and ANBI application; repo, LP process, code of conduct, contributor guide; threat model; decision records. **Spikes:** ① rust-libp2p vs iroh on the NAT matrix, including networks in the launch city (campus eduroam, the major mobile carriers); ② ZK proofs from Dutch and German ID cards and passports, plus RLN, on 3 reference phones, comparing Groth16, a universal-setup and a transparent hash-based system with post-quantum soundness as a criterion (ADR-0002); ③ OpenMLS inside the iOS push extension's memory limit; ④ 15 s film: capture → encrypt → seed → play from 2 seeders in < 1 s; ⑤ Flutter + Rust shell on six GUI targets, plus a FreeBSD daemon build; ⑥ content-free push to local notification in < 5 s; ⑦ **video date** via WebRTC through an anchor TURN relay on mobile networks, with CallKit and PushKit compliance. 20 interviews in the launch city (6 aged 60+, international students, LGBTQ+ and ENM people, women who left mainstream apps) | numbers for every spike; a go or a fallback recorded for each |
 | **1 · Protocol core and SDK alpha** | M3–M12 | identity, overlay and NAT ladder, records and blobs, registry and binding, RLN, mailboxes, sealed likes, MLS chat, call signalling, `loved` and `lovectl`, Tier 1 bindings; a testnet in the launch city with about 20 anchors (campus, home nodes, local hackers) | **Demo:** two laptops find each other, verify, match, chat and call, with no server anywhere. Shadow at 10 k nodes passes |
 | **2 · App alpha** | M9–M18 | Flutter app: onboarding (ZK verification, look-around, the Discreet choice), capture, deck, modes and relationship styles, partner links, match, chat, **video dates**, block and report, push and VoIP push, home-node mode, anchor opt-in, labelers, copilot, nudity shield; Dutch, English and German UI; **closed alpha in the launch city** | **Demo:** a real first date arranged and video-called through the app. Performance budgets (§3.9) met; grandma test ≥ 80 % unaided |
 | **3 · Beta and hardening** | M18–M26 | external audits; formal models; Shadow at 100 k nodes; Skype regression suite; accessibility audit; private metrics; graduation flows; **public beta in the launch city** once the density thresholds are met | no open critical or high audit findings; all §15 targets met; legal sign-off |
@@ -825,7 +843,8 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | **Issuer-hiding registration** | a threshold OPRF across anchors hides even *that* you registered | client proving ≤ 60 s on a mid-range phone |
 | **Mixnet transport** | Loopix-style cover traffic for metadata privacy | battery cost ≤ +1 % per day |
 | **Private federated learning** | improve the default ranking with secure aggregation and differential privacy | measurable lift in "would see again" and ε ≤ 1 per user per year |
-| **Post-quantum signatures** | hybrid Ed25519 + ML-DSA in KELs | standard libraries mature, size budget met |
+
+Post-quantum signatures were a research track until v0.7; ADR-0002 moved them into 1.0.
 
 ### 16.4 Launch playbook: one city first, density first
 - **How the first city is chosen:** a large student population, which brings people who are new in town and open to meeting others; a compact area, so 500 verified people within 25 km is reachable quickly; a visible LGBTQ+ community and strong non-tech communities in sports, music and culture; identity cards with chips in common use; and universities willing to host anchors on campus networks and take on thesis projects.
@@ -861,6 +880,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | R18 | A student-heavy launch city skews young and turns over every summer | H | M | recruit beyond campus from day one, friendship mode for newcomers, per-cell age and gender mix tracking |
 | R19 | ENM profiles used to cover cheating; friendship mode used for unwanted advances | M | M | co-signed partner links, mode-mismatch reports, labelers |
 | R20 | Testnet used to date without verification, or test data mistaken for real people | M | M | generated read-only names, TEST band and stamps, 90-day resets, never linked from onboarding or store listings, described on the website only as a way to try and test, registration throttling, networks cryptographically separate (§3.11, §8.5) |
+| R21 | A cryptographic primitive falls (256-bit curves, pairings, or ML-DSA itself) | M | H | algorithm agility and sunsets, composite signatures, hybrid key exchange, pre-rotation, issuer revocation (ADR-0002) |
 
 ---
 
@@ -891,6 +911,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | Discreet mode | **offered to everyone during onboarding** | §3.3, §3.6 |
 | Limit governance | **protocol vote, 1 verified identity = 1 vote**, ±5 % per period, 6 periods a year, 60 % quorum, approval ballots, no delegation | §13.5 |
 | Testnet mode (2026-12-15) | **in every build**, behind *Under the hood*: synthetic identities generated on the fly, name and last name generated and read-only, everything else configurable; public testnet reset every 90 days; private devnets by QR | §3.11, §8.5 |
+| Cryptography (2026-12-16, proposed) | **composite ML-DSA-65 + P-384 signatures, hybrid post-quantum key exchange everywhere, no classical fallbacks; issuer certificate on registry entries under safeguards** | §7, §8.3, [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) |
 
 ---
 
@@ -937,7 +958,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | "Together" and "Friends" beacons | "We're together 💞" · "We're friends" |
 
 ## Appendix C: Key references
-- **Standards:** QUIC (RFC 9000/9001); TLS raw public keys (RFC 7250); ICE, STUN, TURN (RFC 8445, 8489, 8656); PCP (RFC 6887); MLS (RFC 9420); HPKE (RFC 9180); CBOR (RFC 8949); COSE (RFC 9052); CDDL (RFC 8610); X-Wing KEM (IETF CFRG draft); ICAO Doc 9303; EU Regulation 2019/1157 (ID cards); eIDAS 2.0, Regulation (EU) 2024/1183; ISO/IEC 18013-5 (mDL).
+- **Standards:** QUIC (RFC 9000/9001); TLS raw public keys (RFC 7250); ICE, STUN, TURN (RFC 8445, 8489, 8656); PCP (RFC 6887); MLS (RFC 9420); HPKE (RFC 9180); CBOR (RFC 8949); COSE (RFC 9052); CDDL (RFC 8610); X-Wing KEM (IETF CFRG draft); ML-KEM (FIPS 203); ML-DSA (FIPS 204); hybrid ML-KEM key exchange for TLS 1.3 (IETF draft); MLS ciphersuites with ML-KEM (IETF draft); SFrame (RFC 9605); DAP (IETF draft); ICAO Doc 9303; EU Regulation 2019/1157 (ID cards); eIDAS 2.0, Regulation (EU) 2024/1183; ISO/IEC 18013-5 (mDL).
 - **P2P and NAT:** Baset & Schulzrinne, *An Analysis of the Skype Peer-to-Peer Internet Telephony Protocol* (INFOCOM 2006); Biondi & Desclaux, *Silver Needle in the Skype* (Black Hat EU 2006); Skype's public post-mortems of the August 2007 and December 2010 outages; Ford, Srisuresh & Kegel, *Peer-to-Peer Communication Across Network Address Translators* (USENIX ATC 2005); Tailscale, *How NAT Traversal Works* (2020); the libp2p/ProbeLab large-scale hole-punching measurement campaign; Maymounkov & Mazières, *Kademlia* (2002); Baumgart & Mies, *S/Kademlia* (2007); Jansen & Hopper, *Shadow* (NDSS 2012).
 - **Identity and ZK:** Smith, *Key Event Receipt Infrastructure (KERI)*; the Semaphore protocol; the Rate-Limiting Nullifier (RLN) specs; zkPassport and Self/OpenPassport documentation; Uber's H3 grid system.
 - **Relationship science:** Joel, Eastwick & Finkel, *Is Romantic Desire Predictable?* (Psychological Science, 2017); Joel et al., *Machine learning uncovers the most robust self-report predictors of relationship quality across 43 longitudinal couples datasets* (PNAS, 2020); Finkel et al., *Online Dating: A Critical Analysis From the Perspective of Psychological Science* (PSPI, 2012); Lee & Niederle, *Propose with a rose? Signaling in internet dating markets* (Experimental Economics, 2015).
