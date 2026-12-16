@@ -95,6 +95,20 @@ class TraceTest(Fixture, unittest.TestCase):
         self.assertEqual(reqs["LP-30-R1"]["tests"], ["core/x/tests/a.rs:1"])
         self.assertEqual(reqs["LP-30-R2"]["tests"], ["spec/vectors/LP-30/v1.json"])
 
+    def test_lp2_vector_files_count_each_vectors_spec(self):
+        self.write("spec/LP-30.md", lp("final", "[LP-30-R1] MUST a.\n\n[LP-30-R2] MUST b.\n"))
+        self.write("spec/vectors/LP-30/v.json",
+                   '{"vectors": [{"id": "LP-30/x", "spec": ["LP-30-R1"]}, {"spec": ["LP-30-R2"]}, 7]}')
+        reqs, problems, _ = self.run_trace()
+        self.assertEqual(problems, [])
+        self.assertEqual(reqs["LP-30-R1"]["tests"], ["spec/vectors/LP-30/v.json (LP-30/x)"])
+        self.assertEqual(reqs["LP-30-R2"]["tests"], ["spec/vectors/LP-30/v.json (?)"])
+
+    def test_vector_file_that_is_not_an_object_is_ignored(self):
+        self.write("spec/vectors/LP-30/v.json", "[1, 2]")
+        _, problems, _ = self.run_trace()
+        self.assertEqual(problems, [])
+
     def test_one_comment_can_name_several_ids(self):
         self.write("spec/LP-30.md", lp("final", "[LP-30-R1] MUST a.\n\n[LP-30-R2] MUST b.\n"))
         self.write("core/x/src/lib.rs", "// spec: LP-30-R1, LP-30-R2\n")

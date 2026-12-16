@@ -13,7 +13,7 @@ CHECKS = [
     ("debt marker", re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")),
     ("lint allow", re.compile(r"#!?\[\s*(allow|expect)\s*\(")),
     ("lint allow", re.compile(r"//\s*ignore:|//\s*ignore_for_file:|eslint-disable|noqa|type:\s*ignore")),
-    ("skipped test", re.compile(r"#\[\s*ignore\b|\bskip\s*:\s*true|@skip\b|\.skip\(")),
+    ("skipped test", re.compile(r"#\[\s*ignore\b|\bskip\s*:\s*true|@skip\b|\b(it|test|describe)\.skip\(")),
 ]
 SOURCE = re.compile(r"\.(rs|dart|kt|kts|swift|ts|tsx|js|py|c|h|cc|cpp|hpp|sh|nix|toml|ya?ml)$")
 SKIP = ("tools/debt_lint.py",)
@@ -25,6 +25,11 @@ def tracked_files():
     return [f for f in out.splitlines() if SOURCE.search(f) and f not in SKIP]
 
 
+def check_line(line):
+    """The kinds of untracked debt on one line."""
+    return [kind for kind, pattern in CHECKS if pattern.search(line) and not ISSUE.search(line)]
+
+
 def main() -> int:
     problems = []
     for path in tracked_files():
@@ -33,9 +38,8 @@ def main() -> int:
         except (OSError, UnicodeDecodeError):
             continue
         for n, line in enumerate(lines, 1):
-            for kind, pattern in CHECKS:
-                if pattern.search(line) and not ISSUE.search(line):
-                    problems.append(f"{path}:{n}: {kind} without an issue link (#123): {line.strip()}")
+            for kind in check_line(line):
+                problems.append(f"{path}:{n}: {kind} without an issue link (#123): {line.strip()}")
     for p in problems:
         print(p)
     if problems:

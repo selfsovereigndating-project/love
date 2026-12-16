@@ -11,6 +11,7 @@ Every LP is listed here, including withdrawn and superseded ones; numbers are ne
 | LP | Title | Type | Status |
 |---|---|---|---|
 | [LP-1](LP-1.md) | The LP process | process | draft |
+| [LP-2](LP-2.md) | Test vectors | standards | draft |
 
 ## Requirement IDs
 

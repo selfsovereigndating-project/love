@@ -1,0 +1,36 @@
+{
+  "format": "love-vector/1",
+  "lp": 2,
+  "vectors": [
+    {
+      "id": "LP-2/hex-empty",
+      "description": "Empty input decodes to zero bytes",
+      "spec": ["LP-2-R4", "LP-2-R6"],
+      "operation": "hex.decode",
+      "input": { "data_hex": "" },
+      "expected": { "outcome": "accept", "output": { "length": 0 } }
+    },
+    {
+      "id": "LP-2/hex-four-bytes",
+      "spec": ["LP-2-R4", "LP-2-R6"],
+      "operation": "hex.decode",
+      "input": { "data_hex": "00ff7a10" },
+      "expected": { "outcome": "accept", "output": { "length": 4 } }
+    },
+    {
+      "id": "LP-2/hex-odd-length",
+      "description": "An odd number of hex digits is not whole bytes",
+      "spec": ["LP-2-R5", "LP-2-R6"],
+      "operation": "hex.decode",
+      "input": { "data_hex": "abc" },
+      "expected": { "outcome": "reject", "error": "invalid-hex" }
+    },
+    {
+      "id": "LP-2/hex-missing-field",
+      "spec": ["LP-2-R5", "LP-2-R6"],
+      "operation": "hex.decode",
+      "input": {},
+      "expected": { "outcome": "reject", "error": "invalid-input" }
+    }
+  ]
+}

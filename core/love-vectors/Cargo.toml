@@ -1,6 +1,6 @@
 [package]
-name = "love-hello"
-description = "Scaffold crate that proves the toolchain and quality gates work end to end (P0.QA.1). Deleted when the first real crate lands."
+name = "love-vectors"
+description = "Reference test-vector runner for the Love spec (LP-2)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+serde_json = "1"
+
 [lints]
 workspace = true
-

@@ -7,6 +7,7 @@ functions and branches are all at 100 %.
 Run: python3 tools/coverage_gate.py [--toolchain nightly-YYYY-MM-DD]
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -26,30 +27,41 @@ def load_exclusions():
     return items
 
 
-def main() -> int:
-    toolchain = sys.argv[sys.argv.index("--toolchain") + 1] if "--toolchain" in sys.argv else None
-    items = load_exclusions()
+def totals(toolchain, items, branch):
+    """Run cargo-llvm-cov and return its totals, or None if the run failed."""
     cmd = ["cargo"] + ([f"+{toolchain}"] if toolchain else []) + [
         "llvm-cov", "--workspace", "--all-targets", "--json", "--summary-only"]
-    if toolchain:
+    if branch:
         cmd.append("--branch")
     if items:
         cmd += ["--ignore-filename-regex", "|".join(re.escape(i["path"]) for i in items)]
-    out = subprocess.run(cmd, capture_output=True, text=True)
+    # One clean build folder per toolchain: profiles left over from another
+    # toolchain's run would otherwise be merged in and show code as uncovered.
+    env = dict(os.environ, CARGO_LLVM_COV_TARGET_DIR=f"target/llvm-cov-{toolchain or 'stable'}")
+    subprocess.run(cmd[:cmd.index("llvm-cov") + 1] + ["clean", "--workspace"], capture_output=True, env=env)
+    out = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if out.returncode != 0:
         print(out.stderr)
-        return out.returncode
-    totals = json.loads(out.stdout)["data"][0]["totals"]
+        return None
+    return json.loads(out.stdout)["data"][0]["totals"]
+
+
+def main() -> int:
+    toolchain = sys.argv[sys.argv.index("--toolchain") + 1] if "--toolchain" in sys.argv else None
+    items = load_exclusions()
+    t_all = totals(toolchain, items, branch=bool(toolchain))
+    if t_all is None:
+        return 1
     print("Coverage exclusions:" if items else "Coverage exclusions: none")
     for i in items:
         print(f"  - {i['path']}: {i['reason']} (covered by {i['covered_by']})")
     failed = False
     for kind in ("lines", "regions", "functions", "branches"):
-        t = totals.get(kind, {})
-        count, covered = t.get("count", 0), t.get("covered", 0)
         if kind == "branches" and not toolchain:
             print(f"  {kind:9} skipped (needs the pinned nightly)")
             continue
+        t = t_all.get(kind, {})
+        count, covered = t.get("count", 0), t.get("covered", 0)
         pct = 100.0 if count == 0 else 100.0 * covered / count
         ok = covered == count
         failed |= not ok
