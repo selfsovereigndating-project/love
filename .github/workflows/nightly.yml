@@ -8,6 +8,22 @@ permissions:
   contents: read
   issues: write
 jobs:
+  test-macos:
+    name: Test (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --all-features
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Nightly: macOS tests failed ($(date -u +%F))" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   mutants-all:
     name: Full mutation run
     runs-on: ubuntu-latest
