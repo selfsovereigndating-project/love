@@ -6,7 +6,10 @@ vectors that name them ("spec: LP-30-R12" in code, a "spec" array in vector
 JSON), writes a Markdown report and fails when:
   - a MUST or MUST NOT has no test, in an LP whose status is past draft;
   - a normative keyword appears in a statement without an ID;
-  - an ID is defined twice, or a test names an ID that doesn't exist.
+  - an ID is defined twice, or a test names an ID that doesn't exist;
+  - an LP breaks the document rules of LP-1 (file name and title, header
+    fields, status and type values, required sections, ID prefixes, index).
+Untested MUSTs in a process LP are warnings: people follow those, not code.
 Run: python3 tools/spec_trace.py [--report target/traceability.md] [--root .]
 """
 import json
@@ -17,7 +20,12 @@ from pathlib import Path
 ID = r"LP-\d+-R\d+"
 DEF = re.compile(r"^\s*(?:[-*+]\s+|\d+\.\s+)?\[(" + ID + r")\]\s*(.*)$")
 KEYWORD = re.compile(r"\b(MUST NOT|MUST|SHALL NOT|SHALL|SHOULD NOT|SHOULD|REQUIRED|RECOMMENDED|MAY|OPTIONAL)\b")
-STATUS = re.compile(r"^\|\s*Status\s*\|\s*([\w-]+)\s*\|", re.I)
+FIELD = re.compile(r"^\|\s*([\w-]+)\s*\|\s*(.*?)\s*\|\s*$")
+STATUSES = {"draft", "last-call", "final", "withdrawn", "superseded"}
+TYPES = {"standards", "process", "informational"}
+HEADER_FIELDS = ("Status", "Type", "Editors", "Created")
+STANDARDS_SECTIONS = ("Abstract", "Specification", "Security and privacy considerations", "Test vectors")
+INDEX_ROW = re.compile(r"^\|\s*\[LP-(\d+)\]\(LP-(\d+)\.md\)\s*\|[^|]*\|\s*([\w-]+)\s*\|\s*([\w-]+)\s*\|")
 REF = re.compile(r"\bspec:\s*((?:" + ID + r")(?:\s*,\s*" + ID + r")*)")
 CODE_DIRS = ("core", "daemon", "gateway", "bindings", "app", "sim", "tools")
 CODE_EXT = {".rs", ".dart", ".kt", ".swift", ".ts", ".js", ".py", ".go", ".c", ".cc", ".cpp"}
@@ -54,26 +62,109 @@ def paragraphs(lines):
     yield from flush()
 
 
+def header(lines):
+    """Fields of the header table: the first table in the file."""
+    fields, seen_table = {}, False
+    for line in lines:
+        m = FIELD.match(line)
+        if m:
+            seen_table = True
+            if m.group(1) not in ("Field",) and not set(m.group(1)) <= {"-"}:
+                fields[m.group(1)] = m.group(2)
+        elif seen_table:
+            break
+    return fields
+
+
+def lint_lp(path, rel, lines, fields):
+    """Document rules of LP-1 (R1-R3, R7-R8, R11). Returns problems."""
+    problems = []
+    m = re.fullmatch(r"LP-(\d+)\.md", path.name)
+    num = m.group(1) if m else None
+    if not num:
+        return [f"{rel}: file name must be LP-<number>.md (LP-1-R3)"]
+    title = next((l for l in lines if l.strip()), "")
+    if not re.match(rf"^# LP-{num}: \S", title):
+        problems.append(f"{rel}:1: title must be '# LP-{num}: <title>' (LP-1-R3)")
+    for f in HEADER_FIELDS:
+        if not fields.get(f):
+            problems.append(f"{rel}: header table lacks {f} (LP-1-R7)")
+    if fields.get("Created") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields["Created"]):
+        problems.append(f"{rel}: Created must be YYYY-MM-DD (LP-1-R7)")
+    status, kind = fields.get("Status", "").lower(), fields.get("Type", "").lower()
+    if status and status not in STATUSES:
+        problems.append(f"{rel}: Status '{status}' is not one of {', '.join(sorted(STATUSES))} (LP-1-R11)")
+    if status == "superseded" and not fields.get("Superseded-by"):
+        problems.append(f"{rel}: a superseded LP must name its replacement in Superseded-by (LP-1-R11)")
+    if kind and kind not in TYPES:
+        problems.append(f"{rel}: Type '{kind}' is not one of {', '.join(sorted(TYPES))} (LP-1-R1)")
+    if kind == "standards":
+        headings = {re.sub(r"^#+\s*", "", l).strip() for l in lines if l.startswith("## ")}
+        for sec in STANDARDS_SECTIONS:
+            if sec not in headings:
+                problems.append(f"{rel}: standards LP lacks section '{sec}' (LP-1-R8)")
+        if not any("BCP 14" in l for l in lines):
+            problems.append(f"{rel}: standards LP lacks the BCP 14 conventions paragraph (LP-1-R8)")
+    return problems
+
+
+def read_index(root):
+    """LP rows of the index table in spec/README.md: number -> (type, status, line)."""
+    readme = root / "spec" / "README.md"
+    rows, problems = {}, []
+    if not readme.is_file():
+        return rows, problems
+    for n, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+        m = INDEX_ROW.match(line)
+        if m:
+            if m.group(1) != m.group(2):
+                problems.append(f"spec/README.md:{n}: LP-{m.group(1)} links to LP-{m.group(2)}.md (LP-1-R4)")
+            rows[m.group(1)] = (m.group(3).lower(), m.group(4).lower(), n)
+    return rows, problems
+
+
 def read_spec(root):
     reqs, problems = {}, []
+    index, index_problems = read_index(root)
+    problems += index_problems
+    files = set()
     for path in sorted((root / "spec").glob("LP-*.md")):
         if path.name == "LP-TEMPLATE.md":
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
-        status = next((m.group(1).lower() for l in lines if (m := STATUS.match(l))), "draft")
         rel = path.relative_to(root)
+        fields = header(lines)
+        status = fields.get("Status", "draft").lower()
+        kind = fields.get("Type", "").lower()
+        problems += lint_lp(path, rel, lines, fields)
+        num = m.group(1) if (m := re.fullmatch(r"LP-(\d+)\.md", path.name)) else None
+        if num:
+            files.add(num)
+            row = index.get(num)
+            if not row:
+                problems.append(f"{rel}: not listed in the index in spec/README.md (LP-1-R4)")
+            elif row[:2] != (kind, status):
+                problems.append(f"spec/README.md:{row[2]}: index says LP-{num} is {row[0]}, {row[1]}; "
+                                f"the file says {kind}, {status} (LP-1-R4)")
         for n, text in paragraphs(lines):
             m = DEF.match(text)
             if m:
                 rid, body = m.group(1), m.group(2)
+                if num and not rid.startswith(f"LP-{num}-R"):
+                    problems.append(f"{rel}:{n}: {rid} does not use this LP's number (LP-1-R9)")
+                if kind == "informational":
+                    problems.append(f"{rel}:{n}: an informational LP must not define requirements (LP-1-R2)")
                 if rid in reqs:
                     problems.append(f"{rel}:{n}: {rid} defined twice (first at {reqs[rid]['where']})")
                     continue
-                withdrawn = "(withdrawn)" in body
-                reqs[rid] = {"where": f"{rel}:{n}", "level": level(body), "status": status,
+                withdrawn = body.lstrip().startswith("(withdrawn)")
+                reqs[rid] = {"where": f"{rel}:{n}", "level": level(body), "status": status, "type": kind,
                              "text": body, "withdrawn": withdrawn, "tests": []}
             elif level(text) and "BCP 14" not in text:
                 problems.append(f"{rel}:{n}: normative keyword {level(text)} without a requirement ID")
+    for num, (_, _, n) in sorted(index.items()):
+        if num not in files:
+            problems.append(f"spec/README.md:{n}: LP-{num} is listed but spec/LP-{num}.md is missing (LP-1-R4, R5)")
     return reqs, problems
 
 
@@ -83,8 +174,8 @@ def find_refs(root):
         for path in sorted((root / d).rglob("*")) if (root / d).is_dir() else []:
             if path.suffix not in CODE_EXT or SKIP_PARTS & set(path.parts) or not path.is_file():
                 continue
-            if path.name == "spec_trace.py" or "tools/tests" in path.as_posix():
-                continue
+            if path.name in ("spec_trace.py", "test_spec_trace.py"):
+                continue  # the tool and its fixtures name made-up IDs
             for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 for m in REF.finditer(line):
                     for rid in re.findall(ID, m.group(1)):
@@ -115,7 +206,8 @@ def evaluate(root):
         if r["withdrawn"] or r["tests"] or r["level"] not in BLOCKING:
             continue
         msg = f"{r['where']}: {rid} ({r['level']}) has no test"
-        (warnings if r["status"] == "draft" else problems).append(msg)
+        soft = r["status"] == "draft" or r["type"] == "process"
+        (warnings if soft else problems).append(msg)
     return reqs, problems, warnings
 
 

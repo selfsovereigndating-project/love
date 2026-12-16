@@ -1,4 +1,5 @@
 """Tests for tools/spec_trace.py. Run: python3 -m unittest discover -s tools/tests"""
+import re
 import sys
 import tempfile
 import textwrap
@@ -9,35 +10,60 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import spec_trace as tr
 
 
-def lp(status, body):
+def lp(status, body, kind="standards", num=30):
+    """A valid LP of the given status and type, with `body` as its Specification."""
     return textwrap.dedent(f"""\
-        # LP-30: Test
+        # LP-{num}: Test
 
         | Field | Value |
         |---|---|
         | Status | {status} |
+        | Type | {kind} |
+        | Editors | Someone |
+        | Created | 2026-12-16 |
+
+        ## Abstract
+
+        Test.
+
+        ## Conventions
 
         The key words MUST and SHOULD are to be interpreted as described in BCP 14.
 
-        """) + textwrap.dedent(body)
+        ## Specification
+
+        """) + textwrap.dedent(body) + "\n## Security and privacy considerations\n\n## Test vectors\n"
 
 
-class TraceTest(unittest.TestCase):
+class Fixture:
+    """A temporary repository with a spec/ folder; LPs written here are added to the index."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "spec").mkdir()
+        self.index = {}
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def write(self, rel, text):
+        m = re.fullmatch(r"spec/LP-(\d+)\.md", rel)
+        if m:
+            fields = dict(re.findall(r"^\| (Status|Type) \| ([\w-]+) \|$", text, re.M))
+            self.index[m.group(1)] = (fields.get("Type", "?"), fields.get("Status", "?"))
+            rows = "".join(f"| [LP-{n}](LP-{n}.md) | Test | {k} | {st} |\n" for n, (k, st) in sorted(self.index.items()))
+            readme = self.root / "spec" / "README.md"
+            readme.write_text("| LP | Title | Type | Status |\n|---|---|---|---|\n" + rows, encoding="utf-8")
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
     def run_trace(self):
         return tr.evaluate(self.root)
+
+
+class TraceTest(Fixture, unittest.TestCase):
 
     def test_untested_must_fails_past_draft(self):
         self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A peer MUST do x.\n"))
@@ -104,6 +130,12 @@ class TraceTest(unittest.TestCase):
         self.write("spec/LP-30.md", lp("final", "[LP-30-R1] (withdrawn) A peer MUST do x.\n"))
         _, problems, _ = self.run_trace()
         self.assertEqual(problems, [])
+
+    def test_quoting_withdrawn_mid_sentence_is_not_withdrawal(self):
+        self.write("spec/LP-30.md", lp("final", '[LP-30-R1] Removed text MUST become "(withdrawn)".\n'))
+        reqs, problems, _ = self.run_trace()
+        self.assertFalse(reqs["LP-30-R1"]["withdrawn"])
+        self.assertEqual(len(problems), 1)
 
     def test_template_and_build_output_are_skipped(self):
         self.write("spec/LP-TEMPLATE.md", "A peer MUST do x.\n")

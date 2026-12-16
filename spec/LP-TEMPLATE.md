@@ -3,13 +3,15 @@
 | Field | Value |
 |---|---|
 | Status | draft |
+| Type | standards |
 | Editors | name |
 | Created | YYYY-MM-DD |
 | Requires | LP-1 |
 
-Status is one of `draft`, `last-call`, `final` (LP-1). The traceability check
-reports untested requirements in a `draft` LP and fails on them from
-`last-call` on.
+Status is one of `draft`, `last-call`, `final`, `withdrawn`, `superseded`;
+Type is `standards`, `process` or `informational` (LP-1). Add the LP to the
+index in `spec/README.md`. The traceability check reports untested
+requirements in a `draft` LP and fails on them from `last-call` on.
 
 ## Abstract
 
@@ -23,8 +25,8 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 
 Each normative statement is one paragraph or list item that starts with its
 requirement ID in square brackets. IDs are `LP-<number>-R<n>`, assigned in
-order and never reused or renumbered; a removed requirement keeps its ID with
-the text "(withdrawn)".
+order and never reused or renumbered; a removed requirement keeps its ID,
+followed by "(withdrawn)" in place of its text.
 
 [LP-NN-R1] A sender MUST encode every record in deterministic CBOR.
 
