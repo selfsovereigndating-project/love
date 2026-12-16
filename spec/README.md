@@ -12,6 +12,21 @@ Every LP is listed here, including withdrawn and superseded ones; numbers are ne
 |---|---|---|---|
 | [LP-1](LP-1.md) | The LP process | process | draft |
 | [LP-2](LP-2.md) | Test vectors | standards | draft |
+| [LP-10](LP-10.md) | Records, blobs and envelopes | standards | draft |
+| [LP-20](LP-20.md) | Transport | standards | draft |
+| [LP-21](LP-21.md) | Overlay: DHT, reachability and relays | standards | draft |
+| [LP-30](LP-30.md) | Identity: AIDs, key event logs and devices | standards | draft |
+| [LP-31](LP-31.md) | Personhood registry and profile binding | standards | draft |
+| [LP-32](LP-32.md) | Budgets, rate-limiting nullifiers and the limit vote | standards | draft |
+| [LP-33](LP-33.md) | Networks, genesis and synthetic identities | standards | draft |
+| [LP-40](LP-40.md) | Discovery: cells, shards and stub sync | standards | draft |
+| [LP-41](LP-41.md) | Locked media | standards | draft |
+| [LP-50](LP-50.md) | Sealed likes and the match handshake | standards | draft |
+| [LP-51](LP-51.md) | Mailboxes and push | standards | draft |
+| [LP-52](LP-52.md) | Chat | standards | draft |
+| [LP-53](LP-53.md) | Video-date signalling | standards | draft |
+| [LP-60](LP-60.md) | Blocks, reports and labelers | standards | draft |
+| [LP-70](LP-70.md) | Private telemetry and happy-exit beacons | standards | draft |
 
 ## Requirement IDs
 

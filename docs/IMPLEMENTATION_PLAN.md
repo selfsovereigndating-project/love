@@ -1,7 +1,7 @@
 # Love: implementation plan
 
 > Companion to [PLAN.md](PLAN.md) (v0.5). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.4, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Status: v0.5, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -91,7 +91,7 @@ love/
 ### P0.GOV: foundation and community
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P0.GOV.1 | Draft stichting statutes with the charter clauses (PLAN §1.3, §13.2); notary; KvK registration in Groningen | — | M | stichting registered, board of ≥ 3 named |
+| P0.GOV.1 | Draft stichting statutes with the charter clauses (PLAN §1.3, §13.2); notary; KvK registration | — | M | stichting registered, board of ≥ 3 named |
 | P0.GOV.2 | Bank account; Open Collective / Liberapay pages | GOV.1 | S | first donation can be received |
 | P0.GOV.3 | ANBI application | GOV.1 | S | application filed |
 | P0.GOV.4 | D-U-N-S number; Apple and Google organization developer accounts | GOV.1 | S | both accounts active |
@@ -99,7 +99,7 @@ love/
 | P0.GOV.6 | Patent non-assertion pledge text; contributor sign-off flow (DCO-style) | — | S | CI checks sign-off on every PR |
 | P0.GOV.7 | First NLnet / NGI Zero grant proposal covering Phase 1 milestones (§9) | SPEC.1 | M | proposal submitted |
 | P0.GOV.8 | Trademark clearance search for "Love" (dating, classes 9, 38, 42, 45) and domain choice | — | S | written result; domain registered by the stichting |
-| P0.GOV.9 | Academic outreach: RUG and Hanze (theses, campus anchors), Radboud / CWI (crypto review) | — | S | ≥ 1 thesis topic posted, ≥ 1 review contact |
+| P0.GOV.9 | Academic outreach: universities in the launch city (theses, campus anchors); academic institutions and research organizations with expertise in applied cryptography, zero-knowledge proofs and protocol security (crypto review) | — | S | ≥ 1 thesis topic posted, ≥ 1 review contact |
 
 ### P0.SPEC: process and skeletons
 | ID | Task | Needs | Size | Done when |
@@ -133,7 +133,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 
 | ID | Question | Method | Go criterion | Fallback |
 |---|---|---|---|---|
-| P0.SPK.1 | **rust-libp2p or iroh?** | Same echo-and-file app on both; run on the NAT lab and 20 real networks (campus eduroam; KPN, Odido and VodafoneZiggo mobile; home routers; hotel and corporate Wi-Fi) | direct-connect rate ≥ 70 % overall; time to first byte < 2 s p95; idle battery < 1 %/h on phones | pick the better one; if neither meets the bar, relay-first design with opportunistic upgrade |
+| P0.SPK.1 | **rust-libp2p or iroh?** | Same echo-and-file app on both; run on the NAT lab and 20 real networks (campus eduroam; the major mobile carriers; home routers; hotel and corporate Wi-Fi) | direct-connect rate ≥ 70 % overall; time to first byte < 2 s p95; idle battery < 1 %/h on phones | pick the better one; if neither meets the bar, relay-first design with opportunistic upgrade |
 | P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read Dutch and German ID cards and passports over NFC; prove on 3 reference phones; plus an RLN proof. Compare Groth16 (needs a per-circuit trusted setup) with a universal-setup system | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
 | P0.SPK.3 | **MLS in the iOS push extension** | OpenMLS decrypt of a queued message inside a Notification Service Extension | peak memory under the extension limit with ≥ 30 % headroom; < 2 s | lighter "notification key" ratchet just for previews |
 | P0.SPK.4 | **Film pipeline** | 15 s capture → H.264 720p → chunk → encrypt → seed on 2 nodes → play on a third | first frame < 1 s on Wi-Fi, < 1.5 s on 4G | lower bitrate, poster frame first |
@@ -144,7 +144,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 ### P0.UX: research
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P0.UX.1 | 20 interviews in Groningen (6 aged 60+, international students, LGBTQ+, ENM, women who left mainstream apps) | — | M | synthesis doc with top 10 needs and fears |
+| P0.UX.1 | 20 interviews in the launch city (6 aged 60+, international students, LGBTQ+, ENM, women who left mainstream apps) | — | M | synthesis doc with top 10 needs and fears |
 | P0.UX.2 | Paper and Figma prototypes: onboarding (verified and look-around), deck, match, chat, call | UX.1 | M | 8 moderated tests; changes logged |
 | P0.UX.3 | Brand basics for "Love": wordmark, colours, type, tone-of-voice guide (honest, warm, no dark patterns) | UX.1 | S | brand sheet in `docs/brand/` |
 
@@ -279,7 +279,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 ## 3. Phase 2 · App alpha (M9–M18, overlaps Phase 1)
 
-**Goal:** the real Love app on all six GUI targets, used by a closed group in Groningen.
+**Goal:** the real Love app on all six GUI targets, used by a closed group in the launch city.
 **Demo at the end:** a real first date arranged and video-called through the app. Performance budgets (PLAN §3.9) met on reference devices. Grandma test ≥ 80 % unaided.
 **Start condition:** the APP shell, design system and look-around mode can begin at M9 against SDK mocks. Features that depend on P1 tasks start when those merge.
 
@@ -321,15 +321,15 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P2.SAFE.3 | Scam copilot v1: rules (money, crypto, gift cards, urgency, off-platform moves) + small on-device classifier; NL/EN/DE | — | M | precision/recall on a labelled test set published; nothing leaves device |
 | P2.SAFE.4 | Nudity shield: integrate an open on-device classifier for incoming images | — | S | blur by default; tap to reveal; latency < 200 ms |
 | P2.SAFE.5 | Labeler moderation tooling (queue, decisions with reasons and expiry, appeals) for the default labeler | SAFE.1 | M | 2 trained volunteer moderators using it in alpha |
-| P2.SAFE.6 | Community labelers onboarding kit (for the local COC branch, women's safety groups) | SAFE.1 | S | ≥ 1 community labeler live in alpha |
+| P2.SAFE.6 | Community labelers onboarding kit (for local LGBTQ+ groups, women's safety groups) | SAFE.1 | S | ≥ 1 community labeler live in alpha |
 
 ### P2.OPS: distribution and alpha operations
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P2.OPS.1 | Release pipeline: reproducible builds (Android, desktop, web), threshold signing (2-of-3), SBOMs, release-hash registry with a transparency log, in-app "Is this the real app?" check, staged rollouts for `loved` and anchors (PLAN R13) | P0.SEC.3 | L | an outsider reproduces the Android APK bit-for-bit |
 | P2.OPS.2 | TestFlight, Play internal testing, F-Droid repo (own repo for alpha), desktop installers (notarized DMG, MSIX, Flatpak/AppImage), PWA hosting via static mirrors | OPS.1 | M | all channels deliver the same version |
-| P2.OPS.3 | Call-capable anchors: TURN enabled with separate caps on ≥ 5 Groningen anchors | P1.OPS.4, P1.MSG.9 | S | relayed calls work under load test |
-| P2.OPS.4 | Closed alpha in Groningen: 150–300 invited testers (balanced by gender, age, orientation, mode), feedback channel, weekly builds | APP.*, SAFE.1, SAFE.5, OPS.2, OPS.3 | M | 8 weeks of alpha; issue triage SLA 72 h |
+| P2.OPS.3 | Call-capable anchors: TURN enabled with separate caps on ≥ 5 anchors in the launch city | P1.OPS.4, P1.MSG.9 | S | relayed calls work under load test |
+| P2.OPS.4 | Closed alpha in the launch city: 150–300 invited testers (balanced by gender, age, orientation, mode), feedback channel, weekly builds | APP.*, SAFE.1, SAFE.5, OPS.2, OPS.3 | M | 8 weeks of alpha; issue triage SLA 72 h |
 | P2.OPS.5 | App-store review path: review notes with step-by-step testnet instructions and a reviewer devnet kept online during each review | APP.18, OPS.2 | S | a build passes TestFlight and Play review using only the testnet path |
 
 ### Phase 2 exit gate
@@ -343,8 +343,8 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 ## 4. Phase 3 · Beta and hardening (M18–M26)
 
-**Goal:** prove the system is safe, robust and liked enough to open to the public in Groningen.
-**Demo at the end:** public beta live in Groningen, density thresholds met, audit reports published.
+**Goal:** prove the system is safe, robust and liked enough to open to the public in the launch city.
+**Demo at the end:** public beta live in the launch city, density thresholds met, audit reports published.
 
 ### P3.SEC: security assurance
 | ID | Task | Needs | Size | Done when |
@@ -377,15 +377,15 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P3.APP.3 | Store readiness: App Review notes (4.3(b) uniqueness case, 1.2 UGC, 5.1.1(v) deletion), privacy labels, screenshots in NL/EN/DE, listing "Love – open dating"; Google Play data-safety form | P2 | M | TestFlight external review and Play pre-launch review passed |
 | P3.APP.4 | Graduation flows (PLAN §5.5): "We're together" / "We're friends", pause by default vs keep looking for ENM and polyamory, beacons, home-screen counter, optional one-time tip link | P1.MSG.10, P2.APP.10 | M | counter on testnet counts unique people; a friendship never pauses a profile |
 
-### P3.GOV and P3.OPS: going public in Groningen
+### P3.GOV and P3.OPS: going public in the launch city
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P3.GOV.1 | Legal sign-off: DSA position, age-assurance compliance, encryption export notices, terms and privacy notice (plain language) | SEC.6 | M | counsel's written opinion |
-| P3.GOV.2 | Launch partners: student and sports associations, cultural groups, the local COC branch; KEI-week and ESNS presence | — | M | ≥ 10 partner groups signed up |
-| P3.GOV.3 | Waitlist and density tracking per cell (client-side counts) | P2.APP.2 | S | Groningen cells pass 500 verified and the 2:1 balance rule |
+| P3.GOV.2 | Launch partners: student and sports associations, cultural groups, local LGBTQ+ groups; presence at the student introduction week and large local festivals | — | M | ≥ 10 partner groups signed up |
+| P3.GOV.3 | Waitlist and density tracking per cell (client-side counts) | P2.APP.2 | S | the launch city's cells pass 500 verified and the 2:1 balance rule |
 | P3.OPS.1 | Anchor capacity plan for beta: ≥ 50 anchors, ≥ 10 call-capable, reserve community anchors, 2 push gateway operators; track the anchor-to-user ratio (PLAN R7) | P2.OPS.3 | M | load test at 3× expected beta peak passes |
 | P3.OPS.2 | Incident runbook: anchor outage, bad release (rollback via signed previous release), gateway outage, abuse wave | — | S | two drills run |
-| P3.OPS.3 | Public beta in Groningen (stores' beta channels + F-Droid + PWA) | all above | M | 8 weeks of beta with PLAN §15 targets tracked |
+| P3.OPS.3 | Public beta in the launch city (stores' beta channels + F-Droid + PWA) | all above | M | 8 weeks of beta with PLAN §15 targets tracked |
 | P3.OPS.4 | Daemon packaging: OCI image, Nix/NixOS module, Homebrew, winget, deb/rpm, FreeBSD and OpenBSD ports, pkgsrc, Umbrel, Start9, YunoHost, OpenWrt; anchor opt-in offered at desktop install | P1.OPS.2 | M | `loved` installs from each channel on a clean machine |
 
 ### Phase 3 exit gate
@@ -520,3 +520,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-13 · v0.2.1 · 24–30 months kept as the target; §8.1 now states the staffing it needs (8–12 active in Phases 1–2), a staffing check at every gate, and what may be trimmed without touching gates.
 - 2026-12-15 · v0.3 · testnet mode with synthetic identities (PLAN §3.11, §8.5): name derivation (P1.ID.9), networks and devnets (P1.NET.10–11), synthetic documents (P1.ZK.11), devnet end-to-end tests (P1.QA.4), the app's testnet mode (P2.APP.18), the app-store review path (P2.OPS.5); P1.OPS.4 becomes the public testnet with 90-day resets.
 - 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
+- 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
