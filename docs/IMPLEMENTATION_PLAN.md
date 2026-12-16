@@ -1,7 +1,7 @@
 # Love: implementation plan
 
-> Companion to [PLAN.md](PLAN.md) (v0.5). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.5, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Companion to [PLAN.md](PLAN.md) (v0.7). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
+> Status: v0.6, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -50,7 +50,7 @@ love/
 ├─ spec/                 LP-n documents (Markdown + CDDL), test vectors (JSON + CBOR hex)
 ├─ core/                 Rust workspace
 │  ├─ love-proto/        CDDL → generated types; dCBOR; COSE helpers
-│  ├─ love-crypto/       thin wrappers: Ed25519, P-256, X-Wing, HPKE, AEAD, BLAKE3 (no new primitives)
+│  ├─ love-crypto/       thin wrappers: ML-DSA, P-384, P-256, composite signatures, ML-KEM, X-Wing, HPKE, AEAD, BLAKE3 (no new primitives)
 │  ├─ love-identity/     AID, KEL, devices, backup
 │  ├─ love-zk/           circuits (separate dir), provers, verifiers, registry tree
 │  ├─ love-net/          rust-libp2p composition, NAT ladder, relays, endpoint records
@@ -114,6 +114,7 @@ love/
 | P0.SEC.1 | Threat model v1 (PLAN §11.1 expanded into attack trees per adversary) | — | M | `docs/threat-model.md` reviewed by 2 people |
 | P0.SEC.2 | ADR template; first ADRs: monorepo, Rust core, Flutter, dCBOR/COSE, 0BSD/CC0 | — | S | ADR 0001–0005 merged |
 | P0.SEC.3 | Dependency policy (allowed licenses, vetting, pinning) wired into CI | QA.1 | S | `cargo deny` + `cargo vet` gate active |
+| P0.SEC.4 | Read the primary text of the NSA advisory of 2 December 2026 and any published attack details; accept, revise or reject [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) and settle its open questions | — | S | ADR-0002 status is no longer *proposed*; PLAN §7 and the LPs match it |
 
 ### P0.QA: infrastructure
 | ID | Task | Needs | Size | Done when |
@@ -134,7 +135,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | ID | Question | Method | Go criterion | Fallback |
 |---|---|---|---|---|
 | P0.SPK.1 | **rust-libp2p or iroh?** | Same echo-and-file app on both; run on the NAT lab and 20 real networks (campus eduroam; the major mobile carriers; home routers; hotel and corporate Wi-Fi) | direct-connect rate ≥ 70 % overall; time to first byte < 2 s p95; idle battery < 1 %/h on phones | pick the better one; if neither meets the bar, relay-first design with opportunistic upgrade |
-| P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read Dutch and German ID cards and passports over NFC; prove on 3 reference phones; plus an RLN proof. Compare Groth16 (needs a per-circuit trusted setup) with a universal-setup system | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
+| P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read Dutch and German ID cards and passports over NFC; prove on 3 reference phones; plus an RLN proof. Compare Groth16 (pairing-based, needs a per-circuit trusted setup), a universal-setup system and a transparent hash-based system (STARK or FRI-based), with post-quantum soundness as a criterion (ADR-0002); survey reusable open circuits by licence (permissive only for direct reuse) | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB; proof sizes and verification times recorded for every candidate, as input to the stub budget (P1.DISC.11) | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
 | P0.SPK.3 | **MLS in the iOS push extension** | OpenMLS decrypt of a queued message inside a Notification Service Extension | peak memory under the extension limit with ≥ 30 % headroom; < 2 s | lighter "notification key" ratchet just for previews |
 | P0.SPK.4 | **Film pipeline** | 15 s capture → H.264 720p → chunk → encrypt → seed on 2 nodes → play on a third | first frame < 1 s on Wi-Fi, < 1.5 s on 4G | lower bitrate, poster frame first |
 | P0.SPK.5 | **Flutter + Rust everywhere** | flutter_rust_bridge shell calling a Rust async API and receiving an event stream on iOS, Android, macOS, Windows, Linux, Web; FreeBSD daemon build | builds and runs on all; cold start < 1.5 s on mid-range phone | per-platform bridge workarounds documented |
@@ -151,6 +152,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 ### Phase 0 exit gate
 - [ ] All seven spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
+- [ ] ADR-0002 accepted or revised (P0.SEC.4).
 - [ ] Stichting registered, developer accounts active, first grant proposal submitted.
 - [ ] CI green on the Tier 1 matrix; NAT lab and device lab usable by any contributor.
 - [ ] At least 4 core maintainers (PLAN §13.4) and a named owner for every Phase 1 workstream; staffing checked against §8.1.
@@ -168,23 +170,24 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.DATA.1 | `love-proto`: CDDL schemas for all records in LP skeletons; codegen to Rust types; dCBOR encoder/decoder with canonical checks | P0.SPEC.2 | M | round-trip property tests; non-canonical input rejected; fuzz target |
-| P1.DATA.2 | `love-crypto`: wrappers for Ed25519, P-256 (ES256), X-Wing, HPKE, ChaCha20-Poly1305 and AES-256-GCM, BLAKE3, with zeroize on secrets (Poseidon lives with the circuits in `love-zk`) | — | M | known-answer tests from upstream vectors; no new primitives |
+| P1.DATA.2 | `love-crypto`: wrappers for ML-DSA-65, P-384 and P-256 (hardware halves), composite signatures (both must verify), ML-KEM-768, X-Wing, HPKE, ChaCha20-Poly1305 and AES-256-GCM, BLAKE3, with zeroize on secrets (Poseidon lives with the circuits in `love-zk`) | — | M | known-answer tests from upstream vectors; a composite with either half invalid is rejected; no new primitives |
 | P1.DATA.3 | COSE_Sign1 and COSE_Encrypt helpers; signature domain separation labels per record type | DATA.1, DATA.2 | S | cross-record signature reuse is impossible (negative tests) |
 | P1.DATA.4 | Content-addressed blobs: chunking, BLAKE3 tree (verified streaming), range fetch | DATA.2 | M | corrupted chunk detected at first byte of bad chunk |
 | P1.DATA.5 | `love-store`: SQLCipher DB, schema migrations, blob store with quotas and GC, key from secure hardware wrap | DATA.1 | M | crash-safety tests (kill -9 during write); migration tests |
 | P1.DATA.6 | Expiry, tombstones and replacement rules (sequence numbers, latest-wins) | DATA.1 | S | LP-10 draft with vectors |
+| P1.DATA.7 | Algorithm registry (LP-10): identifiers for every signature, KEM, MLS suite, TLS group and proof system; per-network accepted algorithms and sunset dates from genesis | DATA.2, NET.10 | S | a record signed with an algorithm past its sunset is rejected; vectors in LP-10 |
 
 ### P1.ID: identity (LP-30)
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.ID.1 | Inception event with pre-rotation commitment; AID derivation | DATA.3 | M | vectors; AID is stable across encodings |
+| P1.ID.1 | Inception event with pre-rotation commitment (weighted threshold over digests of composite keys, each tagged with its algorithm); AID derivation | DATA.3 | M | vectors; AID is stable across encodings; a commitment with several weighted keys validates (guardian-ready, single key used in v1) |
 | P1.ID.2 | Rotation, device delegation, revocation and deletion events; KEL validation state machine | ID.1 | L | property test: random event sequences never accept an invalid KEL |
-| P1.ID.3 | Witness receipts; duplicity detection (two events at same sequence) | ID.2, NET.4 | M | forked KEL detected and flagged in tests |
-| P1.ID.4 | Device keys in secure hardware: Secure Enclave, StrongBox/Keystore, TPM (Windows), Keychain (macOS), WebCrypto non-extractable | ID.2 | L | sign through each platform keystore in CI or device lab |
+| P1.ID.3 | Witness selection (five from at least three operators, threshold three, never also keyholders), composite receipts, finality at three receipts; duplicity detection (two events at same sequence); clients as watchers | ID.2, NET.4 | M | forked KEL detected and flagged in tests; an event with two receipts is not final |
+| P1.ID.4 | Composite device keys in secure hardware: both halves where the platform holds ML-DSA (iOS 26+, Android 17+ on supported hardware); otherwise the classical half in Secure Enclave, StrongBox/Keystore, TPM (Windows), Keychain (macOS) or WebCrypto non-extractable, and the ML-DSA half encrypted under a hardware-bound key; the mode is recorded and shown | ID.2 | L | sign through each platform keystore in CI or device lab; each device reports its mode correctly |
 | P1.ID.5 | QR device linking (new device shows QR, old device signs delegation over a direct or relayed session) | ID.2, NET.3 | M | link across two NATs in NAT lab |
 | P1.ID.6 | Encrypted backup: passkey PRF and passphrase (Argon2id) modes; export/import | ID.2 | M | restore on a fresh device reproduces AID and devices |
 | P1.ID.7 | Printed recovery card (pre-rotation key as words + QR) and recovery rotation | ID.2 | S | recovery after "all devices lost" test |
-| P1.ID.8 | `did:love` resolver (LP-30 appendix) | ID.2 | S | resolves to a DID document; universal-resolver style test |
+| P1.ID.8 | `did:love` resolver (LP-30 appendix): composite JWKs, historical resolution by KEL sequence, deactivation, no service endpoints; plain JWK binding for credentials | ID.2 | S | resolves to a DID document; universal-resolver style test |
 | P1.ID.9 | Testnet name derivation (PLAN §8.5): CC0 name lists (≥ 2,000 first names per style, ≥ 5,000 surnames, many regions, public figures screened out), style in the inception event, derivation from the AID, tag; vectors in LP-33 | ID.1 | S | every implementation derives the same name from the vectors; no API or record field can set a name on a testnet |
 
 ### P1.NET: transport and overlay (LP-20, LP-21)
@@ -192,7 +195,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.NET.1 | QUIC transport with node keys bound to TLS raw public keys; TCP/TLS + WebSocket fallback on 443 | DATA.2 | M | connects in all NAT-lab topologies with relay |
+| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid X25519MLKEM768 key exchange; TCP/TLS + WebSocket fallback on 443 with the same key exchange | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering only classical key exchange is refused |
 | P1.NET.2 | Kademlia DHT with S/Kademlia disjoint lookups and IP/ASN diversity limits; phones run client mode only | NET.1 | L | eclipse scenario in Shadow fails to isolate target |
 | P1.NET.3 | Connectivity ladder: mDNS, UPnP/NAT-PMP/PCP, IPv6, AutoNAT, hole punching (DCUtR-style), bounded hard-NAT port probing, relay v2; path upgrade from relayed to direct | NET.1 | L | NAT-lab matrix: 100 % reachability; direct rate logged per topology |
 | P1.NET.4 | Endpoint records (signed, TTL ≤ 1 h) published in the DHT; Mainline DHT (pkarr-style) fallback publication | NET.2, ID.2 | M | resolve a peer with Kademlia disabled |
@@ -208,16 +211,17 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.ZK.1 | NFC document reading: MRZ OCR or typed CAN, PACE/BAC, read SOD, DG1, DG2 on iOS and Android | P0.SPK.2 | M | reads NL + DE ID cards and passports in device lab |
-| P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected |
-| P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C) from SPK.2 choice | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain) fail |
-| P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots | DATA.6, NET.2, ZK.3 (mock proofs until it lands) | L | same root on 100 anchors in Shadow after shuffled arrival |
-| P1.ZK.5 | Binding proof π_bind (membership + N_bind, signal = AID) | ZK.4 | M | one N_bind → one active card enforced by anchors |
+| P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format; each issuer certificate's algorithm and curve recorded; suspension of a curve or an issuer | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected; documents on a suspended curve fail registration |
+| P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C, issuing certificate revealed only above the K threshold, otherwise "other") from SPK.2 choice; submission through a relay | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain, suspended curve) fail; below K the issuer is never revealed |
+| P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots, final at two thirds of the anchors in genesis or policy (LP-31); expiry of entries by issuer certificate | DATA.6, NET.2, ZK.3 (mock proofs until it lands) | L | same root on 100 anchors in Shadow after shuffled arrival; revoking an issuer certificate expires exactly its entries |
+| P1.ZK.5 | Binding proof π_bind (membership in the whole registry + N_bind, signal = AID), against a final root at least three epochs newer than the registration | ZK.4 | M | one N_bind → one active card enforced by anchors; a bind to a too-recent root is refused |
 | P1.ZK.6 | RLN: per-scope epochs, message indices, share reveal, secret recovery on overspend, 30-day suspension; device partitioning of indices | ZK.4 | L | double-spend in test recovers the secret and suspends; partitioned devices never collide |
 | P1.ZK.7 | Prover service on device: background proving, precompute while charging, batching, progress events | ZK.3, ZK.6 | M | registration proving runs while onboarding continues (event stream) |
 | P1.ZK.8 | On-device face match selfie vs DG2 (local model, client-attested result) | ZK.1 | M | false-accept / false-reject rates measured and documented |
 | P1.ZK.9 | Signed-budget fallback (PLAN §8.4) behind a flag | ZK.6 | S | works when RLN proving is disabled |
 | P1.ZK.10 | Development proving keys for testnet (single-party setup if Groth16, clearly marked insecure); key-rotation path for the production ceremony (P3.SEC.7) | ZK.3, ZK.5, ZK.6 | S | testnet runs on dev keys; clients refuse dev keys on a production network ID |
 | P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 (ZK.3 for real proofs) | M | a fresh install registers in ≤ 2 s plus proving time, with no NFC; the same circuit accepts real and synthetic documents, each only on its own network |
+| P1.ZK.12 | Periodic re-proof against the current trust list for entries grouped as "other" (PLAN §8.3) | ZK.3, ZK.4, ZK.7 | M | an entry whose issuer is suspended loses its active status after the next re-proof round; re-proof runs in the background |
 
 ### P1.DISC: discovery and locked media (LP-40, LP-41)
 | ID | Task | Needs | Size | Done when |
@@ -226,25 +230,26 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.DISC.2 | Card stub record (modes, intent, style, partners, thumbhash, media root, pressure, block filter, binding, expiry); Discreet variant (blank thumbhash, coarser cell, wider age range); silent renewal before the 7-day expiry | DATA.1, DISC.1, ZK.5 | M | validation rules in LP-40 with vectors; an unrenewed stub vanishes from all shard anchors in ≤ 7 days |
 | P1.DISC.3 | Shard provider records; anchors join shards near them | NET.2, DISC.1 | S | anchors discoverable per shard |
 | P1.DISC.4 | Ingest validation at anchors (signature, KEL, π_bind, expiry, N_bind uniqueness) | DISC.2, ZK.5 | M | invalid stubs never replicate (fuzzed) |
-| P1.DISC.5 | Range-based set reconciliation between anchors and leaf ↔ anchor sync; multi-anchor fingerprint comparison | DISC.3, DISC.4 | L | 50 k-stub shard: initial sync ≤ 25 MB, daily delta ≤ 4 MB |
+| P1.DISC.5 | Range-based set reconciliation (Negentropy inside Love framing) between anchors and leaf ↔ anchor sync; multi-anchor fingerprint comparison; phones verify a random sample of binding proofs through a relay | DISC.3, DISC.4 | L | 50 k stubs: initial sync ≤ 200 MB, daily delta ≤ 30 MB (ceiling; tightened by DISC.11) |
 | P1.DISC.6 | Anonymous sync rate limits, QUIC retry tokens and small proof-of-work under load; member priority lane (look-around mode) | DISC.5, ZK.5 | S | flood from one IP degrades only that IP |
 | P1.DISC.7 | Locked media: per-item keys, manifest under K_m, second "after match" manifest for Discreet mode; seeding by the owner plus 5 anchors chosen by HRW; K_m rotation on edit | DATA.4, DISC.3 | M | seeders hold ciphertext only (test inspects storage) |
 | P1.DISC.8 | Threshold key release: Shamir 3-of-7 to keyholders, release on RLN unlock proof + policy; owner-online path | DISC.7, ZK.6 | L | 2 colluding keyholders learn nothing; unlock works with 4 keyholders offline |
 | P1.DISC.9 | Pairwise-blinded block filter (Bloom over H(DH)) | DISC.2 | S | only the blocked party can test membership |
 | P1.DISC.10 | Ranking hooks API (filters, scorers, explanations) for the app to plug into | DISC.5 | S | sample ranker with "why this card" output |
+| P1.DISC.11 | Stub-size and shard-sync measurement with post-quantum signatures and the SPK.2 proof choice (ADR-0002); decide the stub budget, compression and whether a smaller signature is needed | DISC.2, DISC.5, P0.SPK.2 | S | measured stub sizes and sync costs published; LP-40 budget confirmed or revised |
 
 ### P1.MSG: likes, mailboxes, chat, calls (LP-50 to LP-53)
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.MSG.1 | Mailbox placement (rendezvous hashing over shard anchors) and store-and-forward with acks, TTL 30 days, padding buckets (1/4/16/64 KB) | NET.4, DISC.3 | M | delivery survives the target being offline 7 days |
+| P1.MSG.1 | Mailbox placement (rendezvous hashing over shard anchors) and store-and-forward with acks, TTL 30 days, padding buckets (2/8/32/128 KB) | NET.4, DISC.3 | M | delivery survives the target being offline 7 days |
 | P1.MSG.2 | Intro inbox accepting only sealed likes/roses with valid RLN proofs | MSG.1, ZK.6 | M | spam without proof rejected at the anchor |
 | P1.MSG.3 | Sealed like envelope (HPKE, liker AID, stub ref, KeyPackage, rose flag) and local mutual detection; match-confirm with MLS Welcome | MSG.2, MSG.4 | M | match forms in either order of likes |
-| P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; PQ-hybrid ciphersuite where available, 0x0003 fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors |
+| P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; post-quantum hybrid ciphersuite only (ML-KEM-768 + X25519, ML-DSA-65), private-use codepoint from genesis until IETF assignment, migration by group re-creation; no classical fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors; a group migrates codepoints without losing history |
 | P1.MSG.5 | Conversation inboxes: rotating addresses from MLS exporter, write capabilities, revocation on unmatch | MSG.1, MSG.4 | M | revoked partner cannot write (test) |
 | P1.MSG.6 | Attachments: encrypted blobs pinned by mailbox anchors, key in message | DATA.4, MSG.4 | S | photo send/receive across NATs |
 | P1.MSG.7 | Unmatch and block flows: MLS removal, tombstones, K_m rotation | MSG.5, DISC.8 | S | blocked party loses chat and future unlocks (official client) |
 | P1.MSG.8 | Push capabilities: registration with gateway, encrypted hand-off to mailbox anchors, wake calls | MSG.1, OPS.1 | M | gateway logs show no identity or content |
-| P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps; signed call-setup records | MSG.4, NET.3, NET.6 | L | CLI-to-CLI audio/video call across two NATs |
+| P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; SFrame end-to-end media encryption keyed from MLS; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps, credentials issued for RLN proofs in the call scope; signed call-setup records | MSG.4, NET.3, NET.6, ZK.6 | L | CLI-to-CLI audio/video call across two NATs; a relay sees only SFrame ciphertext |
 | P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
 
 ### P1.OPS and P1.SDK
@@ -521,3 +526,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-15 · v0.3 · testnet mode with synthetic identities (PLAN §3.11, §8.5): name derivation (P1.ID.9), networks and devnets (P1.NET.10–11), synthetic documents (P1.ZK.11), devnet end-to-end tests (P1.QA.4), the app's testnet mode (P2.APP.18), the app-store review path (P2.OPS.5); P1.OPS.4 becomes the public testnet with 90-day resets.
 - 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
 - 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
+- 2026-12-16 · v0.6 · cryptography after the NSA advisory ([ADR-0002](adr/0002-crypto-agility-and-post-quantum.md), PLAN v0.7): P0.SEC.4 settles the ADR; SPK.2 adds a transparent hash-based candidate and post-quantum soundness; composite signatures and hybrid key exchange in DATA.2, ID.1, ID.3, ID.4, ID.8, NET.1, MSG.4; issuer disclosure, finality and delayed binding in ZK.2–ZK.5; SFrame and RLN TURN credentials in MSG.9; new padding buckets (MSG.1) and stub-sync ceiling (DISC.5); new tasks DATA.7 (algorithm registry), ZK.12 (periodic re-proof) and DISC.11 (stub-size measurement).
