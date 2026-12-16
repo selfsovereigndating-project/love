@@ -1,7 +1,7 @@
 # Love: a sovereign dating protocol and app
 
 > **Name:** **Love** (the app) and **Love Protocol** (the protocol), decided 2026-12-13. Both are ordinary words that nobody can own (§18.1). Formerly *Aynil*: **A**ll **Y**ou **N**eed **I**s **L**ove.
-> **Status:** plan v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
+> **Status:** plan v0.6, 2026-12-16: no specific launch city or named partner institutions; the first city is chosen by the criteria in §16.4. v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
 > **One line:** a dating network with no company in the middle. You hold your identity, your data and your algorithm. Its only goal is for you to meet someone who fits, and then leave.
 
 ---
@@ -25,7 +25,7 @@
 | D5 | **Discovery uses coarse hex cells.** Profile stubs sync openly. Photos and films are *locked*: each unlock is a rate-limited, anonymous key request (RLN). | Scraping becomes expensive, stalking becomes hard, and trilateration is impossible by construction. |
 | D6 | **Chat on MLS (RFC 9420)** with a post-quantum hybrid ciphersuite, delivered through capability-based mailboxes and content-free push. **Video dates over WebRTC**, peer to peer or relayed by anchors. | Proven cryptography, multi-device, verifiable abuse reports, and a face-to-face check before anyone meets. |
 | D7 | **Matching runs on your device** and is open, explainable and tunable. It is intent-first, with daily budgets and scarce "roses". **The north star is relationships both people confirm, and the happy exits that follow.** Dark patterns are banned by charter. | The incentive points at success, not at retention. |
-| D8 | **Groningen first, then one city at a time,** with density thresholds. Public domain (CC0 spec, 0BSD code). **Volunteer-first**, stewarded by a small Dutch *stichting*, funded by milestone grants, donations and optional "it worked" tips. | Chip IDs are near-universal in the EU, and a dating network is useless until it is dense. |
+| D8 | **One city first, then one city at a time,** with density thresholds. Public domain (CC0 spec, 0BSD code). **Volunteer-first**, stewarded by a small Dutch *stichting*, funded by milestone grants, donations and optional "it worked" tips. | Chip IDs are near-universal in the EU, and a dating network is useless until it is dense. |
 
 ---
 
@@ -65,7 +65,7 @@ This is the most important section. Each truth is a way the original idea would 
 | T6 | **"Verified" can mean "trackable".** A naive passport nullifier lets the issuing state compute who is behind which profile. For LGBTQ+ users in hostile countries, that can be lethal. | **Unlinkable binding.** The registry stores *(document nullifier → anonymous membership commitment)*. A profile proves in zero knowledge that it belongs to *some* registered human, with its own separate nullifier. A state can learn that a citizen registered, but *not which profile* is theirs. The cost is that a ban survives re-registration for at least 90 days instead of forever. We accept that and say so (§8.3). |
 | T7 | **Compatibility can't be computed from profiles.** Research on initial attraction and on relationship quality finds that *partner-specific* fit is not predictable from self-reported traits beforehand (Joel, Eastwick & Finkel 2017; Joel et al. 2020). Fit emerges through interaction. | Don't sell "97 % match" scores. **Optimize for meeting the right people quickly and in good conditions:** intent first, real dealbreakers, short films that show voice and warmth, nudges toward a video call and a date, and **local learning from your own outcomes** (§5). |
 | T8 | **Engagement metrics are the disease.** Optimize for time in the app and you rebuild the slot machine, whatever your intentions. | Make it constitutional: the north star is **confirmed relationships and happy exits**, with a written list of anti-metrics. Daily budgets limit compulsive swiping, and the **Focus** cap on open conversations limits ghosting (§1.3, §5). |
-| T9 | **A dating network is worthless until it is dense, and balanced.** A tech-heavy launch skews male, which ruins the experience for everyone. | Launch in **Groningen**, then **city by city**, with honest waitlists ("We'll open when 500 people near you are ready"). Lead with **women-first safety features**. Partner with **balanced communities** and offline events. **Events mode** works offline at meetups over Bluetooth or LAN (§16.4). |
+| T9 | **A dating network is worthless until it is dense, and balanced.** A tech-heavy launch skews male, which ruins the experience for everyone. | Launch in **one city**, then **city by city**, with honest waitlists ("We'll open when 500 people near you are ready"). Lead with **women-first safety features**. Partner with **balanced communities** and offline events. **Events mode** works offline at meetups over Bluetooth or LAN (§16.4). |
 | T10 | **Public domain doesn't mean nobody is responsible.** Someone has to sign releases, run push gateways, ship default safety settings, talk to app stores and stop malicious clones. | A **small Dutch foundation** (*stichting*) with a charter (§13). With a generic name there is no trademark to lean on, so clones are countered with threshold-signed reproducible releases, verified store accounts and an in-app authenticity check. It is funded only in ways aligned with success: grants, donations and voluntary "it worked" tips. |
 | T11 | **App stores can kill you.** Apple's guideline 4.3(b) explicitly lists dating among *saturated* categories that are rejected unless the app is unique and high quality. Apps with user-generated content must offer filtering, reporting and blocking. | Bring a strong uniqueness case (P2P, ZK verification, no business model), full UGC compliance, and **alternative distribution from day one**: F-Droid, direct APK, EU alternative marketplaces, PWA and desktop (§10.4). |
 | T12 | **"Computed by the swarm" must be cheap and boring in v1.** Multi-party computation is exciting and fragile. | In v1 the swarm only **replicates, relays, witnesses and releases threshold key shares**. Blind matching, issuer-hiding registration and private federated learning are **v2 research tracks** with clear gates (§16.3). |
@@ -81,7 +81,7 @@ This is the most important section. Each truth is a way the original idea would 
 | **Amira, 31**, quit mainstream apps after bots and harassment | Real people, control over who sees her, fast block | Unsolicited nudes, fake profiles, being findable by an ex |
 | **Jonas, 27**, privacy nerd, runs a home server | Inspectable protocol, self-hosting, open source | Hidden servers, telemetry, hand-waved crypto |
 | **Kemal, 35**, gay, lives somewhere hostile | Discretion, no link between ID and profile, a disguised icon | Any path from his passport, IP or photos to his identity |
-| **Lena, 22**, international student, new in Groningen | Friends first, maybe more; an English UI | Being pushed into dating when she wants friends |
+| **Lena, 22**, international student, new in town | Friends first, maybe more; an English UI | Being pushed into dating when she wants friends |
 | **Sam and Noor, 38**, ethically non-monogamous | Honest ENM profiles, a visible partner link | Being treated as cheaters, or silently filtered out |
 
 ### 3.2 Scope
@@ -201,7 +201,7 @@ WCAG 2.2 AA; Dynamic Type and font scaling to 200 %; VoiceOver and TalkBack on e
   |---|---|
   | Name and last name | generated, read-only |
   | Age | any birth date that makes you 18 or older; it goes on the synthetic document, and the real circuit still checks 18+ |
-  | Location | any place: pick it on a map or type a city, so testers in one room can simulate Groningen and Lagos at once |
+  | Location | any place: pick it on a map or type a city, so testers in one room can simulate two cities on different continents at once |
   | Gender, seeking, mode, intent, relationship style, languages, prompts, dealbreakers, Discreet mode, partner links | as on mainnet |
   | Photos and films | in-app camera as usual, or one tap for generated avatars and sample films, so no real face is needed |
   | Budgets (likes, unlocks, roses, Focus) | the testnet's own values from its genesis (§8.5), shown in *Under the hood*; the public testnet uses the mainnet defaults (§5.3) |
@@ -713,7 +713,7 @@ A labeler is an identity that publishes signed labels about cards or `N_bind` va
 - **Dependencies:** permissive only (MIT, Apache-2.0, BSD, ISC, zlib, CC0). No copyleft in the core, so anyone can embed it anywhere.
 
 ### 13.2 Foundation: a Dutch stichting, a steward, not an owner
-- **Form (decided):** a Dutch *stichting* with its seat in Groningen, registered with the KvK (the Dutch Chamber of Commerce). A stichting has a board but no members or shareholders, and it cannot pay out profits. The plan is to apply for **ANBI** (public-benefit) status, which makes donations tax-deductible in the Netherlands. The stichting is also the legal entity Apple and Google require for organization developer accounts.
+- **Form (decided):** a Dutch *stichting* with its seat in the Netherlands, registered with the KvK (the Dutch Chamber of Commerce). A stichting has a board but no members or shareholders, and it cannot pay out profits. The plan is to apply for **ANBI** (public-benefit) status, which makes donations tax-deductible in the Netherlands. The stichting is also the legal entity Apple and Google require for organization developer accounts.
 - **Its duties:** edit the spec (open LP process, rough consensus), threshold-sign releases, maintain CSCA list updates, run *one of several* push gateways and bootstrap anchors, run a default labeler, handle legal questions and publish a transparency report.
 - **No trademark,** provided the chosen name is a generic word (§18.1). Nobody can own the name, the foundation included. Impersonating clones are countered by threshold-signed reproducible releases, verified publisher accounts, a public registry of official release hashes, and an in-app "Is this the real app?" check.
 - **Constitutional clauses in the statutes:** the anti-engagement charter (§1.3); no ads, no data sales, no tokens, no venture capital, no paid visibility. Any change needs a supermajority and public notice.
@@ -723,14 +723,14 @@ A labeler is an identity that publishes signed labels about cards or `N_bind` va
 |---|---|
 | **Volunteers** | the core: protocol, apps, SDKs, docs, translations, community anchors |
 | Milestone grants (NLnet / NGI Zero and similar) | small grants paid to individual contributors per milestone; NGI Zero projects can also get support services such as security audits and accessibility reviews |
-| Universities in Groningen (RUG, Hanze) | thesis and student projects (NAT measurements, ZK benchmarks, usability studies) and anchors on campus networks |
-| Academic security partners (for example Radboud University's Digital Security group or CWI) | review of the novel cryptographic constructions |
+| Universities in the launch city | thesis and student projects (NAT measurements, ZK benchmarks, usability studies) and anchors on campus networks |
+| Academic institutions and research organizations with relevant expertise in applied cryptography, zero-knowledge proofs and protocol security | review of the novel cryptographic constructions |
 | Donations (Open Collective, Liberapay), tax-deductible in NL once ANBI status is granted | infrastructure, test devices, events |
 | **"It worked" tips** at graduation (§5.5) | the only user money, and only after success |
 
 ### 13.4 People and cash to 1.0
 - **Core maintainers:** 4–6 regular volunteers at about 10 hours a week, covering Rust and protocol, cryptography, Flutter, design and research, trust and safety, and docs and SDKs. Every security-critical crate has **two maintainers**, and cryptographic code is reviewed by someone with that expertise before it merges.
-- **Contributor funnel:** good first issues, a mentored "first PR within a week" path, monthly demo calls, a yearly hack weekend in Groningen, and visible credit (release notes, an about screen).
+- **Contributor funnel:** good first issues, a mentored "first PR within a week" path, monthly demo calls, a yearly hack weekend in the launch city, and visible credit (release notes, an about screen).
 - **Cash that can't be volunteered** (rough, to 1.0): security audits €100–200k (partly covered by grant support programmes), legal €30–60k (or pro bono through Dutch digital-rights groups and university law clinics), a device lab €5k, usability-test incentives €5k, and push gateways, bootstrap anchors and developer accounts at about €5k a year. **Roughly €150–300k in total**, raised through milestone grants and donations, instead of a €1.3–1.6 M salaried team.
 - **Honest trade-off:** a volunteer project moves more slowly and less predictably (§16.1). Release gates never bend to the calendar.
 
@@ -809,10 +809,10 @@ The timeline assumes 4–6 core maintainers plus grant-funded contributors and t
 
 | Phase | When | Deliverables | Demo and exit gate |
 |---|---|---|---|
-| **0 · Foundations and spikes** | M0–M3 | stichting, bank account and ANBI application; repo, LP process, code of conduct, contributor guide; threat model; decision records. **Spikes:** ① rust-libp2p vs iroh on the NAT matrix, including Groningen networks (campus eduroam; KPN, Odido and VodafoneZiggo mobile); ② ZK proofs from Dutch and German ID cards and passports, plus RLN, on 3 reference phones; ③ OpenMLS inside the iOS push extension's memory limit; ④ 15 s film: capture → encrypt → seed → play from 2 seeders in < 1 s; ⑤ Flutter + Rust shell on six GUI targets, plus a FreeBSD daemon build; ⑥ content-free push to local notification in < 5 s; ⑦ **video date** via WebRTC through an anchor TURN relay on mobile networks, with CallKit and PushKit compliance. 20 interviews in Groningen (6 aged 60+, international students, LGBTQ+ and ENM people, women who left mainstream apps) | numbers for every spike; a go or a fallback recorded for each |
-| **1 · Protocol core and SDK alpha** | M3–M12 | identity, overlay and NAT ladder, records and blobs, registry and binding, RLN, mailboxes, sealed likes, MLS chat, call signalling, `loved` and `lovectl`, Tier 1 bindings; a Groningen testnet with about 20 anchors (campus, home nodes, local hackers) | **Demo:** two laptops find each other, verify, match, chat and call, with no server anywhere. Shadow at 10 k nodes passes |
-| **2 · App alpha** | M9–M18 | Flutter app: onboarding (ZK verification, look-around, the Discreet choice), capture, deck, modes and relationship styles, partner links, match, chat, **video dates**, block and report, push and VoIP push, home-node mode, anchor opt-in, labelers, copilot, nudity shield; Dutch, English and German UI; **closed alpha in Groningen** | **Demo:** a real first date arranged and video-called through the app. Performance budgets (§3.9) met; grandma test ≥ 80 % unaided |
-| **3 · Beta and hardening** | M18–M26 | external audits; formal models; Shadow at 100 k nodes; Skype regression suite; accessibility audit; private metrics; graduation flows; **public beta in Groningen** once the density thresholds are met | no open critical or high audit findings; all §15 targets met; legal sign-off |
+| **0 · Foundations and spikes** | M0–M3 | stichting, bank account and ANBI application; repo, LP process, code of conduct, contributor guide; threat model; decision records. **Spikes:** ① rust-libp2p vs iroh on the NAT matrix, including networks in the launch city (campus eduroam, the major mobile carriers); ② ZK proofs from Dutch and German ID cards and passports, plus RLN, on 3 reference phones; ③ OpenMLS inside the iOS push extension's memory limit; ④ 15 s film: capture → encrypt → seed → play from 2 seeders in < 1 s; ⑤ Flutter + Rust shell on six GUI targets, plus a FreeBSD daemon build; ⑥ content-free push to local notification in < 5 s; ⑦ **video date** via WebRTC through an anchor TURN relay on mobile networks, with CallKit and PushKit compliance. 20 interviews in the launch city (6 aged 60+, international students, LGBTQ+ and ENM people, women who left mainstream apps) | numbers for every spike; a go or a fallback recorded for each |
+| **1 · Protocol core and SDK alpha** | M3–M12 | identity, overlay and NAT ladder, records and blobs, registry and binding, RLN, mailboxes, sealed likes, MLS chat, call signalling, `loved` and `lovectl`, Tier 1 bindings; a testnet in the launch city with about 20 anchors (campus, home nodes, local hackers) | **Demo:** two laptops find each other, verify, match, chat and call, with no server anywhere. Shadow at 10 k nodes passes |
+| **2 · App alpha** | M9–M18 | Flutter app: onboarding (ZK verification, look-around, the Discreet choice), capture, deck, modes and relationship styles, partner links, match, chat, **video dates**, block and report, push and VoIP push, home-node mode, anchor opt-in, labelers, copilot, nudity shield; Dutch, English and German UI; **closed alpha in the launch city** | **Demo:** a real first date arranged and video-called through the app. Performance budgets (§3.9) met; grandma test ≥ 80 % unaided |
+| **3 · Beta and hardening** | M18–M26 | external audits; formal models; Shadow at 100 k nodes; Skype regression suite; accessibility audit; private metrics; graduation flows; **public beta in the launch city** once the density thresholds are met | no open critical or high audit findings; all §15 targets met; legal sign-off |
 | **4 · 1.0** | ~M26–M30 | stores, F-Droid, desktop and PWA; SDK 1.0 (Tier 1); **spec 1.0** with a frozen wire format; first transparency report; the next city chosen by the §16.4 criteria | — |
 
 ### 16.2 1.x (after 1.0)
@@ -827,14 +827,14 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | **Private federated learning** | improve the default ranking with secure aggregation and differential privacy | measurable lift in "would see again" and ε ≤ 1 per user per year |
 | **Post-quantum signatures** | hybrid Ed25519 + ML-DSA in KELs | standard libraries mature, size budget met |
 
-### 16.4 Launch playbook: Groningen first, density first
-- **Why Groningen (decided):** roughly one in four of its about 240,000 residents is a student (University of Groningen, Hanze University of Applied Sciences). The city is compact enough to reach 500 verified people within 25 km quickly. It has a visible LGBTQ+ community and strong non-tech communities in sports, music and culture. The foundation is Dutch, and Dutch and German ID cards both carry chips.
-- **Known risks:** a student-heavy, under-30 skew and a large turnover every summer. Countermeasures: recruit beyond campus from day one (sports clubs, choirs, cultural associations, and the wider province for older singles), friendship mode for newcomers, and tracking of the age and gender mix per cell.
-- **Languages at launch:** Dutch, English (for international students) and German (the border is under 50 km away and many German students live in the city).
-- **Seeding calendar, with no growth hacks:** the student introduction week (KEI-week, August) for friendship mode, Eurosonic Noorderslag (January), Noorderzon (August), student and sports associations, the local COC branch and other LGBTQ+ groups, and university research partnerships. Events mode joins these in 1.1.
+### 16.4 Launch playbook: one city first, density first
+- **How the first city is chosen:** a large student population, which brings people who are new in town and open to meeting others; a compact area, so 500 verified people within 25 km is reachable quickly; a visible LGBTQ+ community and strong non-tech communities in sports, music and culture; identity cards with chips in common use; and universities willing to host anchors on campus networks and take on thesis projects.
+- **Known risks:** a student-heavy, under-30 skew and a large turnover every summer. Countermeasures: recruit beyond campus from day one (sports clubs, choirs, cultural associations, and the surrounding region for older singles), friendship mode for newcomers, and tracking of the age and gender mix per cell.
+- **Languages at launch:** the local language, English (for international students) and any neighbouring language spoken by many residents.
+- **Seeding calendar, with no growth hacks:** the student introduction week for friendship mode, the city's large cultural festivals, student and sports associations, local LGBTQ+ groups, and university research partnerships. Events mode joins these in 1.1.
 - **Anchors from day one:** campus networks (with the universities' IT departments on board), community home nodes and foundation reserve anchors.
 - **Honest waitlist:** the client counts verified stubs nearby, so no server is needed. Discovery opens in an area once there are **at least 500 verified people within 25 km and no seeking pool is more than 2:1 out of balance.** Until then: *"312 of 500 people near you. Invite a friend to open your area sooner."* Invite links carry no rewards; referral bonuses distort who joins.
-- **Next cities:** chosen by the same criteria. Nearby Dutch and German university cities (for example Utrecht, Nijmegen or Münster) let word of mouth carry across.
+- **Next cities:** chosen by the same criteria. Nearby university cities let word of mouth carry across.
 
 ---
 
@@ -858,7 +858,7 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | R15 | Look-around mode used for anonymous sync floods or lurking | M | L | nothing beyond already-public stubs is exposed; per-IP limits, retry tokens, proof-of-work under load; Discreet mode for high-risk members |
 | R16 | Video relays overload anchors; iOS rejects misuse of VoIP pushes | M | M | separate opt-in and caps for call relays, audio-only fallback, campus anchors; VoIP pushes only for real call invites (spike ⑦) |
 | R17 | Volunteer velocity, burnout, bus factor | H | H | demo-sized milestones, two maintainers per critical crate, milestone grants, academic partners, release gates that never bend to the calendar |
-| R18 | Groningen skews young and turns over every summer | H | M | recruit beyond campus from day one, friendship mode for newcomers, per-cell age and gender mix tracking |
+| R18 | A student-heavy launch city skews young and turns over every summer | H | M | recruit beyond campus from day one, friendship mode for newcomers, per-cell age and gender mix tracking |
 | R19 | ENM profiles used to cover cheating; friendship mode used for unwanted advances | M | M | co-signed partner links, mode-mismatch reports, labelers |
 | R20 | Testnet used to date without verification, or test data mistaken for real people | M | M | generated read-only names, TEST band and stamps, 90-day resets, never linked from onboarding or store listings, described on the website only as a way to try and test, registration throttling, networks cryptographically separate (§3.11, §8.5) |
 
@@ -880,11 +880,11 @@ Voice notes · vouches · events mode (Bluetooth LE / LAN, offline) · verified 
 | Topic | Decision | Where |
 |---|---|---|
 | Name | **Love** (app) · **Love Protocol** (protocol) | §18.1 |
-| First city | **Groningen, NL** | §16.4 |
+| First city | **chosen by the criteria in §16.4** | §16.4 |
 | Verification | required to be seen, unlock media, like, chat or call; unverified visitors may look around | §3.10 |
 | Video dates | **in 1.0** | §9.7 |
 | UI stack | **Flutter** | §10.3 |
-| Foundation | **Dutch stichting**, seat in Groningen, ANBI application | §13.2 |
+| Foundation | **Dutch stichting**, ANBI application | §13.2 |
 | Trademark | **none**, provided the name is a generic word | §13.2 |
 | Build model | **volunteer-first**, with milestone grants for what can't be volunteered | §13.3, §13.4 |
 | Inclusion in 1.0 | **friendship mode and ENM/polyamory support** | §3.2, §4, §5.5 |
