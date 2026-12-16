@@ -1,0 +1,1 @@
+LP-2, the test-vector format, with the reference runner `love-vectors` (`just vectors`) and sample vectors; the scaffold crate love-hello is removed, and the coverage gate keeps a separate build folder per toolchain.

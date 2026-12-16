@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt changelog links trace tools-test
+check: fmt lint test doc debt changelog links trace tools-test vectors
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny machete semver miri book
@@ -33,6 +33,11 @@ links:
 # Spec traceability report in target/traceability.md (docs/quality.md §2.4).
 trace:
     python3 tools/spec_trace.py
+
+# Spec test vectors with the reference runner (LP-2). Use `--require-all` once
+# every operation is implemented.
+vectors *args:
+    cargo run -q -p love-vectors -- spec/vectors {{args}}
 
 # Unit tests for the Python tools in tools/.
 tools-test:

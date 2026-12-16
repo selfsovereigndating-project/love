@@ -187,8 +187,14 @@ def find_refs(root):
         except ValueError as e:
             refs.append(("?", f"{path.relative_to(root)}: invalid JSON ({e})"))
             continue
-        for rid in data.get("spec", []) if isinstance(data, dict) else []:
-            refs.append((rid, str(path.relative_to(root))))
+        if not isinstance(data, dict):
+            continue
+        rel = str(path.relative_to(root))
+        for rid in data.get("spec", []):
+            refs.append((rid, rel))
+        for v in data.get("vectors", []) if isinstance(data.get("vectors"), list) else []:
+            for rid in v.get("spec", []) if isinstance(v, dict) else []:
+                refs.append((rid, f"{rel} ({v.get('id', '?')})"))
     return refs
 
 
