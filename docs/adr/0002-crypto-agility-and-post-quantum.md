@@ -84,10 +84,37 @@ BLAKE3, ChaCha20-Poly1305 with 256-bit keys, Poseidon and Argon2id stay. Quantum
 
 ## Open questions
 
-- **The classical half of composite signatures:** Ed25519 (64-byte signatures, but in the flagged group) or a curve with more margin, P-384 or Ed448 (larger and slower, but still recommended as an interim choice)?
-- **Stub size:** ML-DSA-44 (2,420-byte signatures) for card stubs, FN-DSA (Falcon, about 666 bytes) once standardized, or accept ML-DSA-65 and measure the cost of shard sync first?
-- **ML-KEM-768 or ML-KEM-1024:** CNSA 2.0 asks national security systems for 1024. Love is not one, and 768 is what X-Wing uses, but the margin may be worth the bytes.
-- **Noticing forged documents:** spotting a sudden wave of registrations from one issuer would need the issuer class to be visible, which reveals something about nationality. Is any such signal acceptable?
+Each question has a proposed answer, open for discussion until this ADR is accepted.
+
+**Which classical curve goes in the composite signature?**
+*Proposal: P-384, except for device keys on hardware that offers only P-256, where the classical half stays P-256 in hardware (§4).*
+The classical half is insurance against a flaw in ML-DSA, so it should come from outside the flagged group. Ed25519 is smallest but sits in that group, so its insurance may be worthless. Ed448 is strong but falls under the advisory's EdDSA flag as a class, has fewer libraries and no hardware support. P-384 is the advisory's own interim choice, exists in TPMs and Android's TEE, and has mature libraries. Its extra size (96-byte signatures) is noise next to ML-DSA-65's 3,309 bytes.
+
+**Should card stubs use a smaller signature?**
+*Proposal: keep ML-DSA-65 as the default and decide by measurement, with real shard sizes, once spike P0.SPK.2 has chosen a proof system. Reconsider FN-DSA once its standard is final and constant-time implementations exist.*
+ML-DSA-44 saves only about 27 % at a lower security level. FN-DSA (Falcon-512, about 666 bytes) is five times smaller, but its standard is not final and its floating-point signing is hard to protect against side channels on phones. The binding proof may dominate anyway: Groth16 proofs are about 200 bytes, while hash-based proofs can be tens or hundreds of kilobytes, which would make the signature choice secondary.
+
+**ML-KEM-768 or ML-KEM-1024?**
+*Proposal: ML-KEM-768, through X-Wing in HPKE and X25519MLKEM768 in TLS. Moving to 1024 later is a versioned change under §1.*
+768 is the mainstream choice, the only one X-Wing defines, and the best supported in libraries and platforms. 1024 adds margin and matches CNSA 2.0, which applies to national security systems; Love is not one. Using 1024 would need a different hybrid (for example with P-384) for 400 to 500 extra bytes per exchange.
+
+**Can registry entries reveal the issuing country, to spot forgery waves and revoke leaked issuer keys?**
+*Proposal: yes, under four safeguards, with the design goals restated to match. Entries carry the issuing certificate (and so the country), subject to the same threshold, so a leaked or broken issuer key can be revoked precisely. Periodic re-proof against the current trust list covers entries grouped as "other".*
+
+What a country tag would add is narrower than it sounds. The issuing state can already recognize its citizens' entries, because it can compute `N_doc` from its own document data (PLAN §8.3), so it learns nothing new. Profiles stay unlinkable as long as binding proves membership in the whole registry. What is new is a country label on registry entries, visible to everyone, which could leak further through timing, network addresses and small groups. The safeguards close those paths:
+
+- **A. Registry only, never on cards.** Binding always proves membership in the global registry, never in a per-country subset.
+- **B. Relayed submission.** Clients submit registrations only through an anchor relay (LP-21), so no anchor sees both the network address and the entry.
+- **C. Small groups grouped as "other".** The registration circuit reveals the country, or issuing certificate, only if the registry already holds at least K active entries for it (for example K = 1,000); otherwise it reveals "other". Registry counts are public, so the rule is deterministic and verifiable.
+- **D. Delayed binding.** A card binds only to a registry root at least N epochs newer than its own registration, so it hides among every registration in that window. The cost is a short wait, for example a few hours, before a first card goes live.
+
+Restated goals:
+
+1. **Unlinkability:** nobody, the issuing state included, can link a profile to a document or to a nationality.
+2. **Registry disclosure:** a registry entry may carry its issuing country or certificate only if it cannot be linked to a profile (A), to a network address (B), to a small group (C) or by timing (D).
+3. **Aggregates:** registration counts per country may be published. This is a deliberate choice, because such counts can be politically sensitive; the threshold in C limits it.
+
+This is more useful against a stolen issuing key, which is more likely than a broken curve, than against curve breaks. Without issuer data, registrations made with a stolen key stay valid forever; with it, a network expires exactly the affected entries. Encrypted tags counted per epoch by a threshold of anchors would hide labels better, but need much more machinery and, under this ADR, a homomorphic scheme on elliptic curves would itself be suspect, so they are not proposed.
 
 ## Revisit when
 
@@ -97,14 +124,15 @@ BLAKE3, ChaCha20-Poly1305 with 256-bit keys, Poseidon and Argon2id stay. Quantum
 
 ## Follow-ups after acceptance
 
-1. PLAN §7: rewrite the cryptography inventory; §9.5: drop the MLS fallback; §11.1: add the document and proof-system residual risks.
+1. PLAN §7: rewrite the cryptography inventory; §9.5: drop the MLS fallback; §11.1: add the document and proof-system residual risks; §8.3: the restated unlinkability goals and registry disclosure.
 2. LP-10: algorithm registry, composite signatures, per-network accepted algorithms and sunsets.
 3. LP-20: hybrid TLS key exchange required; node-key signature scheme.
-4. LP-30: composite identity, rotation and device keys; composite next-key commitments; `did:love` key types (this replaces the earlier proposal to publish P-256 keys).
-5. LP-31 and LP-32: trust-list algorithm annotations; proof-system IDs; the outcome of P0.SPK.2.
-6. LP-52: post-quantum hybrid MLS suite only.
-7. P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
-8. A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
+4. LP-21 and LP-31: relayed registration submission; issuing-certificate disclosure threshold; delayed binding; periodic re-proof.
+5. LP-30: composite identity, rotation and device keys; composite next-key commitments; `did:love` key types (this replaces the earlier proposal to publish P-256 keys).
+6. LP-31 and LP-32: trust-list algorithm annotations; proof-system IDs; the outcome of P0.SPK.2.
+7. LP-52: post-quantum hybrid MLS suite only.
+8. P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
+9. A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
 
 ## Sources
 
