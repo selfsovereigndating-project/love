@@ -19,7 +19,7 @@ jobs:
     name: Fast (fmt, lint, test, doc, debt, changelog)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: taiki-e/install-action@v2
         with: { tool: just }
@@ -37,7 +37,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --all-features
 
@@ -46,7 +46,7 @@ jobs:
     needs: fast
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install ${{ env.NIGHTLY }} --profile minimal --component llvm-tools
       - uses: taiki-e/install-action@v2
         with: { tool: cargo-llvm-cov }
@@ -59,7 +59,7 @@ jobs:
     needs: fast
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: taiki-e/install-action@v2
         with: { tool: "just,cargo-mutants" }
@@ -74,7 +74,7 @@ jobs:
     needs: fast
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: taiki-e/install-action@v2
         with: { tool: "just,cargo-deny,cargo-machete,cargo-semver-checks" }
