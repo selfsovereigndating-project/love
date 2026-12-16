@@ -72,6 +72,6 @@ machete:
 semver:
     if git tag -l 'v*' | grep -q .; then cargo semver-checks --workspace --baseline-rev "$(git describe --tags --abbrev=0 --match 'v*')"; else echo "semver: no release yet, nothing to compare"; fi
 
-# Unsafe code runs under Miri; love-ffi is the only crate allowed `unsafe` (lands in Phase 1).
+# Unsafe code runs under Miri; love-ffi is the only crate allowed `unsafe`.
 miri:
-    if [ -d core/love-ffi ]; then cargo +{{nightly}} miri test -p love-ffi; else echo "miri: no love-ffi crate yet"; fi
+    cargo +{{nightly}} miri test -p love-ffi

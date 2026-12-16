@@ -124,11 +124,11 @@ No codebase has literally zero debt. Ours has no **hidden** debt and a hard cap 
 | Stage | When | Runs | Blocks merge |
 |---|---|---|---|
 | Fast | every push | format, lints, unit tests, doc tests, changelog entry, marker lint | yes |
-| Full | every pull request | Tier 1 build and test matrix (macOS nightly, see below), coverage gate, mutation test on the diff, test vectors, traceability report, dependency checks, semver check, docs build | yes |
-| Nightly | daily | macOS tests, Tier 2 platforms, full mutation run, fuzzing, Shadow 1 k, interop matrix, reproducibility check | no; failures become issues |
+| Full | every pull request | Tier 1 build and test matrix (Linux glibc and musl, Windows, Android arm64 under QEMU, wasm32 in headless Chrome and Firefox, FreeBSD; macOS and iOS nightly, see below), Miri on `love-ffi`, coverage gate, mutation test on the diff, test vectors, traceability report, dependency checks, semver check, docs build | yes |
+| Nightly | daily | macOS tests, iOS builds, Tier 2 platforms, full mutation run, fuzzing, Shadow 1 k, interop matrix, reproducibility check | no; failures become issues |
 | Gate | each phase gate | Shadow 10 k, device-lab report, accessibility study, debt review | gates the phase |
 
-macOS tests run nightly rather than on every pull request, because hosted macOS runners are often unavailable for long stretches. A nightly macOS failure opens a `quality` issue, which must be fixed before the next release.
+macOS tests and iOS builds run nightly rather than on every pull request, because hosted macOS runners are often unavailable for long stretches. A nightly macOS or iOS failure opens a `quality` issue, which must be fixed before the next release.
 
 Required checks are set on `main` so nobody, maintainers included, can merge past a red **(CI)** rule.
 

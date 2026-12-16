@@ -1,0 +1,46 @@
+[package]
+name = "love-ffi"
+description = "C ABI over the Love core: the only crate allowed `unsafe` (docs/quality.md §1.1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# `lib` for Rust tests, `cdylib` and `staticlib` for hosts (Flutter, Swift, Kotlin, C).
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+# The workspace lints, except that `unsafe_code` is allowed: this is the one
+# crate where it is (docs/quality.md §1.1). Every unsafe block still needs a
+# `SAFETY:` comment and every unsafe function a `# Safety` section (clippy
+# lints below), and the tests run under Miri.
+[lints.rust]
+unsafe_code = "allow"
+missing_docs = "deny"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+missing_crate_level_docs = "deny"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+multiple_unsafe_ops_per_block = "deny"
+module_name_repetitions = "allow" # same reason as the workspace

@@ -41,6 +41,24 @@ jobs:
             --title "Nightly: macOS tests failed ($(date -u +%F))" \
             --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+  build-ios-sim:
+    name: Build (iOS simulator)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p love-ffi --target aarch64-apple-ios-sim
+      - run: cargo build -p love-ffi --target aarch64-apple-ios
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Nightly: iOS build failed ($(date -u +%F))" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   mutants-all:
     name: Full mutation run
     runs-on: ubuntu-latest
