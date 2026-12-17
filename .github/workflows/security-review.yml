@@ -1,0 +1,90 @@
+# Interim second reviewer for security-sensitive code (ADR-0003, quality.md
+# §1.4). Runs on every pull request so its check can be required: it passes
+# at once when no CODEOWNERS-protected file changed. It uses `pull_request`,
+# never `pull_request_target`, so pull requests from forks get no secret and
+# fail closed until a maintainer takes the change over.
+name: Security review
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: security-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Security review (interim)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+
+      - name: Find protected files in the change
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p target/security-review
+          git diff --name-only "$BASE"...HEAD > target/security-review/changed.txt
+          xargs -a target/security-review/changed.txt -d '\n' python3 tools/security_review.py scope > target/security-review/files.txt
+          if [ -s target/security-review/files.txt ]; then
+            git diff "$BASE"...HEAD > target/security-review/diff.patch
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            { echo "Protected files changed:"; sed 's/^/- /' target/security-review/files.txt; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "No CODEOWNERS-protected file changed: no second review needed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Refuse without a key
+        if: steps.scope.outputs.needed == 'true' && env.HAS_KEY != 'true'
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          echo "::error::Protected files changed but ANTHROPIC_API_KEY is not available (a fork, or the secret is not set). A maintainer must take the change over."
+          exit 1
+
+      - name: Load the output schema
+        id: schema
+        if: steps.scope.outputs.needed == 'true'
+        run: echo "json=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' .github/security-review/schema.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Review
+        id: review
+        if: steps.scope.outputs.needed == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Read .github/security-review/brief.md and follow it exactly. Review the change in
+            target/security-review/diff.patch; the protected files it touches are listed in
+            target/security-review/files.txt. Return your result in the required JSON format.
+          claude_args: >-
+            --model claude-opus-5-5
+            --max-turns 40
+            --allowedTools Read,Grep,Glob
+            --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
+            --json-schema '${{ steps.schema.outputs.json }}'
+
+      - name: Report
+        if: always() && steps.scope.outputs.needed == 'true'
+        env:
+          RESULT: ${{ steps.review.outputs.structured_output }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          printf '%s' "$RESULT" > target/security-review/result.json
+          set +e
+          python3 tools/security_review.py report target/security-review/result.json > target/security-review/report.md
+          status=$?
+          set -e
+          cat target/security-review/report.md >> "$GITHUB_STEP_SUMMARY"
+          gh pr comment "$PR" --body-file target/security-review/report.md --edit-last --create-if-none
+          exit $status

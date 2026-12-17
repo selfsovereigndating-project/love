@@ -1,0 +1,1 @@
+Interim second review (ADR-0003): pull requests touching CODEOWNERS-protected paths get a compartmentalised, read-only AI security review whose blocking findings fail a check, until the project has a second maintainer.

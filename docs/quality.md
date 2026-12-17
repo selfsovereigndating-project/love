@@ -31,7 +31,7 @@ A rule that blocks a good change is changed by a pull request to this file, with
 Each binding uses its language's standard formatter and strictest common linter (SwiftLint, ktlint and detekt, ESLint with TypeScript `strict`, Ruff and mypy `--strict`, clang-format and clang-tidy). **(CI)**
 
 ### 1.4 Reviews
-- At least **one** maintainer approves every pull request; **two** for `love-crypto`, `love-zk`, `love-identity`, `love-media`, `love-chat`, `love-mailbox` and any other crypto code. `CODEOWNERS` enforces this. **(CI)**
+- At least **one** maintainer approves every pull request; **two** for `love-crypto`, `love-zk`, `love-identity`, `love-media`, `love-chat`, `love-mailbox` and any other crypto code. `CODEOWNERS` enforces this. **(CI)** Until there is a second maintainer, a compartmentalised AI reviewer stands in for the second review as a required check, weaker than a person and recorded as such ([ADR-0003](adr/0003-interim-ai-second-reviewer.md)).
 - The pull-request template is the definition of done (§6) as a checklist.
 - **Small pull requests:** aim for under 400 changed lines, excluding generated code and test vectors. Larger ones are split unless the reviewer agrees otherwise.
 - Changes merge straight into `main` after review (no long-lived branches). Unfinished features sit behind local feature flags.

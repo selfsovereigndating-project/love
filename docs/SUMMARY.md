@@ -10,3 +10,4 @@
 - [Decision records](adr/README.md)
   - [ADR-0001: toolchain and quality gates](adr/0001-toolchain-and-quality-gates.md)
   - [ADR-0002: cryptographic agility and the post-quantum response](adr/0002-crypto-agility-and-post-quantum.md)
+  - [ADR-0003: an AI second reviewer until there is a second maintainer](adr/0003-interim-ai-second-reviewer.md)
