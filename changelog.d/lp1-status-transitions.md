@@ -1,0 +1,1 @@
+The traceability check now enforces LP-1-R12 (an LP's status moves only along the allowed paths) and, as far as a machine can, LP-1-R15 (a final standards LP keeps its requirements and their keywords), both compared with the target branch; its tests also name LP-1-R16 (every LP has an editor).

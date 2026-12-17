@@ -8,12 +8,15 @@ JSON), writes a Markdown report and fails when:
   - a normative keyword appears in a statement without an ID;
   - an ID is defined twice, or a test names an ID that doesn't exist;
   - an LP breaks the document rules of LP-1 (file name and title, header
-    fields, status and type values, required sections, ID prefixes, index).
+    fields, status and type values, required sections, ID prefixes, index);
+  - with --base REV, an LP's status changed along a path LP-1-R12 forbids,
+    or a final standards LP changed its requirements (LP-1-R15).
 Untested MUSTs in a process LP are warnings: people follow those, not code.
-Run: python3 tools/spec_trace.py [--report target/traceability.md] [--root .]
+Run: python3 tools/spec_trace.py [--report target/traceability.md] [--root .] [--base REV]
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -88,7 +91,8 @@ def lint_lp(path, rel, lines, fields):
         problems.append(f"{rel}:1: title must be '# LP-{num}: <title>' (LP-1-R3)")
     for f in HEADER_FIELDS:
         if not fields.get(f):
-            problems.append(f"{rel}: header table lacks {f} (LP-1-R7)")
+            rule = "LP-1-R7, LP-1-R16" if f == "Editors" else "LP-1-R7"
+            problems.append(f"{rel}: header table lacks {f} ({rule})")
     if fields.get("Created") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fields["Created"]):
         problems.append(f"{rel}: Created must be YYYY-MM-DD (LP-1-R7)")
     status, kind = fields.get("Status", "").lower(), fields.get("Type", "").lower()
@@ -198,8 +202,69 @@ def find_refs(root):
     return refs
 
 
-def evaluate(root):
+# LP-1-R12: the only status changes allowed (withdrawn is reachable from any).
+TRANSITIONS = {("draft", "last-call"), ("last-call", "draft"), ("last-call", "final"), ("final", "superseded")}
+
+
+def transition_allowed(old, new):
+    return old == new or new == "withdrawn" or (old, new) in TRANSITIONS
+
+
+def status_at(text):
+    m = re.search(r"^\|\s*Status\s*\|\s*([\w-]+)\s*\|", text, re.M)
+    return m.group(1).lower() if m else None
+
+
+def normative(text):
+    """{requirement ID: its normative keywords, in order}: what LP-1-R15
+    freezes in a final standards LP. Wording around them may still change."""
+    out = {}
+    for line in text.splitlines():
+        m = DEF.match(line)
+        if m:
+            out[m.group(1)] = tuple(KEYWORD.findall(m.group(2)))
+    return out
+
+
+def lp_type(text):
+    m = re.search(r"^\|\s*Type\s*\|\s*([\w-]+)\s*\|", text, re.M)
+    return m.group(1).lower() if m else None
+
+
+def check_transitions(root, base):
+    """Status changes since BASE that LP-1-R12 forbids. A new LP must start
+    as draft. Without git or BASE, nothing can be compared: no problems."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return []
+    problems = []
+    for path in sorted((Path(root) / "spec").glob("LP-*.md")):
+        rel = path.relative_to(root).as_posix()
+        if not re.fullmatch(r"LP-\d+\.md", path.name):
+            continue
+        text = path.read_text(encoding="utf-8")
+        new = status_at(text)
+        old_text = git("show", f"{base}:{rel}")
+        old = status_at(old_text.stdout) if old_text.returncode == 0 else None
+        if new is None:
+            continue
+        if old == "final" and new == "final" and lp_type(old_text.stdout) == "standards":
+            before, after = normative(old_text.stdout), normative(text)
+            for rid in sorted(set(before) | set(after)):
+                if before.get(rid) != after.get(rid):
+                    problems.append(f"{rel}: {rid} changed normatively in a final LP; supersede or extend it with a new LP (LP-1-R15)")
+        if old is None and new != "draft":
+            problems.append(f"{rel}: a new LP starts as draft, not {new} (LP-1-R12)")
+        elif old is not None and not transition_allowed(old, new):
+            problems.append(f"{rel}: status may not move from {old} to {new} (LP-1-R12)")
+    return problems
+
+
+def evaluate(root, base=None):
     reqs, problems = read_spec(root)
+    if base:
+        problems += check_transitions(root, base)
     warnings = []
     for rid, where in find_refs(root):
         if rid == "?":
@@ -235,7 +300,8 @@ def report(reqs, problems, warnings):
 def main(argv):
     root = Path(argv[argv.index("--root") + 1]) if "--root" in argv else Path(".")
     dest = Path(argv[argv.index("--report") + 1]) if "--report" in argv else root / "target" / "traceability.md"
-    reqs, problems, warnings = evaluate(root)
+    base = argv[argv.index("--base") + 1] if "--base" in argv else None
+    reqs, problems, warnings = evaluate(root, base)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(report(reqs, problems, warnings), encoding="utf-8")
     for w in warnings:

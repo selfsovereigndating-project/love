@@ -30,9 +30,10 @@ debt:
 links:
     python3 tools/link_check.py
 
-# Spec traceability report in target/traceability.md (docs/quality.md §2.4).
-trace:
-    python3 tools/spec_trace.py
+# Spec traceability report in target/traceability.md (docs/quality.md §2.4);
+# LP status changes are checked against `base` (LP-1-R12).
+trace base="origin/main":
+    python3 tools/spec_trace.py --base {{base}}
 
 # Spec test vectors with the reference runner (LP-2). Use `--require-all` once
 # every operation is implemented.

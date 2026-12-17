@@ -83,7 +83,7 @@ Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT)
 - **Draft LPs:** untested requirements are listed as warnings, so the spec can be written ahead of the code; moving an LP to `last-call` makes them blocking.
 - **Process LPs** (like LP-1) bind people, not code: their untested MUSTs stay warnings, and the rules a machine can check get tests anyway.
 - **Document rules** from LP-1 are checked too: file name and title, header fields, status and type values, required sections, and the index in `spec/README.md`.
-- **Also fails CI:** a normative keyword in a statement without an ID, an ID defined twice, a test naming an ID that doesn't exist.
+- **Also fails CI:** a normative keyword in a statement without an ID, an ID defined twice, a test naming an ID that doesn't exist, an LP status change along a path LP-1 forbids, and a normative change to a final standards LP (both compared with the target branch).
 - `just trace` writes the report to `target/traceability.md`; CI adds it to every run's summary.
 
 ### 2.5 Deterministic tests
