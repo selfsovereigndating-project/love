@@ -338,11 +338,14 @@ const FLAT: Style = Style {
     crop: false,
 };
 
+/// Logo border width, in canvas units.
+const BORDER: f64 = 56.0;
+
 const LOGO: Style = Style {
-    fill: "#ffd6dc",
-    fill_opacity: 0.9,
-    ink: "url(#r)",
-    link: "#d8364c",
+    fill: "url(#r)",
+    fill_opacity: 1.0,
+    ink: "#fff",
+    link: "#fff",
     tile: false,
     crop: true,
 };
@@ -385,8 +388,18 @@ fn rim_fill(pts: &[[f64; 3]], st: &Style) -> String {
         .iter()
         .map(|p| format!("{},{}", f1(p[0]), f1(p[1])))
         .collect();
+    // A logo gets a wide border in the fill colour, so the rim nodes sit
+    // inside a solid silhouette instead of poking past it.
+    let border = if st.crop {
+        format!(
+            r#" stroke="{}" stroke-width="{BORDER}" stroke-linejoin="round""#,
+            st.fill
+        )
+    } else {
+        String::new()
+    };
     format!(
-        r#"<polygon points="{}" fill="{}" fill-opacity="{:.2}"/>"#,
+        r#"<polygon points="{}" fill="{}" fill-opacity="{:.2}"{border}/>"#,
         rim.join(" "),
         st.fill,
         st.fill_opacity
@@ -405,7 +418,7 @@ fn svg_open(lay: &Layout, st: &Style) -> String {
         x1 = x1.max(p[0] + r);
         y1 = y1.max(p[1] + r);
     }
-    let pad = 4.0;
+    let pad = BORDER / 2.0 - KEY_R + 2.0;
     let (w, h) = (x1 - x0 + 2.0 * pad, y1 - y0 + 2.0 * pad);
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}" width="{}" height="{}">"#,

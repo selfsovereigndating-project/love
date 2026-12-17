@@ -1,1 +1,1 @@
-Project avatar: `--logo` style, the filled network heart cropped without background, used as the website logo.
+Project avatar: `--logo` style, a solid red network heart with white links, cropped without background, used as the website logo.
