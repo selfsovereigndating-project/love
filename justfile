@@ -54,9 +54,10 @@ changelog base="origin/main":
 coverage:
     python3 tools/coverage_gate.py --toolchain {{nightly}}
 
-# Mutation testing on the lines changed since `base`; no survivors allowed.
+# Mutation testing on the lines this branch changed since it left `base`
+# (against the merge-base); no survivors allowed.
 mutants base="origin/main":
-    mkdir -p target && git diff {{base}} > target/pr.diff
+    mkdir -p target && git diff {{base}}...HEAD > target/pr.diff
     cargo mutants --config mutants.toml --workspace --in-diff target/pr.diff --no-shuffle
 
 mutants-all:
@@ -88,6 +89,7 @@ app:
     cd app && dart format --output=none --set-exit-if-changed lib test integration_test
     cd app && flutter analyze --fatal-infos
     cd app && flutter test --coverage
+    python3 tools/dart_coverage_gate.py
     cd app/rust && cargo clippy --all-targets -- -D warnings
     cd app/rust && cargo test
 

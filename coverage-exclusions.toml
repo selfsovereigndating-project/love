@@ -5,3 +5,8 @@
 # path = "core/love-identity/src/keystore/secure_enclave.rs"
 # reason = "calls the Secure Enclave, which only exists on real Apple hardware"
 # covered_by = "device lab: P1.ID.4 keystore suite"
+
+[[exclude]]
+path = "app/lib/main.dart"
+reason = "the entry point loads the native Rust library, which unit tests (flutter test) do not have"
+covered_by = "app/integration_test/core_test.dart on every Tier 1 platform (CI App jobs)"

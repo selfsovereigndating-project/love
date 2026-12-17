@@ -47,7 +47,7 @@ Each binding uses its language's standard formatter and strictest common linter 
 
 ### 2.1 Coverage: 100 %, honestly measured
 - **Measure:** line **and** branch coverage with `cargo-llvm-cov` for Rust and `flutter test --coverage` for Dart.
-- **Gate:** every crate in `core/`, the daemon, the gateway and the app's logic layer are at **100 % lines and branches**. A pull request may not lower any number. **(CI)**
+- **Gate:** every crate in `core/`, the daemon, the gateway and the app's logic layer are at **100 % lines and branches**. A pull request may not lower any number. **(CI)** Dart's coverage data has lines only, so the app is gated at 100 % of lines (`tools/dart_coverage_gate.py`) and its branches are held to account by mutation testing and review.
 - **Exclusions** are allowed only for code that cannot run without real hardware or the platform UI: NFC reading, secure-enclave and keystore calls, platform push, camera, and widget build methods that only lay out. Each one is listed in `coverage-exclusions.toml` with:
   - the file and item,
   - why it can't be covered in CI,
@@ -59,7 +59,7 @@ Each binding uses its language's standard formatter and strictest common linter 
 ### 2.2 Mutation testing: tests must check, not just run
 Coverage proves code ran, not that a test would notice it breaking.
 - **Rust:** `cargo-mutants` on the lines each pull request changes. **Any surviving mutant fails the pull request**: add a test, or show in review that the mutant is equivalent and mark it in `mutants.toml` with the reason. **(CI)**
-- **Whole workspace:** a nightly full run; survivors become issues with the `quality` label.
+- **Whole workspace:** a nightly full run. Survivors are listed by name in one open issue with the `quality` label: opened on the first night, commented on every night after, until it is closed.
 - **Dart:** a nightly mutation run on the logic layer, with the same rule for survivors.
 
 ### 2.3 Kinds of tests
