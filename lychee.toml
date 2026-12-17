@@ -1,0 +1,11 @@
+# External link check (nightly.yml, docs/quality.md §5). lychee reads this
+# file from the repository root.
+
+# Sites that answer every automated client with 403 Forbidden, whatever the
+# page. Their links are checked by hand when the documents citing them change
+# (ADR-0002 and its references).
+exclude = [
+  '^https://(www\.)?nsa\.gov/',
+  '^https://media\.defense\.gov/',
+  '^https://(www\.)?bitsight\.com/',
+]
