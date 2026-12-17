@@ -26,7 +26,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
     just check         # fast checks: format, lints, tests, docs, debt
     just ci            # everything a pull request must pass
 
-The rules are in [docs/quality.md](docs/quality.md).
+The rules are in [docs/quality.md](docs/quality.md). To contribute, read [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); everyone follows the [code of conduct](docs/CODE_OF_CONDUCT.md), and [docs/governance.md](docs/governance.md) says who decides what.
 
 ## Licence
 - Code: [0BSD](LICENSE).
