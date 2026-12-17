@@ -1,0 +1,29 @@
+# Shadow simulation
+
+[Shadow](https://shadow.github.io) runs real, unmodified Linux binaries on a simulated network, in simulated time (PLAN §14). This folder holds the scenarios and the script that runs and checks them (P0.QA.4). Later phases run `loved` here at 1 k, 10 k and 100 k nodes.
+
+## Scenarios
+
+| Scenario | What it shows |
+|---|---|
+| `two-nodes.yaml` | two hosts, 25 ms apart, each running `love-simnode`; each must get 10 pongs, every one at a 50 ms round trip |
+
+`love-simnode` (in `sim/node/`) is a throwaway UDP ping-pong binary: it pings its peer until it has its pongs, answers the peer's pings, then lingers so the peer can finish. It stands in for `loved` until Phase 1, so the simulation, its CI job and the result checks exist before the daemon does. Because Shadow's clock is simulated, the round-trip times it prints are the graph's latencies, not the machine's speed, so `check.py` can demand them to within 1 ms.
+
+## Running
+
+Shadow 3.x needs Linux on x86-64 (Ubuntu 22.04 or 24.04 are supported); build it with Shadow's own instructions and put its `bin` on `PATH`. Then:
+
+```bash
+sim/shadow/run.sh
+```
+
+The run's data, including each host's stdout, goes to `target/shadow/<scenario>/`. The workflow `.github/workflows/shadow.yml` builds Shadow once, caches it, and runs every night and on pull requests that change `sim/node/` or `sim/shadow/`; a failed nightly run opens a `quality` issue. Run it on a branch with `gh workflow run shadow.yml --ref <branch>`.
+
+Shadow does not run on a Mac with Apple silicon, not even in an x86-64 container: under Rosetta it cannot patch the vDSO. Use an x86-64 Linux machine, or run the workflow on GitHub. On x86-64, Shadow in Docker needs a large `/dev/shm` and no seccomp profile:
+
+```bash
+docker run -it --shm-size=4g --security-opt seccomp=unconfined -v "$PWD:/love" ubuntu:24.04
+```
+
+`just sim-test` checks `love-simnode` and `check.py` without Shadow, as part of `just check`.

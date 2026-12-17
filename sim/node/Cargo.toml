@@ -1,0 +1,20 @@
+[package]
+name = "love-simnode"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "0BSD"
+publish = false
+description = "Throwaway UDP ping-pong node that bootstraps the Shadow simulation (P0.QA.4) until loved exists."
+
+# A workspace of its own: a throwaway binary for the simulator, outside the
+# core's coverage gate. It is replaced by loved in Phase 1.
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }

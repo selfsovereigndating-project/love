@@ -1,0 +1,1 @@
+Shadow simulation bootstrapped: two hosts run the real `love-simnode` binary (a throwaway UDP ping-pong node in `sim/node/`) and must reach each other at the graph's exact round-trip time. The run is checked nightly in CI.
