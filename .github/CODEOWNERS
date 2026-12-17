@@ -1,5 +1,6 @@
 # Review rules (docs/quality.md §1.4). Paths listed here need approval from
 # the security reviewers team; branch protection requires two approvals for them.
+# Until there is a second maintainer, the interim AI review stands in (ADR-0003).
 * @selfsovereigndating-project
 /core/love-crypto/   @selfsovereigndating-project
 /core/love-zk/       @selfsovereigndating-project
@@ -11,3 +12,7 @@
 /mutants.toml        @selfsovereigndating-project
 /supply-chain/       @selfsovereigndating-project
 /docs/quality.md     @selfsovereigndating-project
+/.github/security-review/ @selfsovereigndating-project
+/.github/workflows/   @selfsovereigndating-project
+/.github/CODEOWNERS   @selfsovereigndating-project
+/tools/security_review.py @selfsovereigndating-project

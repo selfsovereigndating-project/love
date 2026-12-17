@@ -4,7 +4,7 @@
 
 ## Definition of done ([docs/quality.md §6](../docs/quality.md))
 
-- [ ] Required reviews: one maintainer, or two for crypto, ZK, identity, media, chat or mailbox code
+- [ ] Required reviews: one maintainer, or two for crypto, ZK, identity, media, chat or mailbox code (for now, the second is the interim AI review, ADR-0003; a blocking finding is fixed or answered in writing)
 - [ ] 100 % line and branch coverage of the change, or a reviewed entry in `coverage-exclusions.toml`
 - [ ] No surviving mutants on the changed lines (or equivalent ones listed in `mutants.toml` with a reason)
 - [ ] Property tests for state machines and parsers; a fuzz target for every new decoder

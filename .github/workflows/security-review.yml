@@ -1,0 +1,161 @@
+# Interim second reviewer for security-sensitive code (ADR-0003,
+# docs/security-review.md). Runs on every pull request so its check can be
+# required: it passes at once when no CODEOWNERS-protected file changed.
+#
+# `pull_request_target` runs this file and its helpers as they are on the
+# target branch, so a pull request cannot rewrite the review that judges it.
+# The pull request's code is only ever read as data: it is exported, without
+# CLAUDE.md, AGENTS.md or .claude/, to a folder outside the working directory,
+# never built or run, and credentials are not persisted. Only pull requests
+# into main are reviewed. Every event, an edit included, runs the whole
+# review: a skipped job would count as a pass and could replace a failure.
+# Every run posts its own comment, so a blocking report stays on the record
+# even if a later run passes. Pull requests from forks fail closed until
+# a maintainer takes the change over.
+name: Security review
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+concurrency:
+  group: security-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The model runs here, with a read-only token. Posting the report needs
+  # write access, so that happens in the next job, which runs no model.
+  review:
+    name: Security review (run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+      result: ${{ steps.review.outputs.structured_output }}
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check out the target branch (trusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Only pull requests into main
+        env:
+          TARGET: ${{ github.event.pull_request.base.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$TARGET" != "$DEFAULT" ]; then
+            echo "::error::This review only judges pull requests into $DEFAULT; this one targets $TARGET."; exit 1
+          fi
+
+      - name: Fetch the pull request as data
+        run: |
+          git fetch --no-tags origin "+refs/pull/$PR/head:refs/remotes/pr/head"
+          test "$(git rev-parse refs/remotes/pr/head)" = "$HEAD"
+          mkdir -p "$RUNNER_TEMP/head"
+          python3 tools/security_review.py export "$HEAD" "$RUNNER_TEMP/head"
+
+      - name: Find protected files in the change
+        id: scope
+        run: |
+          needed=$(python3 tools/security_review.py prepare "$BASE" target/security-review "$HEAD")
+          echo "needed=$([ "$needed" = needed ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$needed" = needed ]; then
+            { echo "Protected files changed:"; sed 's/^/- /' target/security-review/files.txt; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No CODEOWNERS-protected file changed: no second review needed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Refuse forks and a missing key
+        if: steps.scope.outputs.needed == 'true'
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$FROM_FORK" = true ]; then
+            echo "::error::Protected files changed in a pull request from a fork. A maintainer must take the change over."; exit 1
+          fi
+          if [ "$HAS_KEY" != true ]; then
+            echo "::error::Protected files changed but the ANTHROPIC_API_KEY secret is not set."; exit 1
+          fi
+
+      - name: Load the output schema
+        id: schema
+        if: steps.scope.outputs.needed == 'true'
+        run: echo "json=$(cat target/security-review/schema.json)" >> "$GITHUB_OUTPUT"
+
+      # Reads are limited to the review folder and the exported change: the
+      # reviewer cannot reach /proc, the runner or the event payload. A bare
+      # Grep or Glob permission would bypass that, so only Read rules are given.
+      - name: Review
+        id: review
+        if: steps.scope.outputs.needed == 'true'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Read target/security-review/brief.md and follow it exactly. Review the change in
+            target/security-review/diff.patch; the protected files it touches are listed in
+            target/security-review/files.txt. The repository as the pull request leaves it is
+            in ${{ runner.temp }}/head: read the code, specifications and documents there.
+            Return your result in the required JSON format.
+          claude_args: >-
+            --model claude-opus-5-5
+            --max-turns 40
+            --allowedTools "Read(./target/security-review/**)" "Read(/${{ runner.temp }}/head/**)"
+            --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
+            --add-dir ${{ runner.temp }}/head
+            --json-schema '${{ steps.schema.outputs.json }}'
+
+  report:
+    name: Security review (interim)
+    needs: review
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check out the target branch's script (trusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/security_review.py
+          sparse-checkout-cone-mode: false
+
+      - name: Report
+        env:
+          RUN: ${{ needs.review.result }}
+          NEEDED: ${{ needs.review.outputs.needed }}
+          RESULT: ${{ needs.review.outputs.result }}
+          GH_TOKEN: ${{ github.token }}
+          # Only so the report can redact it from the comment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ "$RUN" != success ]; then
+            echo "::error::The review job did not succeed ($RUN), so the change counts as unreviewed."; exit 1
+          fi
+          if [ "$NEEDED" != true ]; then
+            echo "No CODEOWNERS-protected file changed: no second review needed." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          mkdir -p target/security-review
+          printf '%s' "$RESULT" > target/security-review/result.json
+          set +e
+          python3 tools/security_review.py report target/security-review/result.json > target/security-review/report.md
+          status=$?
+          set -e
+          cat target/security-review/report.md >> "$GITHUB_STEP_SUMMARY"
+          printf '\n<sub>Run %s on %s.</sub>\n' "$GITHUB_RUN_ID" "${{ github.event.pull_request.head.sha }}" >> target/security-review/report.md
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file target/security-review/report.md
+          exit $status
