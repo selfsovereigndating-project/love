@@ -412,13 +412,15 @@ fn svg_open(lay: &Layout, st: &Style) -> String {
         return r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">"#.to_owned();
     }
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for (p, r) in lay.pts.iter().zip(&lay.rad) {
+    // Rim nodes reach at least half the border out; others their own radius.
+    for (i, (p, r)) in lay.pts.iter().zip(&lay.rad).enumerate() {
+        let r = if i < N_RIM { r.max(BORDER / 2.0) } else { *r };
         x0 = x0.min(p[0] - r);
         y0 = y0.min(p[1] - r);
         x1 = x1.max(p[0] + r);
         y1 = y1.max(p[1] + r);
     }
-    let pad = BORDER / 2.0 - KEY_R + 2.0;
+    let pad = 2.0;
     let (w, h) = (x1 - x0 + 2.0 * pad, y1 - y0 + 2.0 * pad);
     format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}" width="{}" height="{}">"#,
