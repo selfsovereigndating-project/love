@@ -153,13 +153,20 @@ SECRET_ENV = ("ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 SECRET_PATTERNS = re.compile(r"sk-ant-[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
 
 
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+PUBLIC_EMAILS = {"dev@selfsovereigndating.com", "selfsovereigndating@protonmail.com", "noreply@anthropic.com"}
+
+
 def redact(text: str) -> str:
     """Model-written text never carries a secret into a public comment."""
     for name in SECRET_ENV:
         value = os.environ.get(name, "")
         if len(value) >= 8:
             text = text.replace(value, "[redacted]")
-    return SECRET_PATTERNS.sub("[redacted]", text)
+    text = SECRET_PATTERNS.sub("[redacted]", text)
+    # A subscription session knows the maintainer's account email: no address
+    # but the project's public ones reaches a comment.
+    return EMAIL.sub(lambda m: m.group(0) if m.group(0).lower() in PUBLIC_EMAILS else "[email redacted]", text)
 
 
 def quiet(text: str) -> str:

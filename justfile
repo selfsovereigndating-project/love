@@ -143,12 +143,11 @@ shadow-build version="v3.3.0":
 #                            clean main: the pull request is never checked out,
 #                            so none of its code (this recipe included) runs.
 #   just security-review     review the current branch and only print, before a push.
-security-review pr="":
+security-review $pr="":
     #!/usr/bin/env bash
     set -euo pipefail
     repo="$PWD"
     git fetch -q origin main
-    pr="{{pr}}"
     case "$pr" in ""|*[!0-9]*) [ -z "$pr" ] || { echo "The pull request is a number." >&2; exit 2; } ;; esac
     if [ -n "$pr" ]; then
       [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && [ -z "$(git status --porcelain)" ] \
