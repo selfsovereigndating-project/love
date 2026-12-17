@@ -37,7 +37,7 @@ Each binding uses its language's standard formatter and strictest common linter 
 - Changes merge straight into `main` after review (no long-lived branches). Unfinished features sit behind local feature flags.
 
 ### 1.5 One environment for everyone
-- A **Nix flake** pins every tool: Rust toolchain, Flutter, Android NDK, linters, coverage and mutation tools, Shadow. `nix develop` gives the same environment on Linux and macOS; a devcontainer built from the flake covers everyone else.
+- A **Nix flake** pins every tool: Rust toolchain, Flutter, Android NDK, linters, coverage and mutation tools; Shadow, which nixpkgs lacks, is built from a pinned tag by `just shadow-build`. `nix develop` gives the same environment on Linux and macOS; a devcontainer built from the flake covers everyone else. A weekly CI job proves both reach a green `just check` ([dev-environment.md](dev-environment.md)).
 - **One command per stage:** a `justfile` wraps every check, so `just check` runs the fast stage and `just ci` the full one, locally and in CI alike.
 - **Pre-commit hooks** (lefthook) run the fast CI checks locally: format, lint, unit tests of the changed crates. CI runs the same commands, so a passing hook means a passing first CI stage.
 
