@@ -124,8 +124,9 @@ jobs:
             run: cd app && flutter build apk --debug
           - name: web
             os: ubuntu-latest
+            # The nightly matches NIGHTLY above and `nightly` in the justfile.
             run: |
-              rustup toolchain install ${{ env.NIGHTLY }} --profile minimal --component rust-src --target wasm32-unknown-unknown
+              rustup toolchain install nightly-2026-12-01 --profile minimal --component rust-src --target wasm32-unknown-unknown
               just app-web
     runs-on: ${{ matrix.os }}
     steps:
