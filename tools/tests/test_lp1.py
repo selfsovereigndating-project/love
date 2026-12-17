@@ -104,6 +104,64 @@ class LP1Test(Fixture, unittest.TestCase):
         self.write("spec/LP-30.md", text)
         self.assertEqual(self.problems(), [])
 
+    # spec: LP-1-R12
+    def test_r12_status_moves_only_along_allowed_paths(self):
+        import subprocess
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                        cwd=self.root, check=True, capture_output=True)
+        git("init", "-q")
+        self.write("spec/LP-30.md", lp("final", "Text.\n"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        for new, ok in (("superseded", True), ("withdrawn", True), ("draft", False), ("last-call", False)):
+            with self.subTest(new=new):
+                self.write("spec/LP-30.md", lp(new, "Text.\n").replace(
+                    "| Status | superseded |", "| Status | superseded |\n| Superseded-by | LP-31 |"))
+                problems = tr.check_transitions(self.root, "HEAD")
+                self.assertEqual(problems == [], ok, problems)
+        self.write("spec/LP-31.md", lp("final", "Text.\n"))
+        self.assertIn("a new LP starts as draft", " ".join(tr.check_transitions(self.root, "HEAD")))
+        self.assertIn("is not a commit", tr.check_transitions(self.root, "no-such-rev")[0])
+        (self.root / "spec" / "LP-31.md").unlink()
+        (self.root / "spec" / "LP-30.md").unlink()
+        self.assertIn("never deleted", " ".join(tr.check_transitions(self.root, "HEAD")))
+
+    def test_transition_table(self):
+        allowed = [("draft", "last-call"), ("last-call", "draft"), ("last-call", "final"),
+                   ("final", "superseded"), ("draft", "withdrawn"), ("final", "final")]
+        refused = [("draft", "final"), ("final", "draft"), ("superseded", "final"), ("withdrawn", "draft")]
+        for old, new in allowed:
+            self.assertTrue(tr.transition_allowed(old, new), (old, new))
+        for old, new in refused:
+            self.assertFalse(tr.transition_allowed(old, new), (old, new))
+
+    # spec: LP-1-R15
+    def test_r15_final_standards_lp_keeps_its_requirements(self):
+        import subprocess
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                        cwd=self.root, check=True, capture_output=True)
+        git("init", "-q")
+        self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A sender SHOULD retry.\n"))
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A sender SHOULD retry soon.\n"))
+        self.assertEqual(tr.check_transitions(self.root, "HEAD"), [])
+        self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A sender SHOULD\nretry, and MUST log.\n"))
+        self.assertIn("changed normatively", " ".join(tr.check_transitions(self.root, "HEAD")))
+        self.write("spec/LP-30.md", lp("withdrawn", "[LP-30-R1] A sender MUST retry.\n"))
+        self.assertIn("changed normatively", " ".join(tr.check_transitions(self.root, "HEAD")))
+        for body in ("[LP-30-R1] A sender MUST retry.\n",
+                     "[LP-30-R1] A sender SHOULD retry.\n\n[LP-30-R2] A sender MUST log.\n",
+                     "Nothing normative left.\n"):
+            with self.subTest(body=body):
+                self.write("spec/LP-30.md", lp("final", body))
+                self.assertIn("changed normatively", " ".join(tr.check_transitions(self.root, "HEAD")))
+
+    # spec: LP-1-R16
+    def test_r16_every_lp_names_an_editor(self):
+        self.write("spec/LP-30.md", lp("draft", "Text.\n").replace("| Editors | Someone |", "| Editors |  |"))
+        self.assertOneProblem("lacks Editors (LP-1-R7, LP-1-R16)")
+
     # spec: LP-1-R13
     def test_r13_last_call_needs_tests_for_every_must(self):
         self.write("spec/LP-30.md", lp("draft", "[LP-30-R1] Peers MUST wave.\n"))
