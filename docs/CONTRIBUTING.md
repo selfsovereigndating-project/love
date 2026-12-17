@@ -26,9 +26,10 @@ just check
 
 1. **Branch** from `main`. Keep the pull request small: under about 400 changed lines, excluding generated code and test vectors.
 2. **Write the tests with the code.** The rules are in [quality.md](quality.md): 100 % line and branch coverage of what you change, no surviving mutants, property tests for parsers and state machines, a fuzz target for every new decoder. The pull-request template is the checklist.
-3. **Add a changelog entry**: a short file in `changelog.d/`, one or two sentences on what changed for users or contributors.
-4. **Debt is tracked, never hidden.** A `TODO`, `FIXME`, lint allow or skipped test links an issue, like `TODO(#123)`; CI fails otherwise. A flaky test is quarantined with `flaky #N since YYYY-MM-DD` and fixed or deleted within a week.
-5. **Open the pull request** against `main`. CI must be green, including every required check.
+3. **Sign off every commit** with `git commit -s` (see Licence below).
+4. **Add a changelog entry**: a short file in `changelog.d/`, one or two sentences on what changed for users or contributors.
+5. **Debt is tracked, never hidden.** A `TODO`, `FIXME`, lint allow or skipped test links an issue, like `TODO(#123)`; CI fails otherwise. A flaky test is quarantined with `flaky #N since YYYY-MM-DD` and fixed or deleted within a week.
+6. **Open the pull request** against `main`. CI must be green, including every required check.
 
 ### Changes that need more
 
@@ -48,4 +49,4 @@ Do not open a public issue for a vulnerability. Write to **selfsovereigndating@p
 
 ## Licence
 
-By contributing you agree that your work is released under [0BSD](https://github.com/selfsovereigndating-project/love/blob/main/LICENSE) (code) or CC0 1.0 (the specification, docs and design assets), as PLAN §13.1 says. A patent non-assertion pledge and a sign-off on every commit are coming (P0.GOV.6); until then, opening a pull request is your agreement.
+By contributing you agree that your work is released under [0BSD](https://github.com/selfsovereigndating-project/love/blob/main/LICENSE) (code) or CC0 1.0 (the specification, docs and design assets), as PLAN §13.1 says. Every commit carries a `Signed-off-by:` line (`git commit -s`), by which you make the [contributor certificate and patent pledge](contributor-certificate.md): the work was yours to give, and you will not use your patents against people who implement Love. CI checks every commit of a pull request, and `nix develop` installs a hook that checks each commit message.

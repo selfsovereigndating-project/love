@@ -27,6 +27,12 @@ jobs:
         with: { tool: just }
       - uses: Swatinem/rust-cache@v2
       - run: just check
+      - name: Every commit signed off (docs/contributor-certificate.md)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: python3 tools/signoff_check.py --pr-author "$PR_AUTHOR" "$BASE"
       - name: Quarantined tests in the summary
         if: always()
         run: python3 tools/quarantine.py --summary "$GITHUB_STEP_SUMMARY" || true

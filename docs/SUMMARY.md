@@ -6,6 +6,7 @@
 - [Contributing](CONTRIBUTING.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Governance](governance.md)
+- [Contributor certificate and patent pledge](contributor-certificate.md)
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Quality rules](quality.md)
 - [Development environment](dev-environment.md)
