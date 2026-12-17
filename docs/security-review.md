@@ -6,16 +6,16 @@ Until the project has a second maintainer, a compartmentalised AI reviewer stand
 
 1. A pull request into main changes a path listed in `.github/CODEOWNERS` (anything but the catch-all `*`): the crypto, ZK, identity, media, chat and mailbox crates, the files that relax the gates, `supply-chain/`, `docs/quality.md`, the workflows, CODEOWNERS itself and the review's own files. A moved or deleted file counts under its old path too.
 2. The workflow `security-review.yml` notices and sets the commit status **Security review (interim)** to *pending*. It runs no model and holds no secret. When nothing protected changed, it sets the status to *success* instead.
-3. The maintainer checks out the pull request's head and runs:
+3. The maintainer, on a clean main that matches `origin/main`, runs:
 
    ```bash
-   just security-review
+   just security-review 37
    ```
 
-   It reviews that exact commit on the maintainer's Claude subscription, posts the report on the pull request, and sets the status to *success*, or to *failure* when there is a blocking finding.
+   with the pull request's number. It fetches the pull request's head without checking it out, reviews that exact commit on the maintainer's Claude subscription, posts the report on the pull request, and only then sets the status to *success*, or to *failure* when there is a blocking finding or the report could not be posted. Because the pull request is never checked out, none of its code runs, this recipe included: that holds for pull requests from forks too.
 4. The status is a required check, so the pull request merges only after a local review of its current head has passed. A new push gets a new commit and starts again at *pending*.
 
-`just security-review no` reviews the current commit and only prints the report, for a check before pushing.
+`just security-review` without a number reviews the current branch and only prints the report, for a check before pushing.
 
 ## How it stays honest
 
@@ -32,4 +32,4 @@ The review runs from an empty temporary folder with auto-memory, MCP servers and
 
 ## Trust
 
-Anyone with write access can set a commit status, as anyone with write access can merge; while the maintainer is alone, that is the maintainer. Reviews of pull requests from forks work the same way: the maintainer checks out the pull request (`gh pr checkout N`) and runs the review. A maintainer may override a blocking finding only by recording in the pull request why it is wrong.
+Anyone with write access can set a commit status, as anyone with write access can merge; while the maintainer is alone, that is the maintainer. The status belongs to a commit, not to a pull request: two pull requests with the same head share it. A maintainer may override a blocking finding only by recording in the pull request why it is wrong.

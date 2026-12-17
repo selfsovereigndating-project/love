@@ -134,26 +134,33 @@ shadow-build version="v3.3.0":
     cd target/shadow-src && ./setup build --clean --prefix "$HOME/.local/shadow" && ./setup install
     @echo 'Add Shadow to PATH: export PATH="$HOME/.local/shadow/bin:$PATH"'
 
-# Interim AI security review (ADR-0003, docs/security-review.md): reviews the
-# current commit against origin/main on your Claude subscription, from a clean
-# folder with memory, hooks, plugins, MCP servers and user settings off (your
-# global CLAUDE.md and account email still reach the reviewer). When the commit
-# is the head of an open pull request into main, it posts the report there and
-# sets the required status "Security review (interim)"; `just security-review no`
-# only prints.
-# Usage: just security-review [yes|no]
-security-review post="yes":
+# Interim AI security review (ADR-0003, docs/security-review.md) on your
+# Claude subscription, from a clean folder with memory, hooks, plugins, MCP
+# servers and user settings off (your global CLAUDE.md and account email still
+# reach the reviewer).
+#   just security-review N   review pull request N's head, post the report and
+#                            set its required status. Run it on an up-to-date,
+#                            clean main: the pull request is never checked out,
+#                            so none of its code (this recipe included) runs.
+#   just security-review     review the current branch and only print, before a push.
+security-review pr="":
     #!/usr/bin/env bash
     set -euo pipefail
     repo="$PWD"
     git fetch -q origin main
-    base=$(git merge-base origin/main HEAD)
-    head=$(git rev-parse HEAD)
-    pr=""
-    if [ "{{post}}" = yes ]; then
-      pr=$(gh pr list --state open --base main --json number,headRefOid -q ".[] | select(.headRefOid == \"$head\") | .number" | head -1)
-      if [ -z "$pr" ]; then echo "No open pull request into main has $head as its head: the report is printed, not posted. Push first, or pass no." >&2; fi
+    pr="{{pr}}"
+    if [ -n "$pr" ]; then
+      [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && [ -z "$(git status --porcelain)" ] \
+        || { echo "Run this on a clean main that matches origin/main: the review's own code must come from main." >&2; exit 2; }
+      info=$(gh pr view "$pr" --json state,baseRefName,headRefOid -q '[.state, .baseRefName, .headRefOid] | @tsv')
+      read -r state target head <<< "$info"
+      [ "$state" = OPEN ] && [ "$target" = main ] || { echo "Pull request $pr is not open against main." >&2; exit 2; }
+      git fetch -q --no-tags origin "+refs/pull/$pr/head:refs/remotes/pr/$pr"
+      [ "$(git rev-parse "refs/remotes/pr/$pr")" = "$head" ] || { echo "Pull request $pr moved while fetching; run again." >&2; exit 2; }
+    else
+      head=$(git rev-parse HEAD)
     fi
+    base=$(git merge-base origin/main "$head")
     # Run from an empty folder, with the commit exported (without CLAUDE.md,
     # AGENTS.md or .claude/) beside it: nothing in it is loaded as settings,
     # hooks or instructions.
@@ -196,6 +203,11 @@ security-review post="yes":
     set -e
     printf '\n<sub>Local review of %s on the maintainer'"'"'s subscription (`just security-review`).</sub>\n' "$head" >> target/security-review/report.md
     cat target/security-review/report.md
-    if [ -n "$pr" ]; then gh pr comment "$pr" --body-file target/security-review/report.md >/dev/null && echo "Report posted on pull request $pr."; fi
+    [ -n "$pr" ] || exit "$verdict"
+    # The report must be on the record before any success.
+    if ! gh pr comment "$pr" --body-file target/security-review/report.md >/dev/null; then
+      status failure "The report could not be posted"; exit 1
+    fi
+    echo "Report posted on pull request $pr."
     if [ "$verdict" = 0 ]; then status success "Local review passed"; else status failure "Blocking findings: see the report on the pull request"; fi
     exit "$verdict"
