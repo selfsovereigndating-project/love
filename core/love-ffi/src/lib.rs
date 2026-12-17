@@ -45,8 +45,19 @@ pub unsafe extern "C" fn love_ffi_version(buf: *mut u8, len: usize) -> usize {
     version.len()
 }
 
+/// Deliberately untested branch (P0.QA.7 proof; never merged).
+#[must_use]
+pub const fn gate_proof(flag: bool) -> u8 {
+    if flag { 1 } else { 2 }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gate_proof_runs_but_checks_nothing() {
+        let _ = super::gate_proof(true);
+    }
+
     use super::{ABI_VERSION, VERSION, love_ffi_abi_version, love_ffi_version, version};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test;
