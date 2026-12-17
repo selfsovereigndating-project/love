@@ -47,7 +47,7 @@ Each binding uses its language's standard formatter and strictest common linter 
 
 ### 2.1 Coverage: 100 %, honestly measured
 - **Measure:** line **and** branch coverage with `cargo-llvm-cov` for Rust and `flutter test --coverage` for Dart.
-- **Gate:** every crate in `core/`, the daemon, the gateway and the app's logic layer are at **100 % lines and branches**. A pull request may not lower any number. **(CI)** Dart's coverage data has lines only, so the app is gated at 100 % of lines (`tools/dart_coverage_gate.py`) and its branches are held to account by mutation testing and review.
+- **Gate:** every crate in `core/`, the daemon, the gateway and the app's logic layer are at **100 % lines and branches**. A pull request may not lower any number. **(CI)** Dart's coverage data has lines only, so the app is gated at 100 % of lines (`tools/dart_coverage_gate.py`). Its branches are held to account by review alone until the nightly Dart mutation run (§2.2) exists; that is a known gap, not a met rule.
 - **Exclusions** are allowed only for code that cannot run without real hardware or the platform UI: NFC reading, secure-enclave and keystore calls, platform push, camera, and widget build methods that only lay out. Each one is listed in `coverage-exclusions.toml` with:
   - the file and item,
   - why it can't be covered in CI,
