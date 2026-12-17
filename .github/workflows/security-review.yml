@@ -7,7 +7,9 @@
 # The pull request's code is only ever read as data: it is exported, without
 # CLAUDE.md, AGENTS.md or .claude/, to a folder outside the working directory,
 # never built or run, and credentials are not persisted. Only pull requests
-# into main are reviewed, and retargeting one re-runs the review. Pull requests from forks fail closed until
+# into main are reviewed, and retargeting one re-runs the review; editing
+# only the title or description does not. Every run posts its own comment,
+# so a blocking report stays on the record even if a later run passes. Pull requests from forks fail closed until
 # a maintainer takes the change over.
 name: Security review
 on:
@@ -24,6 +26,7 @@ jobs:
   # write access, so that happens in the next job, which runs no model.
   review:
     name: Security review (run)
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -115,7 +118,7 @@ jobs:
   report:
     name: Security review (interim)
     needs: review
-    if: always()
+    if: always() && (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -153,5 +156,6 @@ jobs:
           status=$?
           set -e
           cat target/security-review/report.md >> "$GITHUB_STEP_SUMMARY"
-          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file target/security-review/report.md --edit-last --create-if-none
+          printf '\n<sub>Run %s on %s.</sub>\n' "$GITHUB_RUN_ID" "${{ github.event.pull_request.head.sha }}" >> target/security-review/report.md
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file target/security-review/report.md
           exit $status

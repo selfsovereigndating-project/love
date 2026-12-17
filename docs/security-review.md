@@ -36,6 +36,6 @@ A local run is a heads-up. The CI check is the one that counts, because others c
 
 ## In CI
 
-`.github/workflows/security-review.yml` runs on every pull request and passes at once when nothing protected changed. It needs the `ANTHROPIC_API_KEY` repository secret, which a maintainer sets. Pull requests from forks fail closed until a maintainer takes the change over. The model runs in a job whose token can only read; a second job, which runs no model, posts the findings as one pull-request comment that later runs update and sets the check named "Security review (interim)".
+`.github/workflows/security-review.yml` runs on every pull request and passes at once when nothing protected changed. It needs the `ANTHROPIC_API_KEY` repository secret, which a maintainer sets. Pull requests from forks fail closed until a maintainer takes the change over. The model runs in a job whose token can only read; a second job, which runs no model, posts the findings as a new pull-request comment for every run, so a blocking report stays on the record even if a later run passes, and sets the check named "Security review (interim)".
 
 A maintainer may override a blocking finding only by recording in the pull request why it is wrong.

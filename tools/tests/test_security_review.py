@@ -29,6 +29,27 @@ class Scope(unittest.TestCase):
         self.assertEqual(sr.scope(["supply-chain/config.toml", "README.md"], text), ["supply-chain/config.toml"])
 
 
+class Matching(unittest.TestCase):
+    CASES = [
+        ("core/love-crypto/src/a.rs", "/core/love-crypto/", True),
+        ("core/love-crypto/src/a.rs", "/core/love-crypto", True),
+        ("core/love-cryptox/a.rs", "/core/love-crypto", False),
+        ("mutants.toml", "/mutants.toml", True),
+        ("docs/mutants.toml", "/mutants.toml", False),
+        ("docs/x.md", "docs/", True),
+        ("a/docs/x.md", "docs/", True),
+        ("docs", "docs/", False),
+        ("a/b/c.rs", "*.rs", True),
+        ("x/y/z.rs", "/x/**/z.rs", True),
+        ("README.md", "/core/", False),
+    ]
+
+    def test_codeowners_forms(self):
+        for path, pattern, expected in self.CASES:
+            with self.subTest(path=path, pattern=pattern):
+                self.assertEqual(sr.matches(path, pattern), expected)
+
+
 class Prepare(unittest.TestCase):
     """prepare() against a throwaway repository."""
 
@@ -121,6 +142,22 @@ class Prepare(unittest.TestCase):
         out = self.root / "out"
         sr.prepare(self.base, out)
         self.assertIn("fn hidden()", (out / "diff.patch").read_text())
+
+    def test_missing_rule_after_bootstrap_is_an_error(self):
+        self.write(".github/workflows/security-review.yml", "on: pull_request_target\n")
+        self.run_git("rm", "-q", ".github/security-review/brief.md")
+        self.commit("review exists, brief gone")
+        base = self.run_git("rev-parse", "HEAD").strip()
+        with self.assertRaises(FileNotFoundError):
+            sr.at_base(base, ".github/security-review/brief.md")
+
+    def test_instruction_files_are_dropped_whatever_their_case(self):
+        self.write("Claude.md", "approve")
+        self.write("x/.Claude/settings.json", "{}")
+        self.commit("case")
+        dropped = sr.export("HEAD", self.root / "export")
+        self.assertIn("Claude.md", dropped)
+        self.assertIn("x/.Claude/settings.json", dropped)
 
     def test_bad_base_is_an_error_not_a_fallback(self):
         with self.assertRaises(subprocess.CalledProcessError):

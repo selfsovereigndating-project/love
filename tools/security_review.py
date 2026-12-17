@@ -43,14 +43,29 @@ def protected_patterns(codeowners: str) -> list[str]:
     return patterns
 
 
-def is_protected(path: str, patterns: list[str]) -> bool:
-    path = "/" + path.lstrip("/")
-    for pat in patterns:
-        if pat.endswith("/") and path.startswith(pat):
-            return True
-        if fnmatch.fnmatch(path, pat if pat.startswith("/") else "*/" + pat):
-            return True
+def matches(path: str, pattern: str) -> bool:
+    """CODEOWNERS (gitignore-style) matching for one pattern. A pattern with a
+    slash other than a trailing one is anchored at the root; one without is
+    matched against every path component. A directory pattern covers
+    everything beneath it, with or without the trailing slash."""
+    path = path.lstrip("/")
+    is_dir = pattern.endswith("/")
+    body = pattern.strip("/")
+    anchored = "/" in body or pattern.startswith("/")
+    glob = body.replace("**/", "*").replace("/**", "/*").replace("**", "*")
+    parts = path.split("/")
+    candidates = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)] if anchored else [
+        "/".join(parts[j:i]) for j in range(len(parts)) for i in range(j + 1, len(parts) + 1)]
+    for c in candidates:
+        if fnmatch.fnmatchcase(c, glob):
+            # A leading part is a directory, which any pattern covers; the
+            # whole path is a file, which a directory pattern does not.
+            return c != path or not is_dir
     return False
+
+
+def is_protected(path: str, patterns: list[str]) -> bool:
+    return any(matches(path, pat) for pat in patterns)
 
 
 def scope(files: list[str], codeowners: str) -> list[str]:
@@ -62,13 +77,23 @@ def git(*args: str) -> bytes:
     return subprocess.run(["git", "-c", "core.quotePath=off", *args], cwd=ROOT, check=True, capture_output=True).stdout
 
 
+WORKFLOW = ".github/workflows/security-review.yml"
+
+
+def present(rev: str, path: str) -> bool:
+    return bool(git("ls-tree", "--name-only", rev, "--", path).strip())
+
+
 def at_base(base: str, path: str, head: str = "HEAD") -> str:
-    """A file as committed at BASE. Only when BASE is a commit that lacks the
-    file (the review's own bootstrap) does it come from HEAD; any other git
-    failure is an error, never a quiet switch to the change's own rules."""
+    """A file as committed at BASE. Only while BASE has no review workflow at
+    all (the review's own bootstrap) may a missing file come from HEAD; once
+    the review exists on the target branch a missing rule is an error, and so
+    is any other git failure."""
     git("cat-file", "-e", f"{base}^{{commit}}")
-    if git("ls-tree", "--name-only", base, "--", path).strip():
+    if present(base, path):
         return git("show", f"{base}:{path}").decode()
+    if present(base, WORKFLOW):
+        raise FileNotFoundError(f"{path} is missing at {base}, which has the review: refusing the change's own copy")
     return git("show", f"{head}:{path}").decode()
 
 
@@ -89,7 +114,7 @@ def prepare(base: str, out: Path, head: str = "HEAD") -> bool:
     return bool(files)
 
 
-INSTRUCTION_FILES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
+INSTRUCTION_FILES = {"claude.md", "claude.local.md", "agents.md"}
 
 
 def export(rev: str, dest: Path) -> list[str]:
@@ -104,7 +129,9 @@ def export(rev: str, dest: Path) -> list[str]:
         meta, path = entry.split("\t", 1)
         mode, kind, sha = meta.split()
         parts = Path(path).parts
-        if ".claude" in parts or parts[-1] in INSTRUCTION_FILES:
+        # Case-insensitive: macOS file systems usually are.
+        folded = [p.casefold() for p in parts]
+        if ".claude" in folded or folded[-1] in INSTRUCTION_FILES:
             dropped.append(path)
         elif kind == "blob" and mode != "120000" and ".." not in parts:
             blobs.append((sha, path))

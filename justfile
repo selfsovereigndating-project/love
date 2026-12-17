@@ -153,7 +153,12 @@ security-review mode="subscription":
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     mkdir -p "$work/run" "$work/head"
-    git show "$base":tools/security_review.py > "$work/security_review.py" 2>/dev/null || cp tools/security_review.py "$work/security_review.py"
+    # The target branch's script; the branch's own copy only while main has no review yet.
+    if git cat-file -e "$base":.github/workflows/security-review.yml 2>/dev/null; then
+      git show "$base":tools/security_review.py > "$work/security_review.py"
+    else
+      git show "$head":tools/security_review.py > "$work/security_review.py"
+    fi
     export SECURITY_REVIEW_ROOT="$repo"
     sr="$work/security_review.py"
     out="$work/run/review"
