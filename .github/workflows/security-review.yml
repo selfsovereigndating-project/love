@@ -7,9 +7,10 @@
 # The pull request's code is only ever read as data: it is exported, without
 # CLAUDE.md, AGENTS.md or .claude/, to a folder outside the working directory,
 # never built or run, and credentials are not persisted. Only pull requests
-# into main are reviewed, and retargeting one re-runs the review; editing
-# only the title or description does not. Every run posts its own comment,
-# so a blocking report stays on the record even if a later run passes. Pull requests from forks fail closed until
+# into main are reviewed. Every event, an edit included, runs the whole
+# review: a skipped job would count as a pass and could replace a failure.
+# Every run posts its own comment, so a blocking report stays on the record
+# even if a later run passes. Pull requests from forks fail closed until
 # a maintainer takes the change over.
 name: Security review
 on:
@@ -26,7 +27,6 @@ jobs:
   # write access, so that happens in the next job, which runs no model.
   review:
     name: Security review (run)
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -118,7 +118,7 @@ jobs:
   report:
     name: Security review (interim)
     needs: review
-    if: always() && (github.event.action != 'edited' || github.event.changes.base)
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
