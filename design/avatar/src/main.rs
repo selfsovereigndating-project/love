@@ -325,6 +325,8 @@ struct Style {
     link: &'static str,
     /// iOS 1.0 app-icon tile: glossy rounded square behind a white heart.
     tile: bool,
+    /// Crop the canvas to the heart (for a logo), instead of 512 × 512.
+    crop: bool,
 }
 
 const FLAT: Style = Style {
@@ -333,6 +335,16 @@ const FLAT: Style = Style {
     ink: "url(#r)",
     link: "#d8364c",
     tile: false,
+    crop: false,
+};
+
+const LOGO: Style = Style {
+    fill: "#ffd6dc",
+    fill_opacity: 0.9,
+    ink: "url(#r)",
+    link: "#d8364c",
+    tile: false,
+    crop: true,
 };
 
 const IOS: Style = Style {
@@ -341,6 +353,7 @@ const IOS: Style = Style {
     ink: "#fff",
     link: "#fff",
     tile: true,
+    crop: false,
 };
 
 /// iOS tile: background and gloss gradients, rounded-square clip.
@@ -380,6 +393,31 @@ fn rim_fill(pts: &[[f64; 3]], st: &Style) -> String {
     )
 }
 
+/// Opening `<svg>` tag: the full canvas, or cropped tight around the heart.
+fn svg_open(lay: &Layout, st: &Style) -> String {
+    if !st.crop {
+        return r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">"#.to_owned();
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (p, r) in lay.pts.iter().zip(&lay.rad) {
+        x0 = x0.min(p[0] - r);
+        y0 = y0.min(p[1] - r);
+        x1 = x1.max(p[0] + r);
+        y1 = y1.max(p[1] + r);
+    }
+    let pad = 4.0;
+    let (w, h) = (x1 - x0 + 2.0 * pad, y1 - y0 + 2.0 * pad);
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{} {} {} {}" width="{}" height="{}">"#,
+        f1(x0 - pad),
+        f1(y0 - pad),
+        f1(w),
+        f1(h),
+        w.round(),
+        h.round()
+    )
+}
+
 /// Builds the avatar SVG for `seed`.
 fn render(seed: u64, st: &Style) -> String {
     let lay = layout(seed);
@@ -389,9 +427,7 @@ fn render(seed: u64, st: &Style) -> String {
         out.push_str(s);
         out.push('\n');
     };
-    line(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">"#,
-    );
+    line(&svg_open(&lay, st));
     line(&format!("<!-- seed {seed} -->"));
     line("<defs>");
     line(concat!(
@@ -478,12 +514,13 @@ fn render(seed: u64, st: &Style) -> String {
 
 fn main() -> io::Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let style = if let Some(i) = args.iter().position(|a| a == "--ios") {
-        args.remove(i);
-        &IOS
-    } else {
-        &FLAT
-    };
+    let mut style = &FLAT;
+    for (flag, st) in [("--ios", &IOS), ("--logo", &LOGO)] {
+        if let Some(i) = args.iter().position(|a| a == flag) {
+            args.remove(i);
+            style = st;
+        }
+    }
     let seed = if let Some(arg) = args.first() {
         arg.parse().map_err(|e| {
             io::Error::new(io::ErrorKind::InvalidInput, format!("seed {arg:?}: {e}"))
@@ -500,7 +537,7 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FLAT, IOS, render};
+    use super::{FLAT, IOS, LOGO, render};
 
     #[test]
     fn same_seed_same_svg() {
@@ -520,5 +557,11 @@ mod tests {
         assert!(svg.contains(r#"clip-path="url(#tl)""#));
         assert!(svg.contains(r#"fill="url(#gl)""#));
         assert!(!render(42, &FLAT).contains("url(#gl)"));
+    }
+
+    #[test]
+    fn logo_is_cropped() {
+        assert!(!render(42, &LOGO).contains(r#"viewBox="0 0 512 512""#));
+        assert!(render(42, &FLAT).contains(r#"viewBox="0 0 512 512""#));
     }
 }
