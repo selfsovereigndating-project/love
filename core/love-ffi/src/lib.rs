@@ -116,3 +116,9 @@ mod tests {
         assert_eq!(long, VERSION.len());
     }
 }
+
+/// Deliberately breaks the lint gate (P0.QA.6 proof; never merged).
+#[must_use]
+pub fn gate_proof() -> u8 {
+    "1".parse().unwrap()
+}
