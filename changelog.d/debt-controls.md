@@ -1,0 +1,1 @@
+Debt controls completed: the open-debt count is posted on every pull request, flaky tests are quarantined with an issue and a date and listed in every CI summary (failing after a week), and Dependabot covers the app's Dart packages and bridge crate and the simulator node.

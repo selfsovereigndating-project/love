@@ -1,8 +1,21 @@
-# Weekly dependency updates (docs/quality.md §4, rule 6).
+# Weekly dependency updates (docs/quality.md §4, rule 6). Every manifest in
+# the repository is listed: the root workspace, the app's bridge crate and
+# Dart packages, the simulator node, and the workflows' actions. The Nix
+# flake is updated by hand (`nix flake update`, docs/dev-environment.md):
+# Dependabot does not read flake.lock.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: "/"
+    schedule: { interval: weekly }
+  - package-ecosystem: cargo
+    directory: "/app/rust"
+    schedule: { interval: weekly }
+  - package-ecosystem: cargo
+    directory: "/sim/node"
+    schedule: { interval: weekly }
+  - package-ecosystem: pub
+    directory: "/app"
     schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: "/"

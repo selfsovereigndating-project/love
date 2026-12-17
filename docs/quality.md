@@ -88,7 +88,7 @@ Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT)
 
 ### 2.5 Deterministic tests
 - No `sleep`, no wall clock, no real network in unit and property tests: time comes from an injected clock, randomness from a seeded generator, the network from an in-memory transport.
-- A test that fails once in a hundred runs is a bug. Flaky tests are quarantined within a day with an issue, and fixed or deleted within a week. Quarantine is visible in every CI summary.
+- A test that fails once in a hundred runs is a bug. Flaky tests are quarantined within a day with an issue, and fixed or deleted within a week. Quarantine is visible in every CI summary. A quarantined test is skipped with a reason that names its issue and day, like `#[ignore = "flaky #123 since 2026-12-17"]`; `tools/quarantine.py` lists them and fails CI for one without both or older than a week.
 
 ---
 
@@ -111,7 +111,7 @@ No codebase has literally zero debt. Ours has no **hidden** debt and a hard cap 
 
 1. **No untracked markers.** `TODO`, `FIXME`, `XXX`, `HACK`, `#[allow(...)]`, `// ignore:` and skipped tests must link an issue, like `TODO(#123)`. A lint fails the build otherwise. **(CI)**
 2. **Every shortcut is an issue** with the `debt` label, an owner and the phase by which it is paid off.
-3. **Debt cap:** at most **10** open `debt` issues. Above that, new feature pull requests wait until the count is back under the cap. A bot posts the count on every pull request. **(CI)**
+3. **Debt cap:** at most **10** open `debt` issues. Above that, new feature pull requests wait until the count is back under the cap. A bot posts the count on every pull request, in one comment it keeps current. **(CI)**
 4. **Deprecations have dates.** Deprecated APIs and wire versions carry the version they are removed in, and are removed on schedule (two majors for 12 months, PLAN §7). **(CI)**
 5. **Spikes are throwaway.** Phase 0 spike code lives in its own folder and never merges into `core/`; only its numbers and findings move on.
 6. **Dependencies stay current.** Automated update pull requests weekly; security updates merged within 72 hours.
