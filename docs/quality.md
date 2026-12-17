@@ -75,7 +75,7 @@ Coverage proves code ran, not that a test would notice it breaking.
 | App widget and snapshot | every screen | light, dark and night; 200 % text; right-to-left; snapshots reviewed like code |
 | App end to end | full flows | two or more app instances on a devnet: onboard, match, chat, call |
 | Accessibility | every screen | automated semantics and contrast checks, plus the manual screen-reader script each phase |
-| Device lab | hardware-only paths | NFC, keystores, push, battery and memory budgets (PLAN §3.9) |
+| Device lab | hardware-only paths | NFC, keystores, push, battery and memory budgets (PLAN §3.9); harness and setup in [device-lab.md](device-lab.md) |
 
 ### 2.4 Spec traceability
 Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT) gets a stable ID, like `LP-30-R12`. Tests name the IDs they check. CI produces a traceability report and **fails if any MUST or MUST NOT has no test** once its LP leaves `draft`. **(CI)**
