@@ -21,6 +21,7 @@ The website (selfsovereigndating.com) copies these PNGs as JPEGs when it is buil
     rsvg-convert -w 512 avatar.svg -o avatar.png
     cargo run --release -- --ios 31415 > avatar-ios.svg   # iOS 1.0-style glossy app icon
     rsvg-convert -w 512 avatar-ios.svg -o avatar-ios.png
+    cargo run --release -- --logo 31415 > logo.svg       # filled heart, cropped, no background (website logo)
 
 The heart outline is always mirror-symmetric; the seed only changes the interior mesh and where the keyholes go.
 Tuning constants (node counts, depth, perspective, link density) are at the top of `avatar/src/main.rs`.
