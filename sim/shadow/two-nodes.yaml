@@ -1,0 +1,56 @@
+# Two dummy nodes running the real love-simnode binary (P0.QA.4).
+# Each link direction takes 25 ms, so every round trip is 50 ms of simulated
+# time; run.sh checks that each node got its pongs at that round-trip time.
+general:
+  stop_time: 30s
+  model_unblocked_syscall_latency: true
+network:
+  graph:
+    type: gml
+    inline: |
+      graph [
+        directed 0
+        node [
+          id 0
+          host_bandwidth_down "100 Mbit"
+          host_bandwidth_up "100 Mbit"
+        ]
+        node [
+          id 1
+          host_bandwidth_down "100 Mbit"
+          host_bandwidth_up "100 Mbit"
+        ]
+        edge [
+          source 0
+          target 0
+          latency "1 ms"
+          packet_loss 0.0
+        ]
+        edge [
+          source 1
+          target 1
+          latency "1 ms"
+          packet_loss 0.0
+        ]
+        edge [
+          source 0
+          target 1
+          latency "25 ms"
+          packet_loss 0.0
+        ]
+      ]
+hosts:
+  node1:
+    network_node_id: 0
+    processes:
+      - path: love-simnode
+        args: --bind 0.0.0.0:7000 --peer node2:7000 --count 10
+        start_time: 1s
+        expected_final_state: {exited: 0}
+  node2:
+    network_node_id: 1
+    processes:
+      - path: love-simnode
+        args: --bind 0.0.0.0:7000 --peer node1:7000 --count 10
+        start_time: 2s
+        expected_final_state: {exited: 0}

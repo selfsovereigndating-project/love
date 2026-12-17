@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt changelog links trace tools-test natlab-test vectors
+check: fmt lint test doc debt changelog links trace tools-test natlab-test sim-test vectors
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny machete semver miri book
@@ -110,3 +110,12 @@ natlab:
 # Device-lab battery and memory harness (docs/device-lab.md).
 devicelab *args:
     python3 tools/devicelab.py {{args}}
+
+# The throwaway Shadow node and the Shadow result checker (no Shadow needed).
+sim-test:
+    cd sim/node && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --quiet
+    python3 -m unittest discover -s sim/shadow/tests
+
+# Shadow simulation (sim/shadow/README.md). Linux x86-64 with Shadow on PATH.
+shadow *scenario:
+    sim/shadow/run.sh {{scenario}}
