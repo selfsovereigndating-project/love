@@ -4,18 +4,20 @@
 Every non-merge commit between BASE and HEAD must carry a trailer
 `Signed-off-by: Name <address>` whose address is the commit author's: the
 sign-off is how a contributor makes the certificate and the patent pledge.
-Commits by Dependabot are exempt (version bumps carry no contribution).
+Commits by Dependabot are exempt (version bumps carry no contribution), but
+only in a pull request GitHub says Dependabot opened: a commit's author is
+whatever the committer typed, so it proves nothing by itself.
 
-  python3 tools/signoff_check.py [BASE]          check BASE..HEAD (default origin/main)
-  python3 tools/signoff_check.py --message FILE  check one commit message (commit-msg hook)
+  python3 tools/signoff_check.py [--pr-author LOGIN] [BASE]   check BASE..HEAD (default origin/main)
+  python3 tools/signoff_check.py --message FILE               check one commit message (commit-msg hook)
 """
 import re
 import subprocess
 import sys
 
 SIGNOFF = re.compile(r"^Signed-off-by:\s*(.+?)\s*<([^<>\s]+@[^<>\s]+)>\s*$", re.M)
-EXEMPT_AUTHORS = {"49699333+dependabot[bot]@users.noreply.github.com", "support@github.com"}
-EXEMPT_NAMES = {"dependabot[bot]"}
+BOT_LOGIN = "dependabot[bot]"
+BOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 SEP = "\x1e"
 
 
@@ -23,9 +25,10 @@ def signoffs(message: str) -> list[tuple[str, str]]:
     return [(name, addr.lower()) for name, addr in SIGNOFF.findall(message)]
 
 
-def problem(sha: str, author_name: str, author_email: str, message: str) -> str | None:
-    """Why this commit fails, or None when it passes."""
-    if author_name in EXEMPT_NAMES or author_email.lower() in EXEMPT_AUTHORS:
+def problem(sha: str, author_name: str, author_email: str, message: str, pr_author: str = "") -> str | None:
+    """Why this commit fails, or None when it passes. pr_author is the GitHub
+    login that opened the pull request, as the event payload gives it."""
+    if pr_author == BOT_LOGIN and author_email.lower() == BOT_EMAIL:
         return None
     subject = message.strip().splitlines()[0] if message.strip() else ""
     found = signoffs(message)
@@ -47,18 +50,23 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--message"]:
         message = open(argv[1], encoding="utf-8").read()
         message = "\n".join(l for l in message.splitlines() if not l.startswith("#"))
-        if not signoffs(message):
-            print("commit message has no Signed-off-by line: commit with `git commit -s` "
-                  "(docs/contributor-certificate.md)", file=sys.stderr)
+        ident = subprocess.run(["git", "var", "GIT_AUTHOR_IDENT"], capture_output=True, text=True).stdout
+        m = re.search(r"<([^<>]*)>", ident)
+        why = problem("message", "", m.group(1) if m else "", message)
+        if why:
+            print(f"{why} (docs/contributor-certificate.md)", file=sys.stderr)
             return 1
         return 0
+    pr_author = ""
+    if argv[:1] == ["--pr-author"]:
+        pr_author, argv = argv[1], argv[2:]
     base = argv[0] if argv else "origin/main"
     if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"],
                       capture_output=True).returncode != 0:
         print(f"signoff: {base} is not a commit here (fetch it, or pass a base)", file=sys.stderr)
         return 2
     found = commits(base)
-    problems = [p for c in found if (p := problem(*c))]
+    problems = [p for c in found if (p := problem(*c, pr_author))]
     for p in problems:
         print(f"error: {p}", file=sys.stderr)
     print(f"signoff: {len(found)} commit(s) since {base}, {len(problems)} without a valid sign-off")

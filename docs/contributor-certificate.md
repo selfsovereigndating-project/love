@@ -40,4 +40,4 @@ Commits made before this page was adopted carry no sign-off. Their authors are a
 
 ## Bots
 
-Automated dependency updates (Dependabot) change version numbers in manifests and lock files; they carry no creative contribution and are exempt from the sign-off. A human who reviews and merges them stays responsible for what is merged.
+Automated dependency updates (Dependabot) change version numbers in manifests and lock files; they carry no creative contribution and are exempt from the sign-off, but only in pull requests that GitHub records as opened by Dependabot. A human who reviews and merges them stays responsible for what is merged.

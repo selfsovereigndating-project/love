@@ -25,9 +25,12 @@ class Problem(unittest.TestCase):
         msg = f"Fix it\n\n{SOB}B <b@x.org>\n"
         self.assertIn("not by its author", so.problem("a" * 40, "A", "a@x.org", msg))
 
-    def test_dependabot_is_exempt(self):
-        self.assertIsNone(so.problem("a" * 40, "dependabot[bot]",
-                                     "49699333+dependabot[bot]@users.noreply.github.com", "Bump x\n"))
+    def test_dependabot_is_exempt_only_in_its_own_pull_request(self):
+        args = ("a" * 40, "dependabot[bot]", so.BOT_EMAIL, "Bump x\n")
+        self.assertIsNone(so.problem(*args, "dependabot[bot]"))
+        # Anyone can type Dependabot's name and address into a commit.
+        self.assertIn("no Signed-off-by", so.problem(*args, "mallory"))
+        self.assertIn("no Signed-off-by", so.problem(*args))
 
     def test_sign_off_must_be_a_trailer_line(self):
         msg = f"Mention {SOB}A <a@x.org> inline\n"
@@ -56,6 +59,7 @@ class Repo(unittest.TestCase):
 
     def test_commit_msg_hook(self):
         import contextlib, io
+        os.environ["GIT_AUTHOR_NAME"], os.environ["GIT_AUTHOR_EMAIL"] = "A", "a@x.org"
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
             f.write(f"Fix\n\n# {SOB}commented <c@x.org>\n")
         with contextlib.redirect_stderr(io.StringIO()):
@@ -63,6 +67,10 @@ class Repo(unittest.TestCase):
         with open(f.name, "w") as g:
             g.write(f"Fix\n\n{SOB}A <a@x.org>\n")
         self.assertEqual(so.main(["--message", f.name]), 0)
+        with open(f.name, "w") as g:
+            g.write(f"Fix\n\n{SOB}B <b@x.org>\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(so.main(["--message", f.name]), 1)
 
 
 if __name__ == "__main__":

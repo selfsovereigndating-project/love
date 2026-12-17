@@ -16,6 +16,7 @@
 /docs/CODE_OF_CONDUCT.md @selfsovereigndating-project
 /docs/contributor-certificate.md @selfsovereigndating-project
 /tools/signoff_check.py @selfsovereigndating-project
+/tools/tests/test_signoff_check.py @selfsovereigndating-project
 /.github/security-review/ @selfsovereigndating-project
 /.github/workflows/   @selfsovereigndating-project
 /.github/CODEOWNERS   @selfsovereigndating-project
