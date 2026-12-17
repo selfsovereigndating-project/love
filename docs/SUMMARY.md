@@ -5,6 +5,7 @@
 - [Plan](PLAN.md)
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Quality rules](quality.md)
+- [Device lab](device-lab.md)
 - [Decision records](adr/README.md)
   - [ADR-0001: toolchain and quality gates](adr/0001-toolchain-and-quality-gates.md)
   - [ADR-0002: cryptographic agility and the post-quantum response](adr/0002-crypto-agility-and-post-quantum.md)

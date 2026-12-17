@@ -1,0 +1,1 @@
+Device-lab harness `tools/devicelab.py`: logs battery and process memory (RSS) per test on Android phones, iPhones, the iOS simulator, macOS and Linux (the Raspberry Pi over SSH). Setup and measuring rules in `docs/device-lab.md`.

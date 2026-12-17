@@ -106,3 +106,7 @@ natlab-test:
 # NAT lab (sim/natlab/README.md): every topology, checked. Linux and root only.
 natlab:
     sudo sim/natlab/natlab.sh check-all
+
+# Device-lab battery and memory harness (docs/device-lab.md).
+devicelab *args:
+    python3 tools/devicelab.py {{args}}
