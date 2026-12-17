@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt changelog links trace tools-test natlab-test sim-test vectors
+check: fmt lint test doc debt quarantine changelog links trace tools-test natlab-test sim-test vectors
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny vet machete semver miri book
@@ -47,6 +47,10 @@ tools-test:
 # Documentation book from docs/ into target/book.
 book:
     mdbook build
+
+# Flaky tests in quarantine: listed, and failed after a week (docs/quality.md §2.5).
+quarantine:
+    python3 tools/quarantine.py
 
 # Every change needs a changelog entry in changelog.d/ (skipped on main).
 changelog base="origin/main":

@@ -27,6 +27,9 @@ jobs:
         with: { tool: just }
       - uses: Swatinem/rust-cache@v2
       - run: just check
+      - name: Quarantined tests in the summary
+        if: always()
+        run: python3 tools/quarantine.py --summary "$GITHUB_STEP_SUMMARY" || true
 
   docs:
     name: Docs (book, traceability report)
@@ -237,10 +240,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       issues: read
+      pull-requests: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           n=$(gh issue list -R "$GITHUB_REPOSITORY" --label debt --state open --limit 200 --json number --jq length)
-          echo "Open debt issues: $n (cap 10)" | tee -a "$GITHUB_STEP_SUMMARY"
+          verdict=$([ "$n" -le 10 ] && echo "within the cap" || echo "**over the cap**: feature pull requests wait until debt is paid down")
+          body="**Debt:** $n open \`debt\` issues of a cap of 10, $verdict ([list](${{ github.server_url }}/$GITHUB_REPOSITORY/issues?q=is%3Aopen+label%3Adebt), docs/quality.md §4)."
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          # One comment per pull request, kept current; forks get a read-only token.
+          if [ "$FROM_FORK" != true ]; then
+            gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body "$body" --edit-last --create-if-none >/dev/null || echo "could not post the debt count"
+          fi
           [ "$n" -le 10 ]
