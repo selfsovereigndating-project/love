@@ -1,0 +1,1 @@
+Contributor guide, code of conduct and governance document added under `docs/` (P0.GOV.5): roles, how maintainers are added, who decides what and where it is recorded, the two-reviewer rule and its interim cover, appeals, and how to report conduct or security problems.

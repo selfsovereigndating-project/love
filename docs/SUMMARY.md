@@ -3,6 +3,9 @@
 [Overview](README.md)
 
 - [Plan](PLAN.md)
+- [Contributing](CONTRIBUTING.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Governance](governance.md)
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Quality rules](quality.md)
 - [Development environment](dev-environment.md)
