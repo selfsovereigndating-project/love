@@ -105,7 +105,26 @@ class Prepare(unittest.TestCase):
         self.assertFalse((dest / "core/love-crypto/CLAUDE.md").exists())
         self.assertFalse((dest / ".claude").exists())
         self.assertFalse((dest / "AGENTS.md").exists())
-        self.assertEqual(sorted(dropped), [".claude", ".claude/settings.json", "AGENTS.md", "core/love-crypto/CLAUDE.md"])
+        self.assertEqual(sorted(dropped), [".claude/settings.json", "AGENTS.md", "core/love-crypto/CLAUDE.md"])
+
+    def test_export_ignores_the_changes_gitattributes(self):
+        self.write(".gitattributes", "core/** export-ignore\n")
+        self.commit("hide")
+        dest = self.root / "export"
+        sr.export("HEAD", dest)
+        self.assertEqual((dest / "core/love-crypto/src/lib.rs").read_text(), "fn a() {}\n")
+
+    def test_diff_cannot_be_hidden_as_binary(self):
+        self.write(".gitattributes", "*.rs -diff\n")
+        self.write("core/love-crypto/src/lib.rs", "fn hidden() {}\n")
+        self.commit("binary")
+        out = self.root / "out"
+        sr.prepare(self.base, out)
+        self.assertIn("fn hidden()", (out / "diff.patch").read_text())
+
+    def test_bad_base_is_an_error_not_a_fallback(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            sr.at_base("0" * 40, ".github/CODEOWNERS")
 
     def test_rules_come_from_base(self):
         self.write(".github/CODEOWNERS", "* @owner\n")

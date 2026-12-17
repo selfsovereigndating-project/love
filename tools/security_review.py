@@ -63,11 +63,13 @@ def git(*args: str) -> bytes:
 
 
 def at_base(base: str, path: str, head: str = "HEAD") -> str:
-    """A file as committed at BASE, or at HEAD when BASE predates the review."""
-    try:
+    """A file as committed at BASE. Only when BASE is a commit that lacks the
+    file (the review's own bootstrap) does it come from HEAD; any other git
+    failure is an error, never a quiet switch to the change's own rules."""
+    git("cat-file", "-e", f"{base}^{{commit}}")
+    if git("ls-tree", "--name-only", base, "--", path).strip():
         return git("show", f"{base}:{path}").decode()
-    except subprocess.CalledProcessError:
-        return git("show", f"{head}:{path}").decode()
+    return git("show", f"{head}:{path}").decode()
 
 
 def changed_files(base: str, head: str = "HEAD") -> list[str]:
@@ -83,7 +85,7 @@ def prepare(base: str, out: Path, head: str = "HEAD") -> bool:
     (out / "files.txt").write_text("".join(f + "\n" for f in files))
     (out / "brief.md").write_text(at_base(base, ".github/security-review/brief.md", head))
     (out / "schema.json").write_text(json.dumps(json.loads(at_base(base, ".github/security-review/schema.json", head))))
-    (out / "diff.patch").write_bytes(git("diff", "--no-renames", f"{base}...{head}") if files else b"")
+    (out / "diff.patch").write_bytes(git("diff", "--no-renames", "--text", "--no-textconv", "--no-ext-diff", f"{base}...{head}") if files else b"")
     return bool(files)
 
 
@@ -93,17 +95,30 @@ INSTRUCTION_FILES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
 def export(rev: str, dest: Path) -> list[str]:
     """The tree at REV as plain files, minus agent instruction files, so the
     change under review is read as data and never loaded as instructions.
-    Returns the paths left out."""
-    dropped = []
-    with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", rev))) as tar:
-        keep = []
-        for m in tar.getmembers():
-            parts = Path(m.name).parts
-            if ".claude" in parts or Path(m.name).name in INSTRUCTION_FILES:
-                dropped.append(m.name)
-            elif m.isfile() or m.isdir():
-                keep.append(m)
-        tar.extractall(dest, members=keep, filter="data")  # Python 3.12+
+    Reads blobs directly rather than through `git archive`, so the change's
+    own .gitattributes cannot hide or rewrite files. Returns the paths left out."""
+    dropped, blobs = [], []
+    for entry in git("ls-tree", "-r", "-z", "--full-tree", rev).decode().split("\0"):
+        if not entry:
+            continue
+        meta, path = entry.split("\t", 1)
+        mode, kind, sha = meta.split()
+        parts = Path(path).parts
+        if ".claude" in parts or parts[-1] in INSTRUCTION_FILES:
+            dropped.append(path)
+        elif kind == "blob" and mode != "120000" and ".." not in parts:
+            blobs.append((sha, path))
+    out = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, check=True, capture_output=True,
+                         input="".join(sha + "\n" for sha, _ in blobs).encode()).stdout
+    pos = 0
+    for _, path in blobs:
+        header_end = out.index(b"\n", pos)
+        size = int(out[pos:header_end].split()[2])
+        data = out[header_end + 1:header_end + 1 + size]
+        pos = header_end + 1 + size + 1
+        target = dest / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
     return dropped
 
 
@@ -160,9 +175,6 @@ def render(result: dict) -> tuple[str, bool]:
 
 
 def main(argv: list[str]) -> int:
-    if sys.version_info < (3, 12):
-        sys.stderr.write("security_review.py needs Python 3.12 or later (the dev shell has it)\n")
-        return 2
     if len(argv) in (3, 4) and argv[0] == "prepare":
         print("needed" if prepare(argv[1], Path(argv[2]), *argv[3:]) else "none")
         return 0

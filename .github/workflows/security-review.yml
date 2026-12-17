@@ -20,13 +20,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The model runs here, with a read-only token. Posting the report needs
+  # write access, so that happens in the next job, which runs no model.
   review:
-    name: Security review (interim)
+    name: Security review (run)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: write
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+      result: ${{ steps.review.outputs.structured_output }}
     env:
       BASE: ${{ github.event.pull_request.base.sha }}
       HEAD: ${{ github.event.pull_request.head.sha }}
@@ -108,14 +112,41 @@ jobs:
             --add-dir ${{ runner.temp }}/head
             --json-schema '${{ steps.schema.outputs.json }}'
 
+  report:
+    name: Security review (interim)
+    needs: review
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check out the target branch's script (trusted)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/security_review.py
+          sparse-checkout-cone-mode: false
+
       - name: Report
-        if: always() && steps.scope.outputs.needed == 'true'
         env:
-          RESULT: ${{ steps.review.outputs.structured_output }}
+          RUN: ${{ needs.review.result }}
+          NEEDED: ${{ needs.review.outputs.needed }}
+          RESULT: ${{ needs.review.outputs.result }}
           GH_TOKEN: ${{ github.token }}
           # Only so the report can redact it from the comment.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          if [ "$RUN" != success ]; then
+            echo "::error::The review job did not succeed ($RUN), so the change counts as unreviewed."; exit 1
+          fi
+          if [ "$NEEDED" != true ]; then
+            echo "No CODEOWNERS-protected file changed: no second review needed." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          mkdir -p target/security-review
           printf '%s' "$RESULT" > target/security-review/result.json
           set +e
           python3 tools/security_review.py report target/security-review/result.json > target/security-review/report.md
