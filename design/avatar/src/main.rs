@@ -13,11 +13,16 @@ use std::io::{self, Write as _};
 
 use pyrandom::PyRandom;
 
-/// Heart roundness (3 = the classic pointy heart curve).
-const ROUND: f64 = 2.3;
+/// Half of the heart outline (right side, notch to tip) as two cubic Béziers,
+/// fitted to the reference emoji-style heart. Units: x 0..28.6 outward,
+/// y 0..53 downward; `heart` scales and flips them.
+const HALF: [[(f64, f64); 4]; 2] = [
+    [(0.0, 7.03), (8.31, -5.93), (28.62, -1.10), (28.62, 18.56)],
+    [(28.62, 18.56), (28.62, 35.25), (4.66, 50.40), (0.0, 53.0)],
+];
 /// Nodes on the outline.
 const N_RIM: usize = N_RIM_U32 as usize;
-const N_RIM_U32: u32 = 14;
+const N_RIM_U32: u32 = 22;
 /// Nodes inside the heart.
 const N_IN: usize = 14;
 /// Interior depth, in heart units either side of the outline plane.
@@ -55,11 +60,27 @@ fn dist3(a: P3, b: P3) -> f64 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (a.2 - b.2).powi(2)).sqrt()
 }
 
+fn bezier(p: &[(f64, f64); 4], u: f64) -> (f64, f64) {
+    let v = 1.0 - u;
+    let (a, b, c, d) = (v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u);
+    (
+        a * p[0].0 + b * p[1].0 + c * p[2].0 + d * p[3].0,
+        a * p[0].1 + b * p[1].1 + c * p[2].1 + d * p[3].1,
+    )
+}
+
+/// Heart outline for t in 0..2π: from the top notch down the right side to
+/// the tip, then up the mirrored left side. Half-width 16, y up.
 fn heart(t: f64) -> (f64, f64) {
-    let s = t.sin();
-    let x = 16.0 * s.abs().powf(ROUND).copysign(s);
-    let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
-    (x, y - 3.0)
+    let u = t / (2.0 * PI);
+    let (w, side) = if u <= 0.5 { (2.0 * u, 1.0) } else { (2.0 * (1.0 - u), -1.0) };
+    let (x, y) = if w < 0.5 {
+        bezier(&HALF[0], 2.0 * w)
+    } else {
+        bezier(&HALF[1], 2.0 * w - 1.0)
+    };
+    let k = 16.0 / 28.62;
+    (side * k * x, 9.3 - k * y)
 }
 
 fn inside(curve: &[(f64, f64)], x: f64, y: f64) -> bool {
