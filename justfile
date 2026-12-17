@@ -149,6 +149,7 @@ security-review pr="":
     repo="$PWD"
     git fetch -q origin main
     pr="{{pr}}"
+    case "$pr" in ""|*[!0-9]*) [ -z "$pr" ] || { echo "The pull request is a number." >&2; exit 2; } ;; esac
     if [ -n "$pr" ]; then
       [ "$(git rev-parse --abbrev-ref HEAD)" = main ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && [ -z "$(git status --porcelain)" ] \
         || { echo "Run this on a clean main that matches origin/main: the review's own code must come from main." >&2; exit 2; }
@@ -160,14 +161,16 @@ security-review pr="":
     else
       head=$(git rev-parse HEAD)
     fi
-    base=$(git merge-base origin/main "$head")
+    # Rules (CODEOWNERS, brief, schema, script) from main as it is now; the
+    # diff is main...head, against the merge-base.
+    base=$(git rev-parse origin/main)
     # Run from an empty folder, with the commit exported (without CLAUDE.md,
     # AGENTS.md or .claude/) beside it: nothing in it is loaded as settings,
     # hooks or instructions.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     mkdir -p "$work/run" "$work/head" "$repo/target/security-review"
-    # The target branch's script; the commit's own copy only while main has no review yet.
+    # Main's script; the commit's own copy only while main has no review yet.
     if git cat-file -e "$base":.github/workflows/security-review.yml 2>/dev/null; then
       git show "$base":tools/security_review.py > "$work/security_review.py"
     else

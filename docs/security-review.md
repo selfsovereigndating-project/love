@@ -19,7 +19,7 @@ Until the project has a second maintainer, a compartmentalised AI reviewer stand
 
 ## How it stays honest
 
-- **Rules from the target branch.** CODEOWNERS, the brief, the output schema and the script that applies them come from main, never from the change, so a change cannot weaken the review that judges it. The workflow runs on `pull_request_target` for the same reason.
+- **Rules from main as it is now.** CODEOWNERS, the brief, the output schema and the script that applies them come from the current tip of main, never from the change or from the older main a branch started from, so a change cannot weaken the review that judges it. The workflow runs on `pull_request_target` for the same reason.
 - **Data, not instructions.** The commit under review is exported, without CLAUDE.md, AGENTS.md or `.claude/` (in any letter case) and ignoring its `.gitattributes`, to a folder outside the reviewer's working directory. Nothing in it is loaded as settings, hooks or instructions.
 - **Read-only, and only what it needs.** The reviewer may read, search and list files in the review folder and the exported commit, nowhere else on the machine. It has no shell, cannot edit and has no web access.
 - **Cold.** It is told to ignore the pull request's description, commits and comments as statements of intent.
@@ -32,4 +32,4 @@ The review runs from an empty temporary folder with auto-memory, MCP servers and
 
 ## Trust
 
-Anyone with write access can set a commit status, as anyone with write access can merge; while the maintainer is alone, that is the maintainer. The status belongs to a commit, not to a pull request: two pull requests with the same head share it. A maintainer may override a blocking finding only by recording in the pull request why it is wrong.
+Anyone with write access can set a commit status, directly or from a workflow they add on a branch, as anyone with write access can merge; while the maintainer is alone, that is the maintainer. The status belongs to a commit, not to a pull request: two pull requests with the same head share it. A maintainer may override a blocking finding only by recording in the pull request why it is wrong.
