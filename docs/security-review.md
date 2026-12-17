@@ -9,7 +9,7 @@ Every path listed in `.github/CODEOWNERS` other than the catch-all `*`: the cryp
 ## How it stays honest
 
 - **Rules from the target branch.** The workflow runs on `pull_request_target`: the workflow file, CODEOWNERS, the brief, the output schema and the script that applies them are those of the branch the pull request targets, never the change's own, so a change cannot weaken the review that judges it. The change itself is fetched into a separate folder and only read, never built or run.
-- **Read-only.** The reviewer may read, search and list files; it has no shell, cannot edit, and has no web access.
+- **Read-only, and only what it needs.** The reviewer may read, search and list files in the review folder and the exported change, nowhere else on the machine; it has no shell, cannot edit, and has no web access. Secrets are redacted from what it writes before anything is posted.
 - **Data, not instructions.** The change is exported without CLAUDE.md, AGENTS.md or `.claude/` to a folder outside the reviewer's working directory, so nothing in it is loaded as instructions or settings. Only pull requests into main are reviewed; retargeting one re-runs the review.
 - **Cold.** It gets the diff, the list of protected files and the repository, and is told to ignore the pull request's description, commits and comments as statements of intent.
 - **Fails closed.** A blocking finding, a missing or malformed result, or a missing key fails the check. Text that tries to instruct the reviewer is itself a blocking finding.

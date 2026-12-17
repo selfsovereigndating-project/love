@@ -127,6 +127,19 @@ class Report(unittest.TestCase):
         self.assertNotIn("\nNo blocking findings.", text)
         self.assertIn("a'\\|b.rs", text)
 
+    def test_secrets_are_redacted(self):
+        import os
+        os.environ["GH_TOKEN"] = "tok-1234567890"
+        try:
+            text, _ = sr.render({"summary": "env had tok-1234567890 and sk-ant-abc_DEF-123", "findings": [
+                {"severity": "minor", "file": "f", "line": 1, "title": "ghp_" + "a" * 36, "detail": "x"}]})
+        finally:
+            del os.environ["GH_TOKEN"]
+        self.assertNotIn("tok-1234567890", text)
+        self.assertNotIn("sk-ant-abc", text)
+        self.assertNotIn("ghp_aaaa", text)
+        self.assertEqual(text.count("[redacted]"), 4)  # the title appears twice
+
     def test_model_text_cannot_mention_people(self):
         text, _ = sr.render({"summary": "ping @someone", "findings": []})
         self.assertNotIn("@someone", text)

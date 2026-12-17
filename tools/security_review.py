@@ -19,6 +19,7 @@ import fnmatch
 import json
 import io
 import os
+import re
 import subprocess
 import tarfile
 import sys
@@ -61,12 +62,12 @@ def git(*args: str) -> bytes:
     return subprocess.run(["git", "-c", "core.quotePath=off", *args], cwd=ROOT, check=True, capture_output=True).stdout
 
 
-def at_base(base: str, path: str) -> str:
-    """A file as it is at BASE, falling back to HEAD's copy when BASE lacks it."""
+def at_base(base: str, path: str, head: str = "HEAD") -> str:
+    """A file as committed at BASE, or at HEAD when BASE predates the review."""
     try:
         return git("show", f"{base}:{path}").decode()
     except subprocess.CalledProcessError:
-        return (ROOT / path).read_text()
+        return git("show", f"{head}:{path}").decode()
 
 
 def changed_files(base: str, head: str = "HEAD") -> list[str]:
@@ -78,10 +79,10 @@ def changed_files(base: str, head: str = "HEAD") -> list[str]:
 
 def prepare(base: str, out: Path, head: str = "HEAD") -> bool:
     out.mkdir(parents=True, exist_ok=True)
-    files = scope(changed_files(base, head), at_base(base, ".github/CODEOWNERS"))
+    files = scope(changed_files(base, head), at_base(base, ".github/CODEOWNERS", head))
     (out / "files.txt").write_text("".join(f + "\n" for f in files))
-    (out / "brief.md").write_text(at_base(base, ".github/security-review/brief.md"))
-    (out / "schema.json").write_text(json.dumps(json.loads(at_base(base, ".github/security-review/schema.json"))))
+    (out / "brief.md").write_text(at_base(base, ".github/security-review/brief.md", head))
+    (out / "schema.json").write_text(json.dumps(json.loads(at_base(base, ".github/security-review/schema.json", head))))
     (out / "diff.patch").write_bytes(git("diff", "--no-renames", f"{base}...{head}") if files else b"")
     return bool(files)
 
@@ -102,13 +103,26 @@ def export(rev: str, dest: Path) -> list[str]:
                 dropped.append(m.name)
             elif m.isfile() or m.isdir():
                 keep.append(m)
-        tar.extractall(dest, members=keep, filter="data")
+        tar.extractall(dest, members=keep, filter="data")  # Python 3.12+
     return dropped
 
 
+SECRET_ENV = ("ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
+SECRET_PATTERNS = re.compile(r"sk-ant-[A-Za-z0-9_-]+|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")
+
+
+def redact(text: str) -> str:
+    """Model-written text never carries a secret into a public comment."""
+    for name in SECRET_ENV:
+        value = os.environ.get(name, "")
+        if len(value) >= 8:
+            text = text.replace(value, "[redacted]")
+    return SECRET_PATTERNS.sub("[redacted]", text)
+
+
 def quiet(text: str) -> str:
-    """Model-written text cannot @-mention people."""
-    return text.replace("@", "@\u200b")
+    """Model-written text cannot @-mention people or leak a secret."""
+    return redact(text).replace("@", "@\u200b")
 
 
 def inline(text: str) -> str:
@@ -146,6 +160,9 @@ def render(result: dict) -> tuple[str, bool]:
 
 
 def main(argv: list[str]) -> int:
+    if sys.version_info < (3, 12):
+        sys.stderr.write("security_review.py needs Python 3.12 or later (the dev shell has it)\n")
+        return 2
     if len(argv) in (3, 4) and argv[0] == "prepare":
         print("needed" if prepare(argv[1], Path(argv[2]), *argv[3:]) else "none")
         return 0

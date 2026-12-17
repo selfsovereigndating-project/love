@@ -84,6 +84,9 @@ jobs:
         if: steps.scope.outputs.needed == 'true'
         run: echo "json=$(cat target/security-review/schema.json)" >> "$GITHUB_OUTPUT"
 
+      # Reads are limited to the review folder and the exported change: the
+      # reviewer cannot reach /proc, the runner or the event payload. A bare
+      # Grep or Glob permission would bypass that, so only Read rules are given.
       - name: Review
         id: review
         if: steps.scope.outputs.needed == 'true'
@@ -100,7 +103,7 @@ jobs:
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 40
-            --allowedTools Read,Grep,Glob
+            --allowedTools "Read(./target/security-review/**)" "Read(/${{ runner.temp }}/head/**)"
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
             --add-dir ${{ runner.temp }}/head
             --json-schema '${{ steps.schema.outputs.json }}'
@@ -110,6 +113,8 @@ jobs:
         env:
           RESULT: ${{ steps.review.outputs.structured_output }}
           GH_TOKEN: ${{ github.token }}
+          # Only so the report can redact it from the comment.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           printf '%s' "$RESULT" > target/security-review/result.json
           set +e

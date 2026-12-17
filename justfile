@@ -161,7 +161,7 @@ security-review mode="subscription":
     python3 "$sr" export "$head" "$work/head"
     prompt="Read review/brief.md and follow it exactly. Review the change in review/diff.patch; the protected files it touches are listed in review/files.txt. The repository as the branch leaves it is in $work/head: read the code, specifications and documents there. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
     args=(-p "$prompt" --output-format json --json-schema "$(cat "$out/schema.json")" --no-session-persistence --max-turns 40
-          --allowedTools Read Grep Glob --disallowedTools Bash Edit Write WebFetch WebSearch --add-dir "$work/head")
+          --allowedTools "Read(./**)" "Read(/$work/head/**)" --disallowedTools Bash Edit Write WebFetch WebSearch --add-dir "$work/head")
     cd "$work/run"
     case "{{mode}}" in
       subscription) CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude "${args[@]}" --setting-sources project --strict-mcp-config < /dev/null > raw.json ;;
