@@ -19,6 +19,10 @@ pre-commit:
       root: "app/"
       glob: "*.dart"
       run: flutter analyze --fatal-infos
+commit-msg:
+  commands:
+    signoff:
+      run: python3 tools/signoff_check.py --message {1}
 pre-push:
   commands:
     check:

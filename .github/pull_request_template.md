@@ -11,4 +11,5 @@
 - [ ] Wire-visible behaviour in the matching LP with test vectors; every new MUST has a test
 - [ ] Public API documented with examples; ADR if the change is hard to reverse
 - [ ] Changelog entry in `changelog.d/`
+- [ ] Every commit signed off (`git commit -s`): you make the [contributor certificate and patent pledge](../docs/contributor-certificate.md)
 - [ ] No untracked debt (every TODO, lint allow or skipped test links an issue)

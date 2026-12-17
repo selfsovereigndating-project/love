@@ -1,0 +1,1 @@
+Contributor certificate and patent non-assertion pledge (`docs/contributor-certificate.md`, P0.GOV.6): every commit carries a `Signed-off-by` line from its author, checked in CI for every pull request and by a commit-msg hook.
