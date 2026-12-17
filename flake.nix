@@ -23,8 +23,8 @@
         # Tier 1 matrix and the app build for.
         stable = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
           targets = [ "wasm32-unknown-unknown" ]
-            ++ lib.optionals stdenv.isLinux [ "x86_64-unknown-linux-musl" ]
-            ++ lib.optionals stdenv.isDarwin [ "aarch64-apple-ios" "aarch64-apple-ios-sim" ];
+            ++ lib.optionals stdenv.hostPlatform.isLinux [ "x86_64-unknown-linux-musl" ]
+            ++ lib.optionals stdenv.hostPlatform.isDarwin [ "aarch64-apple-ios" "aarch64-apple-ios-sim" ];
         };
         # Pinned nightly for branch coverage, Miri and the wasm bridge build;
         # keep the date in step with `nightly` in the justfile.
@@ -37,7 +37,7 @@
         # One Python per shell: networkx for building Shadow on Linux, plus
         # whatever a shell adds.
         python = extra: pkgs.python3.withPackages (ps:
-          lib.optionals stdenv.isLinux [ ps.networkx ] ++ extra ps);
+          lib.optionals stdenv.hostPlatform.isLinux [ ps.networkx ] ++ extra ps);
 
         common = [
           stable
@@ -65,7 +65,7 @@
         ];
 
         # NAT lab (P0.QA.2) and what Shadow (P0.QA.4) needs to build: Linux only.
-        linuxOnly = lib.optionals stdenv.isLinux [
+        linuxOnly = lib.optionals stdenv.hostPlatform.isLinux [
           pkgs.iproute2
           pkgs.nftables
           pkgs.tayga

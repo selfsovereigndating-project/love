@@ -9,7 +9,7 @@ default: check
 check: fmt lint test doc debt changelog links trace tools-test natlab-test sim-test vectors
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
-ci: check coverage mutants deny machete semver miri book
+ci: check coverage mutants deny vet machete semver miri book
 
 fmt:
     cargo fmt --all -- --check
@@ -67,6 +67,11 @@ deny:
 
 machete:
     cargo machete
+
+# Supply-chain audits (supply-chain/): every dependency is audited, covered by
+# an imported audit, or exempted on the record. --locked uses imports.lock.
+vet:
+    cargo vet --locked
 
 # Public API compatibility against the last release tag; no-op until the first release.
 semver:
