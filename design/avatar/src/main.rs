@@ -60,27 +60,31 @@ fn dist3(a: P3, b: P3) -> f64 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (a.2 - b.2).powi(2)).sqrt()
 }
 
-fn bezier(p: &[(f64, f64); 4], u: f64) -> (f64, f64) {
+fn bezier(pts: &[(f64, f64); 4], u: f64) -> (f64, f64) {
     let v = 1.0 - u;
-    let (a, b, c, d) = (v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u);
-    (
-        a * p[0].0 + b * p[1].0 + c * p[2].0 + d * p[3].0,
-        a * p[0].1 + b * p[1].1 + c * p[2].1 + d * p[3].1,
-    )
+    let weights = [v * v * v, 3.0 * v * v * u, 3.0 * v * u * u, u * u * u];
+    weights
+        .iter()
+        .zip(pts)
+        .fold((0.0, 0.0), |acc, (w, p)| (acc.0 + w * p.0, acc.1 + w * p.1))
 }
 
 /// Heart outline for t in 0..2π: from the top notch down the right side to
 /// the tip, then up the mirrored left side. Half-width 16, y up.
 fn heart(t: f64) -> (f64, f64) {
-    let u = t / (2.0 * PI);
-    let (w, side) = if u <= 0.5 { (2.0 * u, 1.0) } else { (2.0 * (1.0 - u), -1.0) };
-    let (x, y) = if w < 0.5 {
-        bezier(&HALF[0], 2.0 * w)
+    let frac = t / (2.0 * PI);
+    let (along, side) = if frac <= 0.5 {
+        (2.0 * frac, 1.0)
     } else {
-        bezier(&HALF[1], 2.0 * w - 1.0)
+        (2.0 * (1.0 - frac), -1.0)
     };
-    let k = 16.0 / 28.62;
-    (side * k * x, 9.3 - k * y)
+    let pt = if along < 0.5 {
+        bezier(&HALF[0], 2.0 * along)
+    } else {
+        bezier(&HALF[1], 2.0 * along - 1.0)
+    };
+    let scale = 16.0 / 28.62;
+    (side * scale * pt.0, 9.3 - scale * pt.1)
 }
 
 fn inside(curve: &[(f64, f64)], x: f64, y: f64) -> bool {
@@ -310,8 +314,74 @@ fn layout(seed: u64) -> Layout {
     lay
 }
 
+/// Colours for one avatar style.
+struct Style {
+    /// Fill inside the heart outline.
+    fill: &'static str,
+    fill_opacity: f64,
+    /// Outline links and nodes.
+    ink: &'static str,
+    /// Interior links.
+    link: &'static str,
+    /// iOS 1.0 app-icon tile: glossy rounded square behind a white heart.
+    tile: bool,
+}
+
+const FLAT: Style = Style {
+    fill: "#ffd6dc",
+    fill_opacity: 0.55,
+    ink: "url(#r)",
+    link: "#d8364c",
+    tile: false,
+};
+
+const IOS: Style = Style {
+    fill: "#fff",
+    fill_opacity: 0.16,
+    ink: "#fff",
+    link: "#fff",
+    tile: true,
+};
+
+/// iOS tile: background and gloss gradients, rounded-square clip.
+const TILE_DEFS: &str = concat!(
+    r#"<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">"#,
+    r##"<stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/>"##,
+    r##"<stop offset="1" stop-color="#8e0e22"/></linearGradient>"##,
+    r#"<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1">"#,
+    r##"<stop offset="0" stop-color="#fff" stop-opacity="0.42"/>"##,
+    r##"<stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>"##,
+    r#"<clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>"#
+);
+/// iOS tile: background, then the heart group, slightly shrunk.
+const TILE_START: &str = concat!(
+    r#"<g clip-path="url(#tl)"><rect x="16" y="16" width="480" height="480" fill="url(#bg)"/>"#,
+    r#"<g transform="translate(256 262) scale(0.9) translate(-256 -256)">"#
+);
+/// iOS tile: close the heart group, curved gloss over the top half, rim.
+const TILE_END: &str = concat!(
+    "</g>",
+    r#"<path d="M16 16 H496 V230 Q256 300 16 230 Z" fill="url(#gl)"/></g>"#,
+    r##"<rect x="17" y="17" width="478" height="478" rx="83" fill="none" "##,
+    r##"stroke="#5a0614" stroke-opacity="0.35" stroke-width="2"/>"##
+);
+
+/// Polygon through the outline nodes, filled with the style's heart colour.
+fn rim_fill(pts: &[[f64; 3]], st: &Style) -> String {
+    let rim: Vec<String> = pts[..N_RIM]
+        .iter()
+        .map(|p| format!("{},{}", f1(p[0]), f1(p[1])))
+        .collect();
+    format!(
+        r#"<polygon points="{}" fill="{}" fill-opacity="{:.2}"/>"#,
+        rim.join(" "),
+        st.fill,
+        st.fill_opacity
+    )
+}
+
 /// Builds the avatar SVG for `seed`.
-fn render(seed: u64) -> String {
+fn render(seed: u64, st: &Style) -> String {
     let lay = layout(seed);
     let pts = &lay.pts;
     let mut out = String::new();
@@ -342,6 +412,9 @@ fn render(seed: u64) -> String {
         ));
     }
     line("</mask>");
+    if st.tile {
+        line(TILE_DEFS);
+    }
     for &i in &lay.keys {
         line(&format!(
             concat!(
@@ -355,15 +428,20 @@ fn render(seed: u64) -> String {
             lay.rad[i] / KEY_R * 0.8
         ));
     }
-    line(r#"</defs><g mask="url(#gap)">"#);
+    line("</defs>");
+    if st.tile {
+        line(TILE_START);
+    }
+    line(&rim_fill(pts, st));
+    line(r#"<g mask="url(#gap)">"#);
     let mut ordered: Vec<(usize, usize)> = lay.edges.iter().copied().collect();
     ordered.sort_by(|e, g| (pts[e.0][2] + pts[e.1][2]).total_cmp(&(pts[g.0][2] + pts[g.1][2])));
     for (a, b) in ordered {
         let d = lay.near(f64::midpoint(pts[a][2], pts[b][2]));
         let (w, op, col) = if lay.outline.contains(&(a, b)) {
-            (5.0, 1.0, "url(#r)")
+            (5.0, 1.0, st.ink)
         } else {
-            (1.2 + 2.0 * d, 0.3 + 0.5 * d, "#d8364c")
+            (1.2 + 2.0 * d, 0.3 + 0.5 * d, st.link)
         };
         line(&format!(
             r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{col}" stroke-width="{w:.2}" stroke-opacity="{op:.2}" stroke-linecap="round"/>"#,
@@ -383,19 +461,30 @@ fn render(seed: u64) -> String {
             String::new()
         };
         line(&format!(
-            r#"<circle cx="{}" cy="{}" r="{}" fill="url(#r)" fill-opacity="{:.2}"{mask}/>"#,
+            r#"<circle cx="{}" cy="{}" r="{}" fill="{}" fill-opacity="{:.2}"{mask}/>"#,
             f1(pts[i][0]),
             f1(pts[i][1]),
             f1(lay.rad[i]),
+            st.ink,
             0.55 + 0.45 * lay.near(pts[i][2])
         ));
+    }
+    if st.tile {
+        line(TILE_END);
     }
     line("</svg>");
     out
 }
 
 fn main() -> io::Result<()> {
-    let seed = if let Some(arg) = std::env::args().nth(1) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let style = if let Some(i) = args.iter().position(|a| a == "--ios") {
+        args.remove(i);
+        &IOS
+    } else {
+        &FLAT
+    };
+    let seed = if let Some(arg) = args.first() {
         arg.parse().map_err(|e| {
             io::Error::new(io::ErrorKind::InvalidInput, format!("seed {arg:?}: {e}"))
         })?
@@ -405,23 +494,31 @@ fn main() -> io::Result<()> {
             .map_or(0, |d| d.subsec_nanos());
         u64::from(nanos % 1_000_000)
     };
-    io::stdout().write_all(render(seed).as_bytes())?;
+    io::stdout().write_all(render(seed, style).as_bytes())?;
     writeln!(io::stderr(), "seed {seed}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::render;
+    use super::{FLAT, IOS, render};
 
     #[test]
     fn same_seed_same_svg() {
-        assert_eq!(render(31_415), render(31_415));
+        assert_eq!(render(31_415, &FLAT), render(31_415, &FLAT));
     }
 
     #[test]
     fn seven_keyholes_and_seed_comment() {
-        let svg = render(42);
+        let svg = render(42, &FLAT);
         assert!(svg.contains("<!-- seed 42 -->"));
         assert_eq!(svg.matches("<mask id=\"k").count(), 7);
+    }
+
+    #[test]
+    fn ios_style_has_tile_and_gloss() {
+        let svg = render(42, &IOS);
+        assert!(svg.contains(r#"clip-path="url(#tl)""#));
+        assert!(svg.contains(r#"fill="url(#gl)""#));
+        assert!(!render(42, &FLAT).contains("url(#gl)"));
     }
 }

@@ -48,7 +48,9 @@
 <mask id="k23" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(121.8 216.4) scale(0.70)" fill="#000"/></mask>
 <mask id="k28" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(297.3 149.1) scale(0.63)" fill="#000"/></mask>
 <mask id="k32" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(296.3 236.0) scale(0.81)" fill="#000"/></mask>
-</defs><g mask="url(#gap)">
+</defs>
+<polygon points="256.0,141.2 290.7,108.6 337.2,98.5 382.0,114.3 412.8,150.5 425.1,196.9 420.0,244.3 398.9,287.4 369.0,324.9 334.2,358.0 296.2,387.6 255.9,413.5 215.6,387.5 177.6,357.8 142.8,324.7 112.9,287.1 91.9,244.0 86.9,196.6 99.3,150.3 130.2,114.2 175.0,98.5 221.5,108.7" fill="#ffd6dc" fill-opacity="0.55"/>
+<g mask="url(#gap)">
 <line x1="227.7" y1="232.1" x2="266.4" y2="301.1" stroke="#d8364c" stroke-width="1.56" stroke-opacity="0.39" stroke-linecap="round"/>
 <line x1="227.7" y1="232.1" x2="152.4" y2="196.4" stroke="#d8364c" stroke-width="1.65" stroke-opacity="0.41" stroke-linecap="round"/>
 <line x1="334.2" y1="358.0" x2="266.4" y2="301.1" stroke="#d8364c" stroke-width="1.69" stroke-opacity="0.42" stroke-linecap="round"/>
