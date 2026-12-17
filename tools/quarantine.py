@@ -49,8 +49,14 @@ def problems(entries: list[dict], today: dt.date) -> list[str]:
         if not e["issue"] or not e["since"]:
             out.append(f"{e['where']}: a quarantined test names its issue and date: \"flaky #N since YYYY-MM-DD\"")
             continue
-        days = (today - dt.date.fromisoformat(e["since"])).days
-        if days > MAX_DAYS:
+        try:
+            days = (today - dt.date.fromisoformat(e["since"])).days
+        except ValueError:
+            out.append(f"{e['where']}: {e['since']} is not a real date")
+            continue
+        if days < 0:
+            out.append(f"{e['where']}: quarantined since {e['since']}, which is in the future")
+        elif days > MAX_DAYS:
             out.append(f"{e['where']}: quarantined {days} days (issue #{e['issue']}); fix or delete it within {MAX_DAYS}")
     return out
 
@@ -60,7 +66,10 @@ def summary(entries: list[dict], today: dt.date) -> str:
         return "## Quarantined tests\n\nNone.\n"
     rows = ["## Quarantined tests", "", "| Test | Issue | Since | Days |", "|---|---|---|---|"]
     for e in entries:
-        days = (today - dt.date.fromisoformat(e["since"])).days if e["since"] else "?"
+        try:
+            days = (today - dt.date.fromisoformat(e["since"])).days
+        except (TypeError, ValueError):
+            days = "?"
         rows.append(f"| `{e['where']}` | #{e['issue'] or '?'} | {e['since'] or '?'} | {days} |")
     return "\n".join(rows) + "\n"
 

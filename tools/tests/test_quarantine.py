@@ -31,6 +31,13 @@ class Quarantine(unittest.TestCase):
         self.assertEqual(q.problems(entries, TODAY), [])
         self.assertIn("| `core/a.rs:2` | #12 | 2026-12-15 | 2 |", q.summary(entries, TODAY))
 
+    def test_future_and_impossible_dates_fail(self):
+        entries = q.scan({"a.rs": '#[ignore = "flaky #1 since 2027-01-01"]\n#[ignore = "flaky #2 since 2026-02-30"]\n'})
+        errs = q.problems(entries, TODAY)
+        self.assertIn("in the future", errs[0])
+        self.assertIn("not a real date", errs[1])
+        self.assertIn("| ? |", q.summary(entries, TODAY))
+
     def test_empty_summary(self):
         self.assertIn("None.", q.summary([], TODAY))
 
