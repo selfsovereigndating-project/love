@@ -41,7 +41,7 @@
 <circle cx="152.4" cy="196.4" r="9.5" fill="#000"/>
 <circle cx="266.4" cy="301.1" r="8.9" fill="#000"/>
 </mask>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/><stop offset="1" stop-color="#8e0e22"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.42"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient><clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/><stop offset="1" stop-color="#8e0e22"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.75"/><stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient><clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>
 <mask id="k8" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(369.0 324.9) scale(0.73)" fill="#000"/></mask>
 <mask id="k9" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(334.2 358.0) scale(0.73)" fill="#000"/></mask>
 <mask id="k13" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(177.6 357.8) scale(0.73)" fill="#000"/></mask>
