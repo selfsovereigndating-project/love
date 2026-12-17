@@ -41,7 +41,7 @@
 <circle cx="152.4" cy="196.4" r="9.5" fill="#000"/>
 <circle cx="266.4" cy="301.1" r="8.9" fill="#000"/>
 </mask>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/><stop offset="1" stop-color="#8e0e22"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.75"/><stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient><clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/><stop offset="1" stop-color="#8e0e22"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.42"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient><clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>
 <mask id="k8" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(369.0 324.9) scale(0.73)" fill="#000"/></mask>
 <mask id="k9" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(334.2 358.0) scale(0.73)" fill="#000"/></mask>
 <mask id="k13" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(177.6 357.8) scale(0.73)" fill="#000"/></mask>
@@ -50,7 +50,7 @@
 <mask id="k28" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(297.3 149.1) scale(0.63)" fill="#000"/></mask>
 <mask id="k32" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><use href="#kh" transform="translate(296.3 236.0) scale(0.81)" fill="#000"/></mask>
 </defs>
-<g clip-path="url(#tl)"><rect x="16" y="16" width="480" height="480" fill="url(#bg)"/><g transform="translate(256 262) scale(0.9) translate(-256 -256)">
+<g clip-path="url(#tl)"><rect x="16" y="16" width="480" height="480" fill="url(#bg)"/><g transform="translate(256 262) scale(1.15) translate(-256 -256)">
 <polygon points="256.0,141.2 290.7,108.6 337.2,98.5 382.0,114.3 412.8,150.5 425.1,196.9 420.0,244.3 398.9,287.4 369.0,324.9 334.2,358.0 296.2,387.6 255.9,413.5 215.6,387.5 177.6,357.8 142.8,324.7 112.9,287.1 91.9,244.0 86.9,196.6 99.3,150.3 130.2,114.2 175.0,98.5 221.5,108.7" fill="#fff" fill-opacity="0.16"/>
 <g mask="url(#gap)">
 <line x1="227.7" y1="232.1" x2="266.4" y2="301.1" stroke="#fff" stroke-width="1.56" stroke-opacity="0.39" stroke-linecap="round"/>

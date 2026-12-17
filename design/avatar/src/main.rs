@@ -349,14 +349,14 @@ const TILE_DEFS: &str = concat!(
     r##"<stop offset="0" stop-color="#ff6b7d"/><stop offset="0.5" stop-color="#e0283f"/>"##,
     r##"<stop offset="1" stop-color="#8e0e22"/></linearGradient>"##,
     r#"<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1">"#,
-    r##"<stop offset="0" stop-color="#fff" stop-opacity="0.75"/>"##,
-    r##"<stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient>"##,
+    r##"<stop offset="0" stop-color="#fff" stop-opacity="0.42"/>"##,
+    r##"<stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>"##,
     r#"<clipPath id="tl"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>"#
 );
-/// iOS tile: background, then the heart group, slightly shrunk.
+/// iOS tile: background, then the heart group, scaled up to fill the tile.
 const TILE_START: &str = concat!(
     r#"<g clip-path="url(#tl)"><rect x="16" y="16" width="480" height="480" fill="url(#bg)"/>"#,
-    r#"<g transform="translate(256 262) scale(0.9) translate(-256 -256)">"#
+    r#"<g transform="translate(256 262) scale(1.15) translate(-256 -256)">"#
 );
 /// iOS tile: close the heart group, curved gloss over the top half, rim.
 const TILE_END: &str = concat!(
