@@ -134,26 +134,33 @@ shadow-build version="v3.3.0":
     cd target/shadow-src && ./setup build --clean --prefix "$HOME/.local/shadow" && ./setup install
     @echo 'Add Shadow to PATH: export PATH="$HOME/.local/shadow/bin:$PATH"'
 
-# Interim AI security review of the current branch against origin/main, as in
-# CI (ADR-0003, docs/security-review.md). Default: your Claude subscription,
-# with memory, hooks, plugins, MCP servers and user settings off (your global
-# CLAUDE.md and account email still reach the reviewer). `api`: --bare with
-# ANTHROPIC_API_KEY, fully compartmentalised. A heads-up; CI is what counts.
-# Usage: just security-review [subscription|api]
-security-review mode="subscription":
+# Interim AI security review (ADR-0003, docs/security-review.md): reviews the
+# current commit against origin/main on your Claude subscription, from a clean
+# folder with memory, hooks, plugins, MCP servers and user settings off (your
+# global CLAUDE.md and account email still reach the reviewer). When the commit
+# is the head of an open pull request into main, it posts the report there and
+# sets the required status "Security review (interim)"; `just security-review no`
+# only prints.
+# Usage: just security-review [yes|no]
+security-review post="yes":
     #!/usr/bin/env bash
     set -euo pipefail
     repo="$PWD"
     git fetch -q origin main
     base=$(git merge-base origin/main HEAD)
     head=$(git rev-parse HEAD)
-    # Run from an empty folder, with the branch exported (without CLAUDE.md,
-    # AGENTS.md or .claude/) beside it: nothing on the branch is loaded as
-    # settings, hooks or instructions.
+    pr=""
+    if [ "{{post}}" = yes ]; then
+      pr=$(gh pr list --state open --base main --json number,headRefOid -q ".[] | select(.headRefOid == \"$head\") | .number" | head -1)
+      if [ -z "$pr" ]; then echo "No open pull request into main has $head as its head: the report is printed, not posted. Push first, or pass no." >&2; fi
+    fi
+    # Run from an empty folder, with the commit exported (without CLAUDE.md,
+    # AGENTS.md or .claude/) beside it: nothing in it is loaded as settings,
+    # hooks or instructions.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    mkdir -p "$work/run" "$work/head"
-    # The target branch's script; the branch's own copy only while main has no review yet.
+    mkdir -p "$work/run" "$work/head" "$repo/target/security-review"
+    # The target branch's script; the commit's own copy only while main has no review yet.
     if git cat-file -e "$base":.github/workflows/security-review.yml 2>/dev/null; then
       git show "$base":tools/security_review.py > "$work/security_review.py"
     else
@@ -162,17 +169,33 @@ security-review mode="subscription":
     export SECURITY_REVIEW_ROOT="$repo"
     sr="$work/security_review.py"
     out="$work/run/review"
-    if [ "$(python3 "$sr" prepare "$base" "$out" "$head")" != needed ]; then echo "No CODEOWNERS-protected file changed: no second review needed."; exit 0; fi
+    status() {
+      [ -n "$pr" ] || return 0
+      gh api -X POST "repos/{owner}/{repo}/statuses/$head" -f state="$1" -f context="Security review (interim)" -f description="$2" >/dev/null
+      echo "Status on $head: $1 ($2)"
+    }
+    if [ "$(python3 "$sr" prepare "$base" "$out" "$head")" != needed ]; then
+      echo "No CODEOWNERS-protected file changed: no second review needed."
+      status success "No protected file changed"
+      exit 0
+    fi
     python3 "$sr" export "$head" "$work/head"
-    prompt="Read review/brief.md and follow it exactly. Review the change in review/diff.patch; the protected files it touches are listed in review/files.txt. The repository as the branch leaves it is in $work/head: read the code, specifications and documents there. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
-    args=(-p "$prompt" --output-format json --json-schema "$(cat "$out/schema.json")" --no-session-persistence --max-turns 40
-          --allowedTools "Read(./**)" "Read(/$work/head/**)" --disallowedTools Bash Edit Write WebFetch WebSearch --add-dir "$work/head")
+    prompt="Read review/brief.md and follow it exactly. Review the change in review/diff.patch; the protected files it touches are listed in review/files.txt. The repository as the commit leaves it is in $work/head: read the code, specifications and documents there. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
+    # Only path-scoped Read rules: a bare Grep or Glob permission would let
+    # the reviewer search the whole machine.
     cd "$work/run"
-    case "{{mode}}" in
-      subscription) CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude "${args[@]}" --setting-sources project --strict-mcp-config < /dev/null > raw.json ;;
-      api) : "${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY for api mode}"; claude "${args[@]}" --bare < /dev/null > raw.json ;;
-      *) echo "mode is subscription or api" >&2; exit 2 ;;
-    esac
-    mkdir -p "$repo/target/security-review"
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude -p "$prompt" --output-format json --json-schema "$(cat "$out/schema.json")" \
+      --no-session-persistence --max-turns 40 --setting-sources project --strict-mcp-config \
+      --allowedTools "Read(./**)" "Read(/$work/head/**)" --disallowedTools Bash Edit Write WebFetch WebSearch \
+      --add-dir "$work/head" < /dev/null > raw.json
     python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); json.dump(r.get("structured_output") or {}, open(sys.argv[2],"w")); print("cost_usd", r.get("total_cost_usd"), "turns", r.get("num_turns"), file=sys.stderr)' raw.json "$repo/target/security-review/result.json"
-    python3 "$sr" report "$repo/target/security-review/result.json" | tee "$repo/target/security-review/report.md"
+    cd "$repo"
+    set +e
+    python3 "$sr" report target/security-review/result.json > target/security-review/report.md
+    verdict=$?
+    set -e
+    printf '\n<sub>Local review of %s on the maintainer'"'"'s subscription (`just security-review`).</sub>\n' "$head" >> target/security-review/report.md
+    cat target/security-review/report.md
+    if [ -n "$pr" ]; then gh pr comment "$pr" --body-file target/security-review/report.md >/dev/null && echo "Report posted on pull request $pr."; fi
+    if [ "$verdict" = 0 ]; then status success "Local review passed"; else status failure "Blocking findings: see the report on the pull request"; fi
+    exit "$verdict"

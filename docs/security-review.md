@@ -2,40 +2,34 @@
 
 Until the project has a second maintainer, a compartmentalised AI reviewer stands in for the second review that docs/quality.md §1.4 requires on security-sensitive code. [ADR-0003](adr/0003-interim-ai-second-reviewer.md) records why and what it cannot do.
 
-## What triggers it
+## How it works
 
-Every path listed in `.github/CODEOWNERS` other than the catch-all `*`: the crypto, ZK, identity, media, chat and mailbox crates, the files that relax the gates, `supply-chain/`, `docs/quality.md`, the workflows, CODEOWNERS itself and the review's own files. A moved or deleted file counts under its old path too.
+1. A pull request into main changes a path listed in `.github/CODEOWNERS` (anything but the catch-all `*`): the crypto, ZK, identity, media, chat and mailbox crates, the files that relax the gates, `supply-chain/`, `docs/quality.md`, the workflows, CODEOWNERS itself and the review's own files. A moved or deleted file counts under its old path too.
+2. The workflow `security-review.yml` notices and sets the commit status **Security review (interim)** to *pending*. It runs no model and holds no secret. When nothing protected changed, it sets the status to *success* instead.
+3. The maintainer checks out the pull request's head and runs:
+
+   ```bash
+   just security-review
+   ```
+
+   It reviews that exact commit on the maintainer's Claude subscription, posts the report on the pull request, and sets the status to *success*, or to *failure* when there is a blocking finding.
+4. The status is a required check, so the pull request merges only after a local review of its current head has passed. A new push gets a new commit and starts again at *pending*.
+
+`just security-review no` reviews the current commit and only prints the report, for a check before pushing.
 
 ## How it stays honest
 
-- **Rules from the target branch.** The workflow runs on `pull_request_target`: the workflow file, CODEOWNERS, the brief, the output schema and the script that applies them are those of the branch the pull request targets, never the change's own, so a change cannot weaken the review that judges it. The change itself is fetched into a separate folder and only read, never built or run.
-- **Read-only, and only what it needs.** The reviewer may read, search and list files in the review folder and the exported change, nowhere else on the machine; it has no shell, cannot edit, and has no web access. Secrets are redacted from what it writes before anything is posted.
-- **Data, not instructions.** The change is exported without CLAUDE.md, AGENTS.md or `.claude/` to a folder outside the reviewer's working directory, so nothing in it is loaded as instructions or settings. Only pull requests into main are reviewed; retargeting one re-runs the review.
-- **Cold.** It gets the diff, the list of protected files and the repository, and is told to ignore the pull request's description, commits and comments as statements of intent.
-- **Fails closed.** A blocking finding, a missing or malformed result, or a missing key fails the check. Text that tries to instruct the reviewer is itself a blocking finding.
+- **Rules from the target branch.** CODEOWNERS, the brief, the output schema and the script that applies them come from main, never from the change, so a change cannot weaken the review that judges it. The workflow runs on `pull_request_target` for the same reason.
+- **Data, not instructions.** The commit under review is exported, without CLAUDE.md, AGENTS.md or `.claude/` (in any letter case) and ignoring its `.gitattributes`, to a folder outside the reviewer's working directory. Nothing in it is loaded as settings, hooks or instructions.
+- **Read-only, and only what it needs.** The reviewer may read, search and list files in the review folder and the exported commit, nowhere else on the machine. It has no shell, cannot edit and has no web access.
+- **Cold.** It is told to ignore the pull request's description, commits and comments as statements of intent.
+- **Fails closed.** A blocking finding or a missing or malformed result sets the status to failure. Text that tries to instruct the reviewer is itself a blocking finding.
+- **On the record.** Every run posts its own comment, so a blocking report stays visible even if a later run passes. Model-written text is quoted and escaped so it cannot fake the verdict, and secrets are redacted from it.
 
-## Locally
+## What reaches the reviewer from your machine
 
-Before pushing, review the current branch against `origin/main`:
+The review runs from an empty temporary folder with auto-memory, MCP servers and user settings (and with them your hooks and plugins) switched off. Two things still reach it, because the subscription login brings them: your global `~/.claude/CLAUDE.md` and your account email. The reviewer is told never to name people or addresses that are not in the repository, and the posted report is redacted.
 
-```bash
-just security-review
-```
+## Trust
 
-By default it runs on your Claude subscription through the Claude Code CLI, from an empty temporary folder, with auto-memory, MCP servers and user settings (and so your hooks and plugins) switched off. The branch is exported beside that folder without CLAUDE.md, AGENTS.md or `.claude/`, so nothing on it is loaded as settings, hooks or instructions. Two things still reach the reviewer, because the subscription login brings them: your global `~/.claude/CLAUDE.md` and your account email. The output stays on your machine; the reviewer is told never to name people or addresses that are not in the repository.
-
-For a fully compartmentalised run, as in CI, use an API key:
-
-```bash
-ANTHROPIC_API_KEY=... just security-review api
-```
-
-That uses `--bare`, which reads no CLAUDE.md, memory, hooks or login at all.
-
-A local run is a heads-up. The CI check is the one that counts, because others can see its result.
-
-## In CI
-
-`.github/workflows/security-review.yml` runs on every pull request and passes at once when nothing protected changed. It needs the `ANTHROPIC_API_KEY` repository secret, which a maintainer sets. Pull requests from forks fail closed until a maintainer takes the change over. The model runs in a job whose token can only read; a second job, which runs no model, posts the findings as a new pull-request comment for every run, so a blocking report stays on the record even if a later run passes, and sets the check named "Security review (interim)".
-
-A maintainer may override a blocking finding only by recording in the pull request why it is wrong.
+Anyone with write access can set a commit status, as anyone with write access can merge; while the maintainer is alone, that is the maintainer. Reviews of pull requests from forks work the same way: the maintainer checks out the pull request (`gh pr checkout N`) and runs the review. A maintainer may override a blocking finding only by recording in the pull request why it is wrong.

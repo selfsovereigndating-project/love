@@ -12,16 +12,13 @@ Inventing a second account that approves would satisfy GitHub's counter while de
 
 ## Decision
 
-Until a second human maintainer joins, an AI reviewer stands in for the second review, as a **required check**, not as an approval:
+Until a second human maintainer joins, an AI reviewer stands in for the second review, as a **required check**, not as an approval. It runs on the maintainer's machine, on their Claude subscription; no API key or other secret is stored in GitHub.
 
-- The workflow `security-review.yml` runs on every pull request. When no file protected by CODEOWNERS changed, it passes at once.
-- When protected files changed, Claude reviews the change with read-only tools (`Read`, `Grep`, `Glob`; no shell, no edits, no web) and returns findings in a fixed JSON format (`.github/security-review/schema.json`).
-- **Compartmentalised:** the reviewer gets the diff, the list of protected files and read access to the repository, and a brief (`.github/security-review/brief.md`). It is told to ignore the pull request's description, commit messages and comments as statements of intent, and it never sees the author's conversation or reasoning.
-- **Rules from the base commit:** CODEOWNERS, the brief, the schema and the script that applies them come from the target branch, so a change cannot weaken the review that judges it. Moved files count under their old path.
-- Its findings are posted on the pull request. A `blocking` finding fails the check; so does a missing or malformed result (fail closed).
-- Any text that tries to instruct the reviewer is itself a blocking finding.
-- The workflow uses `pull_request_target`, so it runs as it is on the target branch; the pull request's code is fetched into a separate folder and only read, never built, run or used as the working directory, and no credentials are persisted. Pull requests from forks fail closed until a maintainer takes the change over.
-- `just security-review` runs the same review locally before a push: on the maintainer's Claude subscription by default, where the global CLAUDE.md and account email still reach the reviewer, or fully compartmentalised with an API key (docs/security-review.md).
+- The workflow `security-review.yml` runs on every pull request. It runs no model. When no file protected by CODEOWNERS changed, it sets the commit status "Security review (interim)" to success; otherwise to pending.
+- The maintainer runs `just security-review` on the pull request's head. Claude reviews that commit with read-only tools limited to the review folder and the exported commit, under a brief (`.github/security-review/brief.md`), and returns findings in a fixed JSON format (`.github/security-review/schema.json`). The recipe posts the report on the pull request and sets the status to success, or to failure on a blocking finding or a missing result (fail closed).
+- **Compartmentalised:** the review runs from an empty folder with memory, hooks, plugins, MCP servers and user settings off; the commit is exported without CLAUDE.md, AGENTS.md or `.claude/` and read as data. The reviewer is told to ignore the pull request's description, commits and comments as statements of intent, and never sees the author's conversation or reasoning. The maintainer's global CLAUDE.md and account email still reach it, because the subscription login brings them.
+- **Rules from the target branch:** CODEOWNERS, the brief, the schema and the script come from main, in the workflow (`pull_request_target`) and in the recipe, so a change cannot weaken the review that judges it. Moved files count under their old path.
+- Any text that tries to instruct the reviewer is itself a blocking finding. Every run posts its own comment.
 - The human maintainer still reviews and approves every pull request. A maintainer may override a blocking finding only by recording, in the pull request, why it is wrong.
 
 ## Consequences
@@ -29,5 +26,7 @@ Until a second human maintainer joins, an AI reviewer stands in for the second r
 - Security-sensitive changes get a second, independent-context reading before they merge, and a recorded verdict.
 - **Weaker than a second human.** The reviewer belongs to the same model family that often writes the code, so its blind spots correlate with the author's. It can miss design-level flaws that need knowledge outside the repository, and it can be wrong with confidence.
 - **Prompt injection** is a standing risk: a change can carry text aimed at the reviewer. Read-only tools, a fixed output format, the rule that instructions are findings, and failing closed limit the damage, but do not remove it.
-- Each review costs API usage, paid through the `ANTHROPIC_API_KEY` repository secret that the maintainer sets.
+- Each review uses the maintainer's subscription (about half a dollar of usage per run). No secret is stored in GitHub.
+- **Trust in the status:** anyone with write access can set a commit status, as anyone with write access can merge. While the maintainer is alone this adds no new party; with a second maintainer the ADR is revisited anyway.
+- A review waits for the maintainer to run it; pull requests that touch protected paths do not merge unattended.
 - **Exit:** when a second maintainer joins, the main ruleset requires two approvals for CODEOWNERS paths, and this check is either removed or kept as an extra layer; that choice gets its own ADR update.
