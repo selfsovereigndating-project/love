@@ -1,0 +1,1 @@
+NAT lab in `sim/natlab/`: full-cone, restricted, port-restricted, parity-preserving, symmetric, CGNAT and IPv6-only with NAT64 topologies built from Linux namespaces and nftables. A probe checks each one's mapping, filtering, port assignment and hairpinning in CI.

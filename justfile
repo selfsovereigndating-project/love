@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt changelog links trace tools-test vectors
+check: fmt lint test doc debt changelog links trace tools-test natlab-test vectors
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny machete semver miri book
@@ -98,3 +98,11 @@ app-gen:
 app-web:
     cd app && flutter_rust_bridge_codegen build-web --release --wasm-pack-rustup-toolchain {{nightly}}
     cd app && flutter build web
+
+# Unit tests for the NAT lab probe (no root needed).
+natlab-test:
+    python3 -m unittest discover -s sim/natlab/tests
+
+# NAT lab (sim/natlab/README.md): every topology, checked. Linux and root only.
+natlab:
+    sudo sim/natlab/natlab.sh check-all
