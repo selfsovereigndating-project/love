@@ -5,7 +5,9 @@ Reads app/coverage/lcov.info (from `flutter test --coverage`) and fails unless
 every line of the app's own Dart code is covered. Generated files (the
 flutter_rust_bridge glue) are skipped; anything else that cannot be covered by
 unit tests needs an entry in coverage-exclusions.toml whose path starts with
-app/, with a reason and what covers it instead. Dart's lcov has line coverage
+app/, with a reason and what covers it instead. Only files under lib/src/rust/
+can count as generated, and every skip is printed. A file under lib/ that no
+test loads never reaches lcov; it counts as wholly uncovered. Dart's lcov has line coverage
 only, so branches are held to account by the line gate and by review.
 Run: python3 tools/dart_coverage_gate.py [app/coverage/lcov.info]
 """
@@ -16,10 +18,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 GENERATED_MARKERS = ("@generated", "automatically generated")
+GENERATED_DIR = "lib/src/rust/"
 HEADER_LINES = 5
 
 
 def is_generated(path: Path) -> bool:
+    """Generated bridge glue: under lib/src/rust/ and marked so in its header."""
+    if not path.relative_to(APP).as_posix().startswith(GENERATED_DIR):
+        return False
     try:
         head = path.read_text(errors="replace").splitlines()[:HEADER_LINES]
     except OSError:
@@ -57,9 +63,13 @@ def exclusions(toml_text: str) -> dict[str, dict]:
     return out
 
 
-def gate(files: dict[str, dict[int, int]], excluded: dict[str, dict], generated) -> list[str]:
-    """Problems found; empty when the gate passes."""
+def gate(files: dict[str, dict[int, int]], excluded: dict[str, dict], generated, sources=()) -> list[str]:
+    """Problems found; empty when the gate passes. `sources` lists every Dart
+    file of the app's own code; one missing from lcov was never loaded."""
     problems = []
+    for name in sorted(set(sources) - set(files)):
+        if name not in excluded and not generated(name):
+            problems.append(f"{name}: no test loads it, so none of it is covered")
     for name, lines in sorted(files.items()):
         if name in excluded or generated(name):
             continue
@@ -77,7 +87,11 @@ def main(argv: list[str]) -> int:
     excluded = exclusions((ROOT / "coverage-exclusions.toml").read_text())
     for name, item in excluded.items():
         print(f"excluded: app/{name}: {item['reason']} (covered by {item['covered_by']})")
-    problems = gate(parse_lcov(lcov.read_text()), excluded, lambda name: is_generated(APP / name))
+    sources = [p.relative_to(APP).as_posix() for p in (APP / "lib").rglob("*.dart")]
+    for name in sorted(sources):
+        if is_generated(APP / name):
+            print(f"skipped as generated: app/{name}")
+    problems = gate(parse_lcov(lcov.read_text()), excluded, lambda name: is_generated(APP / name), sources)
     for p in problems:
         print(f"error: app/{p}", file=sys.stderr)
     if problems:

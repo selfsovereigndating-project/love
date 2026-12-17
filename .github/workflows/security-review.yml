@@ -1,6 +1,6 @@
 # Interim second review for security-sensitive code (ADR-0003,
 # docs/security-review.md). The review itself runs on the maintainer's
-# machine, on their Claude subscription (`just security-review`), and sets
+# machine, on their Claude subscription (`just security-review N`), and sets
 # the commit status "Security review (interim)" on the pull request's head.
 # This workflow runs no model and holds no secret. It only decides whether
 # a review is needed:
@@ -9,13 +9,16 @@
 # - otherwise: it sets it to pending, so the pull request cannot merge until
 #   a local review of this exact commit has passed.
 #
-# `pull_request_target` runs this file and its script as they are on the
-# target branch, so a pull request cannot change how its scope is decided.
-# The pull request's code is only read by git, never checked out, built or
-# run, and credentials are not persisted.
+# It runs on `pull_request` (GitHub blocks `pull_request_target` on public
+# repositories by default). The rules and the script still come from the
+# target branch; the pull request's code is only read by git, never checked
+# out, built or run. Someone with write access could edit this file on a
+# branch to fake a pass, as they could set the status directly: the trust
+# ADR-0003 accepts. Pull requests from forks get a read-only token, set no
+# status, and wait for the maintainer's local review.
 name: Security review
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
@@ -38,6 +41,7 @@ jobs:
       TARGET: ${{ github.event.pull_request.base.ref }}
       DEFAULT: ${{ github.event.repository.default_branch }}
       GH_TOKEN: ${{ github.token }}
+      FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - name: Check out the target branch (trusted)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -52,6 +56,10 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD" \
               -f state="$1" -f context="Security review (interim)" -f description="$2" >/dev/null
           }
+          if [ "$FROM_FORK" = true ]; then
+            echo "A pull request from a fork: no status from here. The maintainer runs \`just security-review $PR\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$TARGET" != "$DEFAULT" ]; then
             status failure "Only pull requests into $DEFAULT are reviewed"; exit 1
           fi

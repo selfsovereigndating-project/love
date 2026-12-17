@@ -27,6 +27,18 @@ class Gate(unittest.TestCase):
     def test_exclusion_and_generated_pass(self):
         self.assertEqual(g.gate(g.parse_lcov(LCOV), {"lib/a.dart": {}}, lambda n: n == "lib/gen.dart"), [])
 
+    def test_file_no_test_loads_fails(self):
+        problems = g.gate(g.parse_lcov(LCOV), {"lib/a.dart": {}}, lambda n: n == "lib/gen.dart",
+                          ["lib/a.dart", "lib/b.dart", "lib/lonely.dart"])
+        self.assertEqual(problems, ["lib/lonely.dart: no test loads it, so none of it is covered"])
+
+    def test_marker_outside_the_bridge_folder_is_not_generated(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=g.APP / "lib") as d:
+            f = Path(d) / "x.dart"
+            f.write_text("// @generated\n")
+            self.assertFalse(g.is_generated(f))
+
     def test_exclusions_need_reason_and_cover(self):
         with self.assertRaises(ValueError):
             g.exclusions('[[exclude]]\npath = "app/lib/x.dart"\nreason = "r"\n')
