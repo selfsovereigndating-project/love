@@ -1,9 +1,13 @@
 {
+  // Built from the flake (docs/dev-environment.md): the same tools as `nix develop`.
   "name": "Love",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
     "ghcr.io/devcontainers/features/nix:1": { "extraNixConfig": "experimental-features = nix-command flakes" }
   },
+  // The NAT lab needs network namespaces: run it with `sudo` inside.
+  "runArgs": ["--cap-add=NET_ADMIN"],
+  "onCreateCommand": "nix develop --command true",
   "postCreateCommand": "nix develop --command just check",
-  "customizations": { "vscode": { "extensions": ["rust-lang.rust-analyzer", "mkhl.direnv"] } }
+  "customizations": { "vscode": { "extensions": ["rust-lang.rust-analyzer", "mkhl.direnv", "Dart-Code.flutter"] } }
 }

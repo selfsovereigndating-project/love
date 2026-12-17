@@ -12,7 +12,7 @@
 
 ## Running
 
-Shadow 3.x needs Linux on x86-64 (Ubuntu 22.04 or 24.04 are supported); build it with Shadow's own instructions and put its `bin` on `PATH`. Then:
+Shadow 3.x needs Linux on x86-64 (Ubuntu 22.04 or 24.04 are supported). It is not in nixpkgs, so in the dev shell build the pinned version with `just shadow-build` and put `~/.local/shadow/bin` on `PATH`. Then:
 
 ```bash
 sim/shadow/run.sh

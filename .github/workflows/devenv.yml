@@ -1,0 +1,64 @@
+# The one-command environment (P0.QA.5, docs/dev-environment.md): a fresh
+# Linux and macOS machine, and the devcontainer, reach a green `just check`
+# through the flake. Runs when the environment changes, weekly, and on demand.
+name: Dev environment
+on:
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - .devcontainer/**
+      - lefthook.yml
+      - justfile
+      - rust-toolchain.toml
+      - .github/workflows/devenv.yml
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: devenv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix:
+    name: nix develop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: cachix/install-nix-action@v32
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - run: nix develop --command just check
+
+  devcontainer:
+    name: devcontainer
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          runCmd: nix develop --command just check
+
+  report:
+    name: Open an issue on a failed scheduled run
+    needs: [nix, devcontainer]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Weekly: dev environment check failed ($(date -u +%F))" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

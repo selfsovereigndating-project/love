@@ -79,6 +79,7 @@ miri:
 # Flutter shell in app/ (docs/quality.md §1.2): format, strict analysis,
 # widget tests with coverage, and the Rust bridge's own tests and lints.
 app:
+    cd app && flutter pub get
     cd app && dart format --output=none --set-exit-if-changed lib test integration_test
     cd app && flutter analyze --fatal-infos
     cd app && flutter test --coverage
@@ -119,3 +120,11 @@ sim-test:
 # Shadow simulation (sim/shadow/README.md). Linux x86-64 with Shadow on PATH.
 shadow *scenario:
     sim/shadow/run.sh {{scenario}}
+
+# Build Shadow (not in nixpkgs) from its pinned tag into ~/.local/shadow, using
+# the dev shell's compilers. Linux x86-64 only; keep the tag in step with
+# .github/workflows/shadow.yml.
+shadow-build version="v3.3.0":
+    rm -rf target/shadow-src && git clone --depth 1 --branch {{version}} https://github.com/shadow/shadow.git target/shadow-src
+    cd target/shadow-src && ./setup build --clean --prefix "$HOME/.local/shadow" && ./setup install
+    @echo 'Add Shadow to PATH: export PATH="$HOME/.local/shadow/bin:$PATH"'
