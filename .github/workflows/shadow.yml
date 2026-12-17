@@ -25,8 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y cmake findutils libclang-dev libc-dbg libglib2.0-0 libglib2.0-dev make netbase python3 python3-networkx xz-utils util-linux gcc g++
+      # Restore and save separately, so a built Shadow is cached even when the
+      # simulation then fails.
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.local/shadow
           key: shadow-${{ env.SHADOW_VERSION }}-ubuntu-24.04
@@ -34,6 +36,11 @@ jobs:
         run: |
           git clone --depth 1 --branch "$SHADOW_VERSION" https://github.com/shadow/shadow.git /tmp/shadow-src
           cd /tmp/shadow-src && ./setup build --clean --prefix "$HOME/.local/shadow" && ./setup install
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.local/shadow
+          key: shadow-${{ env.SHADOW_VERSION }}-ubuntu-24.04
       - run: echo "$HOME/.local/shadow/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: sim/node }

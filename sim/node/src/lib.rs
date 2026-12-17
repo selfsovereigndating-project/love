@@ -9,6 +9,9 @@ use std::io::{self, Write};
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::time::{Duration, Instant};
 
+/// Pause between reads when no datagram is waiting.
+const POLL: Duration = Duration::from_millis(1);
+
 /// A datagram between two nodes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Message {
@@ -122,7 +125,9 @@ impl Report {
 /// Fails on socket errors, or with `TimedOut` if the deadline passes first.
 pub fn run(config: &Config, out: &mut impl Write) -> io::Result<Report> {
     let socket = UdpSocket::bind(&config.bind)?;
-    socket.set_read_timeout(Some(Duration::from_millis(50)))?;
+    // Non-blocking with a short sleep, not a read timeout: Shadow does not
+    // support SO_RCVTIMEO, and under Shadow the sleep is simulated time.
+    socket.set_nonblocking(true)?;
     let start = Instant::now();
     let mut sent: Vec<Instant> = Vec::new();
     let mut next_ping = start;
@@ -150,12 +155,8 @@ pub fn run(config: &Config, out: &mut impl Write) -> io::Result<Report> {
         }
         let (n, from) = match socket.recv_from(&mut buf) {
             Ok(got) => got,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(POLL);
                 continue;
             }
             Err(e) => return Err(e),
@@ -277,7 +278,13 @@ mod tests {
         assert_eq!(report.rtts.len(), 3);
         assert_eq!(other.join().unwrap().rtts.len(), 3);
         let text = String::from_utf8(out).unwrap();
-        assert!(text.contains("pong seq=0 "), "{text}");
+        // A ping sent before the peer has bound is lost, so pongs may start
+        // after seq 0; three must arrive all the same.
+        assert_eq!(
+            text.lines().filter(|l| l.starts_with("pong seq=")).count(),
+            3,
+            "{text}"
+        );
         assert!(
             text.lines().last().unwrap().starts_with("done pongs=3 "),
             "{text}"
