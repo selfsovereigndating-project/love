@@ -1,0 +1,1 @@
+Flutter shell in `app/` for iOS, Android, macOS, Windows, Linux and the web. It loads `love-ffi` through flutter_rust_bridge and shows the core's version. CI runs strict analysis, widget tests and integration tests against the real core; macOS and the iOS simulator run nightly.

@@ -1,0 +1,22 @@
+PODS:
+  - Flutter (1.0.0)
+  - love_bridge (0.0.1):
+    - Flutter
+
+DEPENDENCIES:
+  - Flutter (from `Flutter`)
+  - love_bridge (from `.symlinks/plugins/love_bridge/ios`)
+
+EXTERNAL SOURCES:
+  Flutter:
+    :path: Flutter
+  love_bridge:
+    :path: ".symlinks/plugins/love_bridge/ios"
+
+SPEC CHECKSUMS:
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  love_bridge: 5659052b2dae883b13e5bf6c47aeb084e444a00f
+
+PODFILE CHECKSUM: 3ba3a73b1b12adcf321a227a745625fe0888cc82
+
+COCOAPODS: 1.17.0

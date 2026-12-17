@@ -41,6 +41,29 @@ jobs:
             --title "Nightly: macOS tests failed ($(date -u +%F))" \
             --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+  app-apple:
+    name: App (macOS and iOS simulator)
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.50.1", channel: stable, cache: true }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/rust }
+      - run: cd app && flutter test integration_test -d macos
+      - run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$udid"
+          cd app && flutter test integration_test -d "$udid"
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
+            --title "Nightly: app on macOS or iOS failed ($(date -u +%F))" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   build-ios-sim:
     name: Build (iOS simulator)
     runs-on: macos-latest
