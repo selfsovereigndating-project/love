@@ -1,11 +1,16 @@
-# Interim second reviewer for security-sensitive code (ADR-0003, quality.md
-# §1.4). Runs on every pull request so its check can be required: it passes
-# at once when no CODEOWNERS-protected file changed. It uses `pull_request`,
-# never `pull_request_target`, so pull requests from forks get no secret and
-# fail closed until a maintainer takes the change over.
+# Interim second reviewer for security-sensitive code (ADR-0003,
+# docs/security-review.md). Runs on every pull request so its check can be
+# required: it passes at once when no CODEOWNERS-protected file changed.
+#
+# `pull_request_target` runs this file and its helpers as they are on the
+# target branch, so a pull request cannot rewrite the review that judges it.
+# The pull request's code is only ever read as data: it is fetched into
+# target/head, never built, run or used as the working directory, and
+# credentials are not persisted. Pull requests from forks fail closed until
+# a maintainer takes the change over.
 name: Security review
 on:
-  pull_request:
+  pull_request_target:
 permissions:
   contents: read
 concurrency:
@@ -20,40 +25,52 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-      id-token: write
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      PR: ${{ github.event.pull_request.number }}
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+      - name: Check out the target branch (trusted)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the pull request as data
+        run: |
+          git fetch --no-tags origin "+refs/pull/$PR/head:refs/remotes/pr/head"
+          test "$(git rev-parse refs/remotes/pr/head)" = "$HEAD"
+          git worktree add --detach target/head "$HEAD"
 
       - name: Find protected files in the change
         id: scope
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          mkdir -p target/security-review
-          git diff --name-only "$BASE"...HEAD > target/security-review/changed.txt
-          xargs -a target/security-review/changed.txt -d '\n' python3 tools/security_review.py scope > target/security-review/files.txt
-          if [ -s target/security-review/files.txt ]; then
-            git diff "$BASE"...HEAD > target/security-review/diff.patch
-            echo "needed=true" >> "$GITHUB_OUTPUT"
+          needed=$(python3 tools/security_review.py prepare "$BASE" target/security-review "$HEAD")
+          echo "needed=$([ "$needed" = needed ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$needed" = needed ]; then
             { echo "Protected files changed:"; sed 's/^/- /' target/security-review/files.txt; } >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "needed=false" >> "$GITHUB_OUTPUT"
             echo "No CODEOWNERS-protected file changed: no second review needed." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Refuse without a key
-        if: steps.scope.outputs.needed == 'true' && env.HAS_KEY != 'true'
+      - name: Refuse forks and a missing key
+        if: steps.scope.outputs.needed == 'true'
         env:
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          echo "::error::Protected files changed but ANTHROPIC_API_KEY is not available (a fork, or the secret is not set). A maintainer must take the change over."
-          exit 1
+          if [ "$FROM_FORK" = true ]; then
+            echo "::error::Protected files changed in a pull request from a fork. A maintainer must take the change over."; exit 1
+          fi
+          if [ "$HAS_KEY" != true ]; then
+            echo "::error::Protected files changed but the ANTHROPIC_API_KEY secret is not set."; exit 1
+          fi
 
       - name: Load the output schema
         id: schema
         if: steps.scope.outputs.needed == 'true'
-        run: echo "json=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' .github/security-review/schema.json)" >> "$GITHUB_OUTPUT"
+        run: echo "json=$(cat target/security-review/schema.json)" >> "$GITHUB_OUTPUT"
 
       - name: Review
         id: review
@@ -63,9 +80,11 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
           prompt: |
-            Read .github/security-review/brief.md and follow it exactly. Review the change in
+            Read target/security-review/brief.md and follow it exactly. Review the change in
             target/security-review/diff.patch; the protected files it touches are listed in
-            target/security-review/files.txt. Return your result in the required JSON format.
+            target/security-review/files.txt. The repository as the pull request leaves it is
+            in target/head: read the code, specifications and documents there. Return your
+            result in the required JSON format.
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 40
@@ -78,7 +97,6 @@ jobs:
         env:
           RESULT: ${{ steps.review.outputs.structured_output }}
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           printf '%s' "$RESULT" > target/security-review/result.json
           set +e
@@ -86,5 +104,5 @@ jobs:
           status=$?
           set -e
           cat target/security-review/report.md >> "$GITHUB_STEP_SUMMARY"
-          gh pr comment "$PR" --body-file target/security-review/report.md --edit-last --create-if-none
+          gh pr comment "$PR" -R "$GITHUB_REPOSITORY" --body-file target/security-review/report.md --edit-last --create-if-none
           exit $status

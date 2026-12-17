@@ -133,3 +133,30 @@ shadow-build version="v3.3.0":
     rm -rf target/shadow-src && git clone --depth 1 --branch {{version}} https://github.com/shadow/shadow.git target/shadow-src
     cd target/shadow-src && ./setup build --clean --prefix "$HOME/.local/shadow" && ./setup install
     @echo 'Add Shadow to PATH: export PATH="$HOME/.local/shadow/bin:$PATH"'
+
+# Interim AI security review of the current branch against origin/main, as in
+# CI (ADR-0003, docs/security-review.md). Default: your Claude subscription,
+# with memory, hooks, plugins, MCP servers and user settings off (your global
+# CLAUDE.md and account email still reach the reviewer). `api`: --bare with
+# ANTHROPIC_API_KEY, fully compartmentalised. A heads-up; CI is what counts.
+# Usage: just security-review [subscription|api]
+security-review mode="subscription":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=target/security-review
+    git fetch -q origin main
+    base=$(git merge-base origin/main HEAD)
+    sr="$(mktemp -d)/security_review.py"
+    git show "$base":tools/security_review.py > "$sr" 2>/dev/null || cp tools/security_review.py "$sr"
+    export SECURITY_REVIEW_ROOT="$PWD"
+    if [ "$(python3 "$sr" prepare "$base" "$out")" != needed ]; then echo "No CODEOWNERS-protected file changed: no second review needed."; exit 0; fi
+    prompt="Read $out/brief.md and follow it exactly. Review the change in $out/diff.patch; the protected files it touches are listed in $out/files.txt. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
+    args=(-p "$prompt" --output-format json --json-schema "$(cat "$out/schema.json")" --no-session-persistence --max-turns 40
+          --allowedTools Read Grep Glob --disallowedTools Bash Edit Write WebFetch WebSearch)
+    case "{{mode}}" in
+      subscription) CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude "${args[@]}" --setting-sources project --strict-mcp-config > "$out/raw.json" ;;
+      api) : "${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY for api mode}"; claude "${args[@]}" --bare > "$out/raw.json" ;;
+      *) echo "mode is subscription or api" >&2; exit 2 ;;
+    esac
+    python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); json.dump(r.get("structured_output") or {}, open(sys.argv[2],"w"))' "$out/raw.json" "$out/result.json"
+    python3 "$sr" report "$out/result.json"

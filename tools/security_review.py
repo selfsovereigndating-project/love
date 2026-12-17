@@ -1,16 +1,26 @@
 #!/usr/bin/env python3
 """Interim AI security review helpers (ADR-0003, .github/workflows/security-review.yml).
 
+  prepare BASE OUT [HEAD]  write OUT/files.txt (protected files changed from
+                           BASE to HEAD), OUT/diff.patch, OUT/brief.md,
+                           OUT/schema.json; print "needed" or "none"
   scope FILE...            print the changed files that CODEOWNERS protects
   report OUTPUT.json       render the reviewer's structured output as Markdown
                            and exit 1 if any finding is blocking
+
+The rules (CODEOWNERS, brief, schema, and in CI this script itself) come from
+BASE, never from the change under review, so a change cannot weaken the review
+that judges it. Only when BASE predates the review do they come from HEAD.
 """
 import fnmatch
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# The local recipe runs the base commit's copy of this script from outside the checkout.
+ROOT = Path(os.environ.get("SECURITY_REVIEW_ROOT") or Path(__file__).resolve().parents[1])
 SEVERITIES = ("blocking", "major", "minor")
 
 
@@ -42,6 +52,40 @@ def scope(files: list[str], codeowners: str) -> list[str]:
     return [f for f in files if is_protected(f, patterns)]
 
 
+def git(*args: str) -> bytes:
+    return subprocess.run(["git", "-c", "core.quotePath=off", *args], cwd=ROOT, check=True, capture_output=True).stdout
+
+
+def at_base(base: str, path: str) -> str:
+    """A file as it is at BASE, falling back to HEAD's copy when BASE lacks it."""
+    try:
+        return git("show", f"{base}:{path}").decode()
+    except subprocess.CalledProcessError:
+        return (ROOT / path).read_text()
+
+
+def changed_files(base: str, head: str = "HEAD") -> list[str]:
+    """Every path the change touches. Without rename detection a moved file
+    shows its old path too, so moving a file out of a protected path counts."""
+    out = git("diff", "--no-renames", "--name-only", "-z", f"{base}...{head}")
+    return [p for p in out.decode().split("\0") if p]
+
+
+def prepare(base: str, out: Path, head: str = "HEAD") -> bool:
+    out.mkdir(parents=True, exist_ok=True)
+    files = scope(changed_files(base, head), at_base(base, ".github/CODEOWNERS"))
+    (out / "files.txt").write_text("".join(f + "\n" for f in files))
+    (out / "brief.md").write_text(at_base(base, ".github/security-review/brief.md"))
+    (out / "schema.json").write_text(json.dumps(json.loads(at_base(base, ".github/security-review/schema.json"))))
+    (out / "diff.patch").write_bytes(git("diff", "--no-renames", f"{base}...{head}") if files else b"")
+    return bool(files)
+
+
+def quiet(text: str) -> str:
+    """Model-written text cannot @-mention people or close the table row."""
+    return text.replace("@", "@\u200b")
+
+
 def render(result: dict) -> tuple[str, bool]:
     """Markdown for the pull request, and whether anything blocks."""
     findings = sorted(result.get("findings", []), key=lambda f: SEVERITIES.index(f["severity"]))
@@ -53,21 +97,24 @@ def render(result: dict) -> tuple[str, bool]:
         "An AI reviewer with no context beyond the diff, the specifications and the quality rules. "
         "It stands in for the second reviewer until there is one; a human maintainer still approves.",
         "",
-        result.get("summary", "").strip(),
+        quiet(result.get("summary", "").strip()),
         "",
         verdict,
     ]
     if findings:
         lines += ["", "| Severity | Where | Finding |", "|---|---|---|"]
         for f in findings:
-            title = f["title"].replace("|", "\\|")
+            title = quiet(f["title"]).replace("|", "\\|")
             lines.append(f"| {f['severity']} | `{f['file']}:{f['line']}` | {title} |")
         for f in findings:
-            lines += ["", f"**{f['severity']}: {f['title']}** (`{f['file']}:{f['line']}`)", "", f["detail"].strip()]
+            lines += ["", f"**{f['severity']}: {quiet(f['title'])}** (`{f['file']}:{f['line']}`)", "", quiet(f["detail"].strip())]
     return "\n".join(lines) + "\n", blocking
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) in (3, 4) and argv[0] == "prepare":
+        print("needed" if prepare(argv[1], Path(argv[2]), *argv[3:]) else "none")
+        return 0
     if len(argv) >= 1 and argv[0] == "scope":
         codeowners = (ROOT / ".github" / "CODEOWNERS").read_text()
         for f in scope(argv[1:], codeowners):

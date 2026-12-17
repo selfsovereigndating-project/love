@@ -13,5 +13,6 @@
 /supply-chain/       @selfsovereigndating-project
 /docs/quality.md     @selfsovereigndating-project
 /.github/security-review/ @selfsovereigndating-project
-/.github/workflows/security-review.yml @selfsovereigndating-project
+/.github/workflows/   @selfsovereigndating-project
+/.github/CODEOWNERS   @selfsovereigndating-project
 /tools/security_review.py @selfsovereigndating-project

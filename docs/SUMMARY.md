@@ -6,6 +6,7 @@
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Quality rules](quality.md)
 - [Development environment](dev-environment.md)
+- [Interim security review](security-review.md)
 - [Device lab](device-lab.md)
 - [Decision records](adr/README.md)
   - [ADR-0001: toolchain and quality gates](adr/0001-toolchain-and-quality-gates.md)
