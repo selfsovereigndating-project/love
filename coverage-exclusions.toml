@@ -8,5 +8,5 @@
 
 [[exclude]]
 path = "app/lib/main.dart"
-reason = "the entry point loads the native Rust library, which unit tests (flutter test) do not have"
-covered_by = "app/integration_test/core_test.dart on every Tier 1 platform (CI App jobs)"
+reason = "holds only main(), which loads the native Rust library that unit tests (flutter test) do not have; the shell it starts is in lib/src/ and unit-tested"
+covered_by = "app/integration_test/core_test.dart runs main(): in CI on Linux, Windows and the Android emulator, nightly on macOS and the iOS simulator"
