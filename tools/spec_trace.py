@@ -217,10 +217,11 @@ def status_at(text):
 
 def normative(text):
     """{requirement ID: its normative keywords, in order}: what LP-1-R15
-    freezes in a final standards LP. Wording around them may still change."""
+    freezes in a final standards LP. Read per paragraph, as requirements
+    are, so a requirement wrapped over several lines counts whole."""
     out = {}
-    for line in text.splitlines():
-        m = DEF.match(line)
+    for _, para in paragraphs(text.splitlines()):
+        m = DEF.match(para)
         if m:
             out[m.group(1)] = tuple(KEYWORD.findall(m.group(2)))
     return out
@@ -232,32 +233,38 @@ def lp_type(text):
 
 
 def check_transitions(root, base):
-    """Status changes since BASE that LP-1-R12 forbids. A new LP must start
-    as draft. Without git or BASE, nothing can be compared: no problems."""
+    """Changes since BASE that LP-1 forbids: a status move off the allowed
+    paths (R12), a new LP not starting as draft, a deleted LP (withdraw it
+    instead), and a normative change to a final standards LP (R15), even
+    when its status changes in the same change. An unknown BASE fails."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
     if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
-        return []
+        return [f"cannot compare LP statuses: {base} is not a commit here (fetch it, or pass --base)"]
+    listed = git("ls-tree", "--name-only", base, "spec/").stdout.split()
+    names = {Path(p).name for p in listed} | {p.name for p in (Path(root) / "spec").glob("LP-*.md")}
     problems = []
-    for path in sorted((Path(root) / "spec").glob("LP-*.md")):
-        rel = path.relative_to(root).as_posix()
-        if not re.fullmatch(r"LP-\d+\.md", path.name):
+    for name in sorted(n for n in names if re.fullmatch(r"LP-\d+\.md", n)):
+        rel = f"spec/{name}"
+        path = Path(root) / rel
+        old_text = git("show", f"{base}:{rel}")
+        before = old_text.stdout if old_text.returncode == 0 else None
+        if not path.exists():
+            problems.append(f"{rel}: an LP is never deleted; set its status to withdrawn (LP-1-R12)")
             continue
         text = path.read_text(encoding="utf-8")
-        new = status_at(text)
-        old_text = git("show", f"{base}:{rel}")
-        old = status_at(old_text.stdout) if old_text.returncode == 0 else None
+        new, old = status_at(text), status_at(before) if before else None
         if new is None:
             continue
-        if old == "final" and new == "final" and lp_type(old_text.stdout) == "standards":
-            before, after = normative(old_text.stdout), normative(text)
-            for rid in sorted(set(before) | set(after)):
-                if before.get(rid) != after.get(rid):
-                    problems.append(f"{rel}: {rid} changed normatively in a final LP; supersede or extend it with a new LP (LP-1-R15)")
         if old is None and new != "draft":
             problems.append(f"{rel}: a new LP starts as draft, not {new} (LP-1-R12)")
         elif old is not None and not transition_allowed(old, new):
             problems.append(f"{rel}: status may not move from {old} to {new} (LP-1-R12)")
+        if old == "final" and lp_type(before) == "standards":
+            was, now = normative(before), normative(text)
+            for rid in sorted(set(was) | set(now)):
+                if was.get(rid) != now.get(rid):
+                    problems.append(f"{rel}: {rid} changed normatively in a final LP; supersede or extend it with a new LP (LP-1-R15)")
     return problems
 
 

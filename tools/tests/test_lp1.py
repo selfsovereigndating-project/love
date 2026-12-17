@@ -121,7 +121,10 @@ class LP1Test(Fixture, unittest.TestCase):
                 self.assertEqual(problems == [], ok, problems)
         self.write("spec/LP-31.md", lp("final", "Text.\n"))
         self.assertIn("a new LP starts as draft", " ".join(tr.check_transitions(self.root, "HEAD")))
-        self.assertEqual(tr.check_transitions(self.root, "no-such-rev"), [])
+        self.assertIn("is not a commit", tr.check_transitions(self.root, "no-such-rev")[0])
+        (self.root / "spec" / "LP-31.md").unlink()
+        (self.root / "spec" / "LP-30.md").unlink()
+        self.assertIn("never deleted", " ".join(tr.check_transitions(self.root, "HEAD")))
 
     def test_transition_table(self):
         allowed = [("draft", "last-call"), ("last-call", "draft"), ("last-call", "final"),
@@ -143,6 +146,10 @@ class LP1Test(Fixture, unittest.TestCase):
         git("commit", "-q", "-m", "base")
         self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A sender SHOULD retry soon.\n"))
         self.assertEqual(tr.check_transitions(self.root, "HEAD"), [])
+        self.write("spec/LP-30.md", lp("final", "[LP-30-R1] A sender SHOULD\nretry, and MUST log.\n"))
+        self.assertIn("changed normatively", " ".join(tr.check_transitions(self.root, "HEAD")))
+        self.write("spec/LP-30.md", lp("withdrawn", "[LP-30-R1] A sender MUST retry.\n"))
+        self.assertIn("changed normatively", " ".join(tr.check_transitions(self.root, "HEAD")))
         for body in ("[LP-30-R1] A sender MUST retry.\n",
                      "[LP-30-R1] A sender SHOULD retry.\n\n[LP-30-R2] A sender MUST log.\n",
                      "Nothing normative left.\n"):
