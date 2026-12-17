@@ -12,6 +12,12 @@ pub const ABI_VERSION: u32 = 1;
 /// The crate version, as written to callers by [`love_ffi_version`].
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The library version, for Rust callers such as the app bridge.
+#[must_use]
+pub const fn version() -> &'static str {
+    VERSION
+}
+
 /// Returns [`ABI_VERSION`].
 #[unsafe(no_mangle)]
 pub extern "C" fn love_ffi_abi_version() -> u32 {
@@ -41,7 +47,7 @@ pub unsafe extern "C" fn love_ffi_version(buf: *mut u8, len: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{ABI_VERSION, VERSION, love_ffi_abi_version, love_ffi_version};
+    use super::{ABI_VERSION, VERSION, love_ffi_abi_version, love_ffi_version, version};
     #[cfg(target_arch = "wasm32")]
     use wasm_bindgen_test::wasm_bindgen_test;
 
@@ -49,6 +55,12 @@ mod tests {
     wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
     const FILL: u8 = 0xAA;
+
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]
+    fn version_matches_the_crate() {
+        assert_eq!(version(), env!("CARGO_PKG_VERSION"));
+    }
 
     #[cfg_attr(not(target_arch = "wasm32"), test)]
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test)]

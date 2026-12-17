@@ -75,3 +75,26 @@ semver:
 # Unsafe code runs under Miri; love-ffi is the only crate allowed `unsafe`.
 miri:
     cargo +{{nightly}} miri test -p love-ffi
+
+# Flutter shell in app/ (docs/quality.md §1.2): format, strict analysis,
+# widget tests with coverage, and the Rust bridge's own tests and lints.
+app:
+    cd app && dart format --output=none --set-exit-if-changed lib test integration_test
+    cd app && flutter analyze --fatal-infos
+    cd app && flutter test --coverage
+    cd app/rust && cargo clippy --all-targets -- -D warnings
+    cd app/rust && cargo test
+
+# The app against the real core on a device: macos, linux, windows, an
+# emulator id or a simulator UDID (see `flutter devices`).
+app-it device:
+    cd app && flutter test integration_test -d {{device}}
+
+# Regenerate the Dart and Rust bridge glue after changing app/rust/src/api/.
+app-gen:
+    cd app && flutter_rust_bridge_codegen generate
+
+# Rust bridge compiled to wasm for the web build (app/web/pkg).
+app-web:
+    cd app && flutter_rust_bridge_codegen build-web --release --wasm-pack-rustup-toolchain {{nightly}}
+    cd app && flutter build web

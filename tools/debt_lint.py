@@ -2,7 +2,9 @@
 """Debt-marker lint (docs/quality.md §4, rule 1).
 
 Fails if a source file contains a debt marker, a lint allow or a skipped test
-that does not link an issue such as `#123`. Run: python3 tools/debt_lint.py
+that does not link an issue such as `#123`. Files whose first lines say
+`@generated` are skipped: they are rebuilt by a tool, not edited by hand.
+Run: python3 tools/debt_lint.py
 """
 import re
 import subprocess
@@ -17,12 +19,19 @@ CHECKS = [
 ]
 SOURCE = re.compile(r"\.(rs|dart|kt|kts|swift|ts|tsx|js|py|c|h|cc|cpp|hpp|sh|nix|toml|ya?ml)$")
 SKIP = ("tools/debt_lint.py",)
+GENERATED = re.compile(r"@generated\b")
+HEADER_LINES = 5
 
 
 def tracked_files():
     out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"],
                          capture_output=True, text=True, check=True).stdout
     return [f for f in out.splitlines() if SOURCE.search(f) and f not in SKIP]
+
+
+def is_generated(lines):
+    """Whether a file marks itself as tool output in its header."""
+    return any(GENERATED.search(line) for line in lines[:HEADER_LINES])
 
 
 def check_line(line):
@@ -36,6 +45,8 @@ def main() -> int:
         try:
             lines = open(path, encoding="utf-8").read().splitlines()
         except (OSError, UnicodeDecodeError):
+            continue
+        if is_generated(lines):
             continue
         for n, line in enumerate(lines, 1):
             for kind in check_line(line):

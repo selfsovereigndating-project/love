@@ -1,0 +1,23 @@
+[package]
+name = "love_bridge"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "0BSD"
+publish = false
+description = "flutter_rust_bridge glue between the Flutter app and love-ffi."
+
+# A workspace of its own: the generated glue (src/frb_generated.rs) holds
+# unsafe code and macros outside the core's lint and coverage rules
+# (docs/quality.md §1.1). Only src/api/ is written by hand.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+love-ffi = { path = "../../core/love-ffi" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
