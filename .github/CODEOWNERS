@@ -9,4 +9,5 @@
 /core/love-mailbox/  @selfsovereigndating-project
 /coverage-exclusions.toml @selfsovereigndating-project
 /mutants.toml        @selfsovereigndating-project
+/supply-chain/       @selfsovereigndating-project
 /docs/quality.md     @selfsovereigndating-project

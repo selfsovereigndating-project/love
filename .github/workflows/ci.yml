@@ -218,14 +218,15 @@ jobs:
 
   dependencies:
     name: Dependencies (deny, machete, semver)
+    # The name stays as is: it is a required check on main. It runs cargo-vet too.
     needs: fast
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - uses: taiki-e/install-action@v2
-        with: { tool: "just,cargo-deny,cargo-machete,cargo-semver-checks" }
-      - run: just deny machete semver
+        with: { tool: "just,cargo-deny,cargo-vet,cargo-machete,cargo-semver-checks" }
+      - run: just deny vet machete semver
 
   debt-cap:
     name: Debt cap (≤ 10 open debt issues)

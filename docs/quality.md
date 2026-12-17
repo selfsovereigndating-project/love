@@ -15,7 +15,7 @@ A rule that blocks a good change is changed by a pull request to this file, with
 - **Toolchain:** pinned in `rust-toolchain.toml`; minimum supported Rust version declared in `Cargo.toml` and tested. **(CI)**
 - **Dependencies:**
   - `cargo-deny`: permissive licences only, no known advisories, no duplicate major versions without an exception. **(CI)**
-  - `cargo-vet`: every dependency audited or trusted by a named source. **(CI)**
+  - `cargo-vet`: every dependency audited or trusted by a named source. **(CI)** Audits live in `supply-chain/`; audits by Mozilla, Google and the Bytecode Alliance are imported. The dependencies present when vetting began are exempted on the record, and each new dependency needs an audit or an exemption with its reason.
   - `cargo-machete`: no unused dependencies. **(CI)**
   - A new dependency needs a sentence in the pull request on why the standard library or an existing dependency won't do.
 - **Public API:** `cargo-semver-checks` against the last release, so a breaking change is always deliberate and noted in the changelog. **(CI)**
