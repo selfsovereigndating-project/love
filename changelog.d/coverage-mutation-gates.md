@@ -1,0 +1,1 @@
+Dart coverage is gated at 100 % of the app's own lines (generated bridge glue skipped, `main.dart` excluded with its reason); the PR mutation run diffs against the merge-base; nightly survivors are listed by name in one open issue instead of a new issue each night.

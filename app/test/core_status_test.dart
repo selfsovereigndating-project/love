@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:love_app/main.dart';
+import 'package:love_app/src/love_app.dart';
 import 'package:love_app/src/core_status.dart';
 import 'package:love_app/src/rust/api/core.dart';
 

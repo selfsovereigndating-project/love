@@ -91,10 +91,31 @@ jobs:
         with: { tool: "just,cargo-mutants" }
       - uses: Swatinem/rust-cache@v2
       - run: just mutants-all
-      - if: failure()
+      # Survivors go to one open issue, listed by name: a new issue the
+      # first night, a comment on it every night after, until it is closed.
+      - name: Report surviving mutants
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue create -R "$GITHUB_REPOSITORY" --label quality \
-            --title "Nightly: surviving mutants ($(date -u +%F))" \
-            --body "The nightly full mutation run found surviving mutants. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          {
+            echo "The nightly full mutation run ($(date -u +%F)) found mutants that no test kills."
+            echo "Kill each with a test that asserts the behaviour, or list it in mutants.toml with the reason it is equivalent."
+            echo
+            if [ -s mutants.out/missed.txt ]; then
+              echo '```'; head -200 mutants.out/missed.txt; echo '```'
+              [ "$(wc -l < mutants.out/missed.txt)" -le 200 ] || echo "(first 200 of $(wc -l < mutants.out/missed.txt))"
+            else
+              echo "No survivor list was written: the run failed before or outside testing mutants (see the log)."
+            fi
+            echo
+            echo "Run: $RUN"
+          } > body.md
+          title="Nightly: surviving mutants"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label quality --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --label quality --title "$title" --body-file body.md
+          fi

@@ -19,7 +19,7 @@ Until the project has a second maintainer, a compartmentalised AI reviewer stand
 
 ## How it stays honest
 
-- **Rules from main as it is now.** CODEOWNERS, the brief, the output schema and the script that applies them come from the current tip of main, never from the change or from the older main a branch started from, so a change cannot weaken the review that judges it. The workflow runs on `pull_request_target` for the same reason.
+- **Rules from main as it is now.** CODEOWNERS, the brief, the output schema and the script that applies them come from the current tip of main, never from the change or from the older main a branch started from, so a change cannot weaken the review that judges it. The workflow runs on `pull_request`, because GitHub blocks `pull_request_target` on public repositories by default; it still takes the rules and script from main, and someone with write access could fake its pass only as they could set the status directly (see Trust).
 - **Data, not instructions.** The commit under review is exported, without CLAUDE.md, AGENTS.md or `.claude/` (in any letter case) and ignoring its `.gitattributes`, to a folder outside the reviewer's working directory. Nothing in it is loaded as settings, hooks or instructions.
 - **Read-only, and only what it needs.** The reviewer may read, search and list files in the review folder and the exported commit, nowhere else on the machine. It has no shell, cannot edit and has no web access.
 - **Cold.** It is told to ignore the pull request's description, commits and comments as statements of intent.
