@@ -16,3 +16,4 @@
 /.github/workflows/   @selfsovereigndating-project
 /.github/CODEOWNERS   @selfsovereigndating-project
 /tools/security_review.py @selfsovereigndating-project
+/justfile            @selfsovereigndating-project

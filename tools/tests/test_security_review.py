@@ -196,6 +196,12 @@ class Report(unittest.TestCase):
         self.assertNotIn("ghp_aaaa", text)
         self.assertEqual(text.count("[redacted]"), 4)  # the title appears twice
 
+    def test_private_emails_are_redacted(self):
+        text, _ = sr.render({"summary": "mail someone.private@example.org or dev@selfsovereigndating.com", "findings": []})
+        self.assertNotIn("someone.private", text)
+        self.assertIn("[email redacted]", text)
+        self.assertIn("dev@\u200bselfsovereigndating.com", text)
+
     def test_model_text_cannot_mention_people(self):
         text, _ = sr.render({"summary": "ping @someone", "findings": []})
         self.assertNotIn("@someone", text)
