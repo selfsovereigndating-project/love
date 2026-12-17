@@ -143,20 +143,31 @@ shadow-build version="v3.3.0":
 security-review mode="subscription":
     #!/usr/bin/env bash
     set -euo pipefail
-    out=target/security-review
+    repo="$PWD"
     git fetch -q origin main
     base=$(git merge-base origin/main HEAD)
-    sr="$(mktemp -d)/security_review.py"
-    git show "$base":tools/security_review.py > "$sr" 2>/dev/null || cp tools/security_review.py "$sr"
-    export SECURITY_REVIEW_ROOT="$PWD"
-    if [ "$(python3 "$sr" prepare "$base" "$out")" != needed ]; then echo "No CODEOWNERS-protected file changed: no second review needed."; exit 0; fi
-    prompt="Read $out/brief.md and follow it exactly. Review the change in $out/diff.patch; the protected files it touches are listed in $out/files.txt. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
+    head=$(git rev-parse HEAD)
+    # Run from an empty folder, with the branch exported (without CLAUDE.md,
+    # AGENTS.md or .claude/) beside it: nothing on the branch is loaded as
+    # settings, hooks or instructions.
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    mkdir -p "$work/run" "$work/head"
+    git show "$base":tools/security_review.py > "$work/security_review.py" 2>/dev/null || cp tools/security_review.py "$work/security_review.py"
+    export SECURITY_REVIEW_ROOT="$repo"
+    sr="$work/security_review.py"
+    out="$work/run/review"
+    if [ "$(python3 "$sr" prepare "$base" "$out" "$head")" != needed ]; then echo "No CODEOWNERS-protected file changed: no second review needed."; exit 0; fi
+    python3 "$sr" export "$head" "$work/head"
+    prompt="Read review/brief.md and follow it exactly. Review the change in review/diff.patch; the protected files it touches are listed in review/files.txt. The repository as the branch leaves it is in $work/head: read the code, specifications and documents there. Return your result in the required JSON format. Never mention personal names or email addresses that are not in the repository."
     args=(-p "$prompt" --output-format json --json-schema "$(cat "$out/schema.json")" --no-session-persistence --max-turns 40
-          --allowedTools Read Grep Glob --disallowedTools Bash Edit Write WebFetch WebSearch)
+          --allowedTools Read Grep Glob --disallowedTools Bash Edit Write WebFetch WebSearch --add-dir "$work/head")
+    cd "$work/run"
     case "{{mode}}" in
-      subscription) CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude "${args[@]}" --setting-sources project --strict-mcp-config > "$out/raw.json" ;;
-      api) : "${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY for api mode}"; claude "${args[@]}" --bare > "$out/raw.json" ;;
+      subscription) CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 claude "${args[@]}" --setting-sources project --strict-mcp-config < /dev/null > raw.json ;;
+      api) : "${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY for api mode}"; claude "${args[@]}" --bare < /dev/null > raw.json ;;
       *) echo "mode is subscription or api" >&2; exit 2 ;;
     esac
-    python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); json.dump(r.get("structured_output") or {}, open(sys.argv[2],"w"))' "$out/raw.json" "$out/result.json"
-    python3 "$sr" report "$out/result.json"
+    mkdir -p "$repo/target/security-review"
+    python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); json.dump(r.get("structured_output") or {}, open(sys.argv[2],"w")); print("cost_usd", r.get("total_cost_usd"), "turns", r.get("num_turns"), file=sys.stderr)' raw.json "$repo/target/security-review/result.json"
+    python3 "$sr" report "$repo/target/security-review/result.json" | tee "$repo/target/security-review/report.md"

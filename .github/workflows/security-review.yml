@@ -4,13 +4,15 @@
 #
 # `pull_request_target` runs this file and its helpers as they are on the
 # target branch, so a pull request cannot rewrite the review that judges it.
-# The pull request's code is only ever read as data: it is fetched into
-# target/head, never built, run or used as the working directory, and
-# credentials are not persisted. Pull requests from forks fail closed until
+# The pull request's code is only ever read as data: it is exported, without
+# CLAUDE.md, AGENTS.md or .claude/, to a folder outside the working directory,
+# never built or run, and credentials are not persisted. Only pull requests
+# into main are reviewed, and retargeting one re-runs the review. Pull requests from forks fail closed until
 # a maintainer takes the change over.
 name: Security review
 on:
   pull_request_target:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
@@ -31,17 +33,27 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
     steps:
       - name: Check out the target branch (trusted)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Only pull requests into main
+        env:
+          TARGET: ${{ github.event.pull_request.base.ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$TARGET" != "$DEFAULT" ]; then
+            echo "::error::This review only judges pull requests into $DEFAULT; this one targets $TARGET."; exit 1
+          fi
+
       - name: Fetch the pull request as data
         run: |
           git fetch --no-tags origin "+refs/pull/$PR/head:refs/remotes/pr/head"
           test "$(git rev-parse refs/remotes/pr/head)" = "$HEAD"
-          git worktree add --detach target/head "$HEAD"
+          mkdir -p "$RUNNER_TEMP/head"
+          python3 tools/security_review.py export "$HEAD" "$RUNNER_TEMP/head"
 
       - name: Find protected files in the change
         id: scope
@@ -75,7 +87,7 @@ jobs:
       - name: Review
         id: review
         if: steps.scope.outputs.needed == 'true'
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
@@ -83,13 +95,14 @@ jobs:
             Read target/security-review/brief.md and follow it exactly. Review the change in
             target/security-review/diff.patch; the protected files it touches are listed in
             target/security-review/files.txt. The repository as the pull request leaves it is
-            in target/head: read the code, specifications and documents there. Return your
-            result in the required JSON format.
+            in ${{ runner.temp }}/head: read the code, specifications and documents there.
+            Return your result in the required JSON format.
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 40
             --allowedTools Read,Grep,Glob
             --disallowedTools Bash,Edit,Write,WebFetch,WebSearch
+            --add-dir ${{ runner.temp }}/head
             --json-schema '${{ steps.schema.outputs.json }}'
 
       - name: Report

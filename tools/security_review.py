@@ -4,6 +4,9 @@
   prepare BASE OUT [HEAD]  write OUT/files.txt (protected files changed from
                            BASE to HEAD), OUT/diff.patch, OUT/brief.md,
                            OUT/schema.json; print "needed" or "none"
+  export REV DIR           write the tree at REV into DIR as plain files, without
+                           anything an agent would read as instructions
+                           (CLAUDE.md, CLAUDE.local.md, AGENTS.md, .claude/)
   scope FILE...            print the changed files that CODEOWNERS protects
   report OUTPUT.json       render the reviewer's structured output as Markdown
                            and exit 1 if any finding is blocking
@@ -14,8 +17,10 @@ that judges it. Only when BASE predates the review do they come from HEAD.
 """
 import fnmatch
 import json
+import io
 import os
 import subprocess
+import tarfile
 import sys
 from pathlib import Path
 
@@ -81,9 +86,39 @@ def prepare(base: str, out: Path, head: str = "HEAD") -> bool:
     return bool(files)
 
 
+INSTRUCTION_FILES = {"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
+
+
+def export(rev: str, dest: Path) -> list[str]:
+    """The tree at REV as plain files, minus agent instruction files, so the
+    change under review is read as data and never loaded as instructions.
+    Returns the paths left out."""
+    dropped = []
+    with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", rev))) as tar:
+        keep = []
+        for m in tar.getmembers():
+            parts = Path(m.name).parts
+            if ".claude" in parts or Path(m.name).name in INSTRUCTION_FILES:
+                dropped.append(m.name)
+            elif m.isfile() or m.isdir():
+                keep.append(m)
+        tar.extractall(dest, members=keep, filter="data")
+    return dropped
+
+
 def quiet(text: str) -> str:
-    """Model-written text cannot @-mention people or close the table row."""
+    """Model-written text cannot @-mention people."""
     return text.replace("@", "@\u200b")
+
+
+def inline(text: str) -> str:
+    """One line of model-written text, safe inside a table cell or code span."""
+    return quiet(" ".join(text.split())).replace("|", "\\|").replace("`", "'")
+
+
+def block(text: str) -> str:
+    """Model-written prose as a quoted block that cannot fake the verdict."""
+    return "\n".join("> " + quiet(line) for line in text.strip().splitlines()) or "> (empty)"
 
 
 def render(result: dict) -> tuple[str, bool]:
@@ -97,23 +132,26 @@ def render(result: dict) -> tuple[str, bool]:
         "An AI reviewer with no context beyond the diff, the specifications and the quality rules. "
         "It stands in for the second reviewer until there is one; a human maintainer still approves.",
         "",
-        quiet(result.get("summary", "").strip()),
+        block(result.get("summary", "")),
         "",
         verdict,
     ]
     if findings:
         lines += ["", "| Severity | Where | Finding |", "|---|---|---|"]
         for f in findings:
-            title = quiet(f["title"]).replace("|", "\\|")
-            lines.append(f"| {f['severity']} | `{f['file']}:{f['line']}` | {title} |")
+            lines.append(f"| {f['severity']} | `{inline(f['file'])}:{f['line']}` | {inline(f['title'])} |")
         for f in findings:
-            lines += ["", f"**{f['severity']}: {quiet(f['title'])}** (`{f['file']}:{f['line']}`)", "", quiet(f["detail"].strip())]
+            lines += ["", f"**{f['severity']}: {inline(f['title'])}** (`{inline(f['file'])}:{f['line']}`)", "", block(f["detail"])]
     return "\n".join(lines) + "\n", blocking
 
 
 def main(argv: list[str]) -> int:
     if len(argv) in (3, 4) and argv[0] == "prepare":
         print("needed" if prepare(argv[1], Path(argv[2]), *argv[3:]) else "none")
+        return 0
+    if len(argv) == 3 and argv[0] == "export":
+        for path in export(argv[1], Path(argv[2])):
+            print(f"left out: {path}")
         return 0
     if len(argv) >= 1 and argv[0] == "scope":
         codeowners = (ROOT / ".github" / "CODEOWNERS").read_text()

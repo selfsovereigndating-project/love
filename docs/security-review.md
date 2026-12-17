@@ -10,6 +10,7 @@ Every path listed in `.github/CODEOWNERS` other than the catch-all `*`: the cryp
 
 - **Rules from the target branch.** The workflow runs on `pull_request_target`: the workflow file, CODEOWNERS, the brief, the output schema and the script that applies them are those of the branch the pull request targets, never the change's own, so a change cannot weaken the review that judges it. The change itself is fetched into a separate folder and only read, never built or run.
 - **Read-only.** The reviewer may read, search and list files; it has no shell, cannot edit, and has no web access.
+- **Data, not instructions.** The change is exported without CLAUDE.md, AGENTS.md or `.claude/` to a folder outside the reviewer's working directory, so nothing in it is loaded as instructions or settings. Only pull requests into main are reviewed; retargeting one re-runs the review.
 - **Cold.** It gets the diff, the list of protected files and the repository, and is told to ignore the pull request's description, commits and comments as statements of intent.
 - **Fails closed.** A blocking finding, a missing or malformed result, or a missing key fails the check. Text that tries to instruct the reviewer is itself a blocking finding.
 
@@ -21,7 +22,7 @@ Before pushing, review the current branch against `origin/main`:
 just security-review
 ```
 
-By default it runs on your Claude subscription through the Claude Code CLI, with auto-memory, hooks, plugins, MCP servers and user settings switched off. Two things still reach the reviewer, because the subscription login brings them: your global `~/.claude/CLAUDE.md` and your account email. The output stays on your machine; the reviewer is told never to name people or addresses that are not in the repository.
+By default it runs on your Claude subscription through the Claude Code CLI, from an empty temporary folder, with auto-memory, MCP servers and user settings (and so your hooks and plugins) switched off. The branch is exported beside that folder without CLAUDE.md, AGENTS.md or `.claude/`, so nothing on it is loaded as settings, hooks or instructions. Two things still reach the reviewer, because the subscription login brings them: your global `~/.claude/CLAUDE.md` and your account email. The output stays on your machine; the reviewer is told never to name people or addresses that are not in the repository.
 
 For a fully compartmentalised run, as in CI, use an API key:
 
