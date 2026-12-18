@@ -223,9 +223,9 @@ Gaps this review found that the plan does not yet close. Each must be closed in 
 | O2 | An "always relay" mode for chat as well as calls (LP-53 proposes it for calls only), and whether early calls with a new match relay by default | LP-21 and LP-53 before last-call (proposals in both) |
 | O3 | Whether the seeking field should be hidden from visitors and non-matching members, at the cost of local filtering | LP-40 before last-call (proposal there) |
 | O4 | Notifying every device when a device is added, a backup is restored or a registration is replaced | LP-30, LP-31 before last-call (proposals in both); app identity tasks |
-| O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-33 before last-call (proposal there); P2.OPS.1 |
+| O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-33 before last-call (proposal there), applied to the trust list of LP-31; P2.OPS.1 |
 | O6 | Key-derivation function and cost parameters for passphrase backups | LP-30 before last-call (proposal there) |
-| O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there) |
+| O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there); governance |
 
 ## Review
 
