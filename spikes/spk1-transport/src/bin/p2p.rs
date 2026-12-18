@@ -16,6 +16,29 @@ use spk1_transport::{file, ping as echo, publish, serve, wait_for, Run};
 
 const PROTO: StreamProtocol = StreamProtocol::new("/love-spike/echo/1");
 
+/// Idle tuning for the battery input: SPK1_KA_S sets the QUIC keep-alive
+/// interval (libp2p default 5 s) and SPK1_PING_S the libp2p ping interval
+/// (default 15 s). The QUIC idle timeout follows at four keep-alives.
+fn secs(var: &str) -> Option<Duration> {
+    std::env::var(var).ok()?.parse().ok().map(Duration::from_secs)
+}
+
+fn quic_cfg(mut c: libp2p::quic::Config) -> libp2p::quic::Config {
+    if let Some(ka) = secs("SPK1_KA_S") {
+        c.keep_alive_interval = ka;
+        c.max_idle_timeout = (ka.as_millis() as u32).saturating_mul(4).max(10_000);
+    }
+    c
+}
+
+fn ping_cfg() -> ping::Config {
+    let c = ping::Config::new();
+    match secs("SPK1_PING_S") {
+        Some(d) => c.with_interval(d),
+        None => c,
+    }
+}
+
 #[derive(NetworkBehaviour)]
 struct Peer {
     relay_client: relay::client::Behaviour,
@@ -39,7 +62,7 @@ fn idcfg(key: &libp2p::identity::Keypair) -> identify::Config {
 async fn relay_server(ip: &str, port: &str, out: &str) -> Result<()> {
     let mut swarm = SwarmBuilder::with_new_identity()
         .with_tokio()
-        .with_quic()
+        .with_quic_config(quic_cfg)
         .with_behaviour(|key| Server {
             relay: relay::Behaviour::new(key.public().to_peer_id(), relay::Config {
                 max_circuit_duration: Duration::from_secs(600),
@@ -47,7 +70,7 @@ async fn relay_server(ip: &str, port: &str, out: &str) -> Result<()> {
                 ..Default::default()
             }),
             identify: identify::Behaviour::new(idcfg(key)),
-            ping: ping::Behaviour::new(ping::Config::new()),
+            ping: ping::Behaviour::new(ping_cfg()),
         })?
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(600)))
         .build();
@@ -64,7 +87,7 @@ async fn relay_server(ip: &str, port: &str, out: &str) -> Result<()> {
 fn peer_swarm() -> Result<libp2p::Swarm<Peer>> {
     Ok(SwarmBuilder::with_new_identity()
         .with_tokio()
-        .with_quic()
+        .with_quic_config(quic_cfg)
         // Relayed circuits need their own security; TLS 1.3 rather than Noise,
         // as Love's transport is TLS (LP-20).
         .with_relay_client(tls::Config::new, yamux::Config::default)?
@@ -72,7 +95,7 @@ fn peer_swarm() -> Result<libp2p::Swarm<Peer>> {
             relay_client,
             identify: identify::Behaviour::new(idcfg(key)),
             dcutr: dcutr::Behaviour::new(key.public().to_peer_id()),
-            ping: ping::Behaviour::new(ping::Config::new()),
+            ping: ping::Behaviour::new(ping_cfg()),
             stream: libp2p_stream::Behaviour::new(),
         })?
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))

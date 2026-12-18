@@ -51,7 +51,24 @@ Two harness faults found on the way would have biased the result, so they are re
   - libp2p: 27 kB in 300 s;
   - iroh: 140 kB in 300 s.
 
-  Packet rate drives radio wake-ups more than bytes do. Both stacks' keepalive intervals can be tuned, and neither was tuned for this spike.
+  Packet rate drives radio wake-ups more than bytes do. These numbers are with each stack's default timers; the tuning below follows.
+
+## Idle tuning (lab, 2026-12-19)
+
+A phone's idle cost is set by how often its radio wakes, so the question is the lowest packet rate that still keeps a waiting listener reachable through a NAT. Real NATs often drop a UDP mapping after about 30 s of silence, so the lab NAT's UDP timeout was set to 30 s (`NAT_UDP_S=30`). After each 300 s window a public peer dialed the listener once through the relay. Runs were behind a symmetric NAT, which gives a new random port whenever a mapping is recreated; a port-restricted NAT that keeps the port hides a lost mapping, and did so in a first round.
+
+| Stack and timers | Packets/min | Bytes in 300 s | Reachable after idle |
+|---|---|---|---|
+| rust-libp2p, defaults (QUIC keep-alive 5 s, ping 15 s) | 62 | 27 kB | yes |
+| rust-libp2p, keep-alive 25 s, ping 60 s (2 runs) | 22 | 9 kB | yes, 2/2 |
+| rust-libp2p, keep-alive 60 s, ping 120 s (2 runs) | 10–11 | 4 kB | **no**, 0/2 |
+| iroh, defaults (cannot be changed) | 66 | 153 kB | yes |
+
+- **rust-libp2p:** both timers are public settings (`quic::Config::keep_alive_interval`, `ping::Config::with_interval`). A 25 s keep-alive, just under the 30 s mapping timeout, cuts idle packets by about 64 % and stays reachable. Past the mapping timeout the listener silently becomes unreachable until its next outbound packet, which is the failure a phone must never have.
+- **iroh 1.7:** its idle timers are compile-time constants: a relay ping every 15 s, a re-probe of the public address every 20–26 s, and a 5 s QUIC heartbeat. Lowering its idle rate needs an upstream setting or a fork. The re-probe interval is already sized to the same 30 s NAT timeout, so a single tunable relay keep-alive of about 25 s should bring iroh near libp2p's tuned rate; that is unmeasured.
+- **What it means for the go criterion:** the battery test (P0.QA.3) should run iroh both as shipped and with the relay ping patched to 25 s. The keep-alive must follow the shortest NAT timeout seen on the real networks, so those measurements should also record each network's UDP mapping timeout.
+
+Settings: `SPK1_KA_S` and `SPK1_PING_S` for `p2p`, `NAT_UDP_S` for the lab. Raw lines: [`results/idle-tune`](../../spikes/spk1-transport/results/idle-tune).
 
 ## Fit with ADR-0002 and LP-20
 
@@ -83,7 +100,7 @@ The costs it brings, listed in LP-20, remain:
 - a wire format specified only by its code, so LP-20 must specify it in full;
 - one main maintainer.
 
-The decision becomes final only after the real networks, and it should be recorded in an ADR.
+The decision becomes final only after the real networks; it is drafted as [ADR-0009](../adr/0009-transport-stack.md), proposed until then.
 
 **Go criterion so far:**
 - **Time to first byte:** met with a wide margin in the lab, by both stacks.
@@ -93,8 +110,9 @@ The decision becomes final only after the real networks, and it should be record
 ## Still to do
 
 - **Real networks:** run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with the runbook in the spike's README, ten dials per network pair. This needs volunteers on those networks.
-- **Battery:** measure idle drain on the reference phones in the device lab, with the keepalive intervals tuned.
-- **ADR:** record the decision, and the interim classical transport identity, in an ADR.
+- **Battery:** measure idle drain on the reference phones in the device lab, with iroh as shipped and with its relay ping patched to about 25 s (see idle tuning); ask upstream for that setting.
+- **NAT timeouts:** record each real network's UDP mapping timeout, since the keep-alive has to sit below the shortest one.
+- **ADR:** drafted as [ADR-0009](../adr/0009-transport-stack.md) (proposed); move it to accepted or rejected once the real networks and the battery test are in.
 
 ## Fallback
 
