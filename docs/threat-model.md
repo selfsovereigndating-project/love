@@ -1,0 +1,243 @@
+# Threat model v1
+
+**Status:** v1 draft (P0.SEC.1), written before any protocol code exists. It expands PLAN §11.1 into attack trees, one per adversary. The task is done when two people have reviewed it; until a second maintainer exists, one of the two is the interim AI review (ADR-0003), which is weaker, and the human review stays open (see [Review](#review)).
+
+This document is the reference for design reviews, the formal models (P3.SEC.1) and the external audits (P3.SEC.3, P4.SEC.1). Its job is to make every attack we know of either **mitigated**, with the mechanism named, or **accepted**, with the reason written down.
+
+## How to read the trees
+
+Each adversary gets a goal and a tree of ways to reach it. Children of a node are alternatives (**OR**) unless marked **AND**, where all are needed.
+
+Each leaf has an ID, such as `SCR.2.1`, and ends with one of:
+
+- **→ mitigated:** the mechanism and where it is specified (PLAN section or LP).
+- **→ residual:** what still works, stated openly, as PLAN §11.1 promises.
+- **→ open:** a gap this review found. Open items are collected in [Open items](#open-items) with the task that must close them.
+
+## Scope
+
+**In scope:** the Love Protocol (LP-10 to LP-70), the reference core and app, anchors and home nodes (`loved`), push gateways, the release and trust-list pipeline, and the people using the app.
+
+**Out of scope:** compromise of the phone's operating system or secure enclave; a user who willingly shares their own data; attacks on standard primitives beyond the cryptanalytic adversary below; the foundation's internal operations, until it exists.
+
+## Assets
+
+| ID | Asset | Why it matters |
+|---|---|---|
+| A1 | The link between a person (document, name, face) and a profile | exposure can mean outing, stalking, violence, or prosecution where relationships are criminalised |
+| A2 | Exact and approximate location | stalking, physical harm |
+| A3 | Photos and films | harassment, sextortion, impersonation |
+| A4 | Who liked, matched and talks with whom | outing, coercion, social harm |
+| A5 | Chat content | the most intimate data in the system |
+| A6 | Preferences, filters, swipes, the ranking model | orientation and desires, never meant to leave the phone |
+| A7 | Identity keys, device keys, recovery material | whoever holds them is the person, to the network |
+| A8 | The one-human-one-card property and the budgets | the basis of safety against bots, scraping and spam |
+| A9 | Availability of discovery, mailboxes and push | a dating network nobody can reach protects nobody |
+| A10 | Integrity of releases, trust lists and network policy | one bad signature reaches every user |
+
+## Trust boundaries
+
+1. **Phone ↔ network.** Everything leaving the phone is either public by design (stubs), encrypted to a specific recipient, or a zero-knowledge proof. Coordinates, preferences and the ranking model never cross it (PLAN §9.1, §5.2).
+2. **Member ↔ visitor.** Visitors read stubs; media keys, likes, chat and reports need a membership proof (PLAN §3.10).
+3. **Client ↔ anchor.** Anchors are permissionless and untrusted: they store ciphertext, verify proofs and can withhold, but every record is signed and verified by the client (PLAN §9.1).
+4. **Anchor ↔ push gateway ↔ platform push.** The gateway and Apple, Google or the browser vendor see tokens, capabilities and timing only (PLAN §9.6).
+5. **Release and policy signers ↔ everyone.** Releases, CSCA trust-list updates and network policy are threshold-signed; this is the most concentrated trust in the system (PLAN §11.3).
+6. **Issuing state ↔ registry.** The state could always recognise its own documents; the design keeps it from learning which profile a registration became (PLAN §8.3).
+
+## Attack trees
+
+### SCR: scraper or stalker
+
+Goal: build a picture of people in an area (photos, cards, movement), or find one specific person.
+
+- **SCR.1** Harvest cards in bulk
+  - SCR.1.1 Run an anchor or visitor client and sync every stub in a shard → **residual:** stubs (area, intent, age range, languages) are public by design to any node; Discreet mode coarsens them (PLAN §9.1, §3.10).
+  - SCR.1.2 Unlock media in bulk → **mitigated:** every unlock needs an RLN proof within a per-human daily budget; overspending reveals the secret and suspends the commitment (LP-32, LP-41).
+  - SCR.1.3 Use several verified identities to multiply budgets → **residual:** each needs its own chip document and registration; a patient attacker with several documents harvests slowly.
+  - SCR.1.4 Screenshot what is shown → **residual:** cannot be prevented (PLAN §9.2).
+- **SCR.2** Locate a person
+  - SCR.2.1 Trilaterate from distances → **mitigated:** distances are buckets from cell centroids, never computed from coordinates (PLAN §9.1).
+  - SCR.2.2 Move a fake location across cells and watch which cells show the card → **residual:** reveals the cell (≈ 36 km², or ≈ 250 km² in Discreet mode), which the stub already states.
+  - SCR.2.3 Correlate the time a card is published or refreshed with someone's known routine → **residual:** weekly refresh times leak little; random publication delay helps high-risk users (PLAN §8.3).
+  - SCR.2.4 Learn the IP address behind a card **AND** geolocate it → **mitigated:** two-hop publishing and relayed registration keep any single anchor from tying an IP to a card (PLAN §11.1, §8.3). **Residual:** colluding relays on both hops.
+- **SCR.3** Re-identify a person from their photos with face search on the open web → **residual:** locked media and budgets limit how many photos can be gathered; Discreet mode sends face photos only to matches (PLAN §9.2).
+
+### VIS: anonymous visitor
+
+Goal: get something a member gets, or overload the network, without verifying.
+
+- **VIS.1** Unlock media, like, chat or report → **mitigated:** each needs an RLN proof only registered members can produce (PLAN §3.10, LP-32).
+- **VIS.2** Contact a member or be contacted → **mitigated:** visitors have no mailbox and no card (PLAN §3.10).
+- **VIS.3** Flood anchors with anonymous sync → **mitigated:** per-IP limits, QUIC retry tokens, proof-of-work under load, priority for member requests (PLAN §3.10). **Residual:** a botnet with many addresses degrades anonymous sync, not member traffic.
+- **VIS.4** Learn who a visitor is → **residual:** an anchor sees the visitor's IP and which shard they sync; this reveals interest in an area, not a profile (visitors have none).
+
+### BOT: bot or scam farm
+
+Goal: run many profiles, or run convincing scams.
+
+- **BOT.1** Register fake people
+  - BOT.1.1 Without documents → **mitigated:** registration needs a ZK proof over a chip document chaining to a CSCA (LP-31).
+  - BOT.1.2 With bought, stolen or borrowed documents → **residual:** each document yields one card at a time, with a 90-day cooldown between registrations; a farm needs one real document per card.
+  - BOT.1.3 With forged documents or a leaked issuer key → see FRG.
+- **BOT.2** Run one human's card from many devices to scale a scam → **residual:** budgets are per human, not per device (LP-32); scale is capped, not prevented.
+- **BOT.3** Scams by real, verified people (romance and investment scams, scam compounds) → **residual, the largest one in PLAN §11.1:** the scam copilot, verifiable reports, labelers and video dates help; nothing fully solves it (PLAN §12).
+- **BOT.4** Evade a ban by re-registering → **residual:** bans last at least 90 days, not forever; lifetime bans would need the linkability we refuse (PLAN §8.3).
+
+### ANC: malicious anchor or relay
+
+Goal: read, change, drop or correlate what passes through.
+
+- **ANC.1** Read content → **mitigated:** media, likes, mailboxes and chat are end-to-end encrypted (LP-41, LP-50, LP-51, LP-52).
+- **ANC.2** Forge or alter a record → **mitigated:** every record is signed and checked against its key event log by the client (LP-10, LP-30).
+- **ANC.3** Withhold records (censor a card, drop mail)
+  - ANC.3.1 Drop stubs in a shard → **mitigated:** clients sync from at least two anchors and compare set fingerprints (PLAN §9.1). **Residual:** every anchor of a small shard colluding.
+  - ANC.3.2 Drop mailbox envelopes → **mitigated:** mailboxes live on 3–5 anchors plus a home node (PLAN §9.4).
+  - ANC.3.3 Serve an old registry root or withhold new ones to block fresh bindings → **mitigated:** roots are finalised by two thirds of the policy's anchors and carry their signatures (LP-31). **Residual:** an eclipsed client (see NET).
+- **ANC.4** Correlate metadata
+  - ANC.4.1 Link a card to an IP address → **mitigated:** two-hop publishing (PLAN §11.1).
+  - ANC.4.2 Link the two sides of a conversation → **mitigated:** rotating mailbox addresses, sealed sender, padding to size buckets (PLAN §9.4). **Residual:** IP and timing at the first hop; a mixnet is v2.
+  - ANC.4.3 Learn who unlocks whom → **mitigated:** unlock requests carry an RLN proof, not an identity (LP-41). **Residual:** in the slow-phone fallback, keyholder anchors learn who unlocked whom, and the user is told (PLAN §8.4).
+- **ANC.5** Collude as keyholders to release a media key without a budget proof
+  - ANC.5.1 Three of the seven keyholders of a profile pool their shares → **open (O1):** this releases K_m to anyone the colluders choose, bypassing the budget. LP-41 proposes that the owner's client picks keyholders from at least four operators, never its witnesses, and stores shares under per-keyholder random handles, so colluders must first find each other's shares for the same profile. That is still a proposal, and three colluding operators remain enough.
+- **ANC.6** Run many anchors to become most of a shard's keyholders, mailboxes or relays (Sybil) → see NET.1.
+
+### OBS: network observer or ISP
+
+Goal: learn that someone uses Love, and with whom they talk.
+
+
+- **OBS.1** Detect use → **residual:** traffic is QUIC/TLS on 443 to anchor addresses that can be listed; pluggable transports come later.
+- **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls; nothing equivalent exists for chat, which is **open (O2)**.
+
+### STA: state actor
+
+Goal: link a document to a profile, find users of a group, compel devices or stores.
+
+- **STA.1** Link a citizen's document to their profile
+  - STA.1.1 Compute N_doc for its documents and find the registration → **residual by design:** the state learns that someone registered, not which profile (PLAN §8.3).
+  - STA.1.2 Link registration to binding by timing → **mitigated:** epoch batching, delayed binding (at least three epochs), optional random delay up to 72 h. **Residual:** small anonymity sets in sparse regions or early in a network's life.
+  - STA.1.3 Learn nationality from the registry → **mitigated:** issuer disclosed only above K active entries per certificate, otherwise "other" (PLAN §8.3, ADR-0002).
+  - STA.1.4 Run or compel anchors and relays to catch the registration submission's IP → **mitigated:** relayed submission. **Residual:** colluding relay and anchor.
+- **STA.2** Find users of a stigmatised group in an area by syncing stubs → **residual:** stubs show seeking and intent to anyone; Discreet mode coarsens area and age; Love cannot be safe to use openly where the law punishes relationships, and the app says so. Hiding the seeking field from non-members is **open (O3)**.
+- **STA.3** Compel a device → **mitigated:** biometric app lock, panic wipe, disguised icon (PLAN §11.1). **Residual:** physical coercion.
+- **STA.4** Force removal from app stores → **mitigated:** sideloading, F-Droid, alternative marketplaces, the web client (PLAN §11.3).
+- **STA.5** Compel the foundation → **residual:** the foundation holds no user data; it can be compelled to sign a malicious release or trust-list update, which threshold signing and reproducible builds make detectable but not impossible (see SUP).
+
+### MOD: modified client
+
+Goal: break rules that only the official client enforces.
+
+- **MOD.1** See pending likes → **residual, stated in v1:** a like is encrypted to its target, so the target's own modified client can read it early; blind matching in v2 removes this (PLAN §9.3).
+- **MOD.2** Ignore a block to keep seeing a card or unlock media → **residual:** the block filter hides the card only in the official client; ZK non-membership proofs in key requests come in 1.x (PLAN §12.1). Chat and capabilities are revoked by the protocol.
+- **MOD.3** Exceed budgets → **mitigated:** RLN is enforced by anchors and keyholders, not the client (LP-32).
+- **MOD.4** Fake the on-device liveness check → **residual:** liveness is attested by the client, so it is a signal, not a proof (PLAN §8.3).
+- **MOD.5** Keep content after a match is undone → **residual:** cannot be prevented.
+
+### HAR: harasser (a match)
+
+Goal: abuse, stalk, threaten or expose someone they matched with.
+
+- **HAR.1** Keep contacting after a block → **mitigated:** removal from the MLS group, capability revocation, media key rotation (PLAN §12.1).
+- **HAR.2** Come back with a new identity → **residual:** possible after the 90-day cooldown, and only with a document (PLAN §8.3).
+- **HAR.3** Expose screenshots → **residual:** cannot be prevented; verifiable reports let the victim prove what was said (PLAN §12.2).
+- **HAR.4** Learn the victim's IP from a direct connection or a call → **open (O2):** as OBS.2. For calls LP-53 proposes "always relay" as an opt-in; whether the first calls with a new match should relay by default is undecided.
+- **HAR.5** Fabricate a report against the victim → **mitigated:** reports carry signed MLS plaintexts, so invented messages fail (PLAN §12.2).
+
+### MIN: minor
+
+Goal: join while under 18.
+
+- **MIN.1** Use their own document → **mitigated:** the registration proof includes age ≥ 18 today (LP-31).
+- **MIN.2** Use an adult's document → **residual:** on-device face match against the chip photo and "suspected underage" labels help (PLAN §8.3, §12.4).
+
+### NET: Sybil, eclipse or denial of service against the overlay
+
+Goal: isolate a node, take over a region of the DHT, or make the network unusable.
+
+- **NET.1** Sybil: run many cheap nodes → **mitigated:** S/Kademlia disjoint paths, IP and ASN diversity in routing tables (LP-21). **Residual:** anchors are permissionless, so a well-funded attacker can be a large share of a shard's anchors.
+- **NET.2** Eclipse a client → **mitigated:** multiple bootstrap sources, persistent address books, Mainline DHT fallback (PLAN §6.6, §11.3).
+- **NET.3** Flood expensive operations → **mitigated:** RLN on expensive operations, retry tokens, per-IP limits. **Residual:** a large attacker degrades service locally.
+- **NET.4** Flood a member's intro mailbox with valid likes → **mitigated:** each like costs the sender budget (12 a day); a mailbox can be flooded only by many verified humans.
+
+### IPV: intimate partner with access to the phone
+
+Goal: read chats or follow activity on a phone they can pick up.
+
+- **IPV.1** Open the app → **mitigated:** biometric app lock (PLAN §11.1).
+- **IPV.2** Read notifications → **mitigated:** content-free notifications are available.
+- **IPV.3** Notice the app → **mitigated:** disguised icon.
+- **IPV.4** Demand the phone unlocked → **residual:** an unlocked phone handed over under pressure; panic wipe helps only beforehand.
+- **IPV.5** Restore a backup or add a device without the owner knowing → **mitigated:** adding a device needs a scan from an existing device; every device can be revoked from any other (PLAN §8.2). Showing the device list prominently and notifying on device addition is **open (O4)**.
+
+### SUP: supply chain
+
+Goal: ship a backdoor to users.
+
+- **SUP.1** Compromise a dependency → **mitigated:** cargo-vet, cargo-deny, a minimal dependency set, pinned toolchains (docs/quality.md §4). **Residual:** a compromised upstream that passes audit.
+- **SUP.2** Compromise the build → **mitigated:** reproducible builds, SBOMs (P2.OPS.1).
+- **SUP.3** Steal a release key → **mitigated:** threshold signing (2-of-3), transparency log, in-app "Is this the real app?" check (P2.OPS.1).
+- **SUP.4** Serve a malicious web bundle to one user → **residual:** the weakest link on the web; signed reproducible bundles with published hashes help only users who check; high-risk users are pointed to native apps (PLAN §10.5).
+- **SUP.5** Merge malicious code through review → **mitigated:** two reviews for security-sensitive paths. **Residual:** while there is one maintainer, the second review is an AI (ADR-0003).
+- **SUP.6** Ship a malicious CSCA trust-list update or network policy that admits fake issuers → **mitigated:** threshold-signed by maintainers (PLAN §8.3). The signer set, threshold and transparency log for trust-list updates are **open (O5)**.
+
+### CRY: cryptanalytic break
+
+Goal: forge signatures, decrypt recorded traffic or forge proofs, classically or with a quantum computer.
+
+- **CRY.1** Decrypt recorded traffic later → **mitigated:** hybrid post-quantum key exchange everywhere (ADR-0002).
+- **CRY.2** Forge identity signatures → **mitigated:** composite signatures, pre-rotation to committed keys (LP-30, ADR-0002). **Residual:** a simultaneous break of both halves.
+- **CRY.3** Forge registration or binding proofs → **residual:** if a pairing-based system is kept, a break of its curve forges proofs (past proofs stay zero-knowledge); SPK.2 evaluates a transparent hash-based candidate (ADR-0002, still proposed until P0.SEC.4).
+- **CRY.4** Exploit an implementation flaw rather than the mathematics → **mitigated:** audited libraries only, no new primitives, formal models for the handshake, capabilities, KEL rotation and key release (P3.SEC.1), external audits (P3.SEC.3).
+
+### FRG: forged documents or a leaked issuer key
+
+Goal: register fake adults in bulk.
+
+- **FRG.1** Use a leaked or broken document-signer key → **mitigated:** the trust list records each issuer certificate and curve; a threshold-signed update suspends it, and registry entries carrying that certificate expire precisely (PLAN §8.3). **Residual:** fakes register until the leak is known.
+- **FRG.2** Forge entries under a small issuer hidden in "other" → **mitigated:** periodic re-proof against the current trust list (PLAN §8.3).
+- **FRG.3** Exploit weak issuer cryptography chosen by a state → **residual:** issuer algorithms are chosen by states and documents last up to ten years.
+
+### KEY: account takeover
+
+Goal: become someone else on the network. (Not listed in PLAN §11.1; added by this review.)
+
+- **KEY.1** Steal an unlocked device → **mitigated:** revoke it from another device (PLAN §8.2).
+- **KEY.2** Brute-force an encrypted backup → **mitigated** for passkey-derived keys. **Residual** for passphrases: a weak passphrase falls to offline guessing by the storage provider. The key-derivation function and its cost parameters are **open (O6)**.
+- **KEY.3** Photograph the printed recovery card → **residual:** it holds the pre-rotation key, so whoever has it can rotate the identity; the app should say to store it like a passport.
+- **KEY.4** Re-verify with the victim's document to replace their registration → **residual:** needs the physical document (NFC read of the chip); the 90-day cooldown and a notice to the old identity's devices limit it. The notice is **open (O4)**.
+
+### LAB: moderation abuse
+
+Goal: silence or harm people through labels and reports. (Not listed in PLAN §11.1; added by this review.)
+
+- **LAB.1** Brigade reports against someone → **mitigated:** reports cost RLN budget (10 a day) and must carry signed messages (PLAN §12.2).
+- **LAB.2** Run a malicious labeler that labels a group → **mitigated:** labelers are opt-in per user and plural; labels carry reasons, expiry and an appeal policy (PLAN §12.3). **Residual:** a captured default labeler affects everyone who keeps the defaults; how defaults are chosen and changed is **open (O7)**.
+
+## Open items
+
+Gaps this review found that the plan does not yet close. Each must be closed in the named task, or moved to a residual risk with a reason, before that task is done.
+
+| ID | Gap | Close in |
+|---|---|---|
+| O1 | Decide keyholder selection and diversity for media-key shares (LP-41 has a proposal), and state the residual: three colluding operators can release K_m without a budget proof | LP-41 before last-call |
+| O2 | An "always relay" mode for chat as well as calls (LP-53 proposes it for calls only), and whether early calls with a new match relay by default | LP-20, LP-21, LP-53 before last-call |
+| O3 | Whether the seeking field should be hidden from visitors and non-matching members, at the cost of local filtering | LP-40 before last-call |
+| O4 | Notifying every device when a device is added, a backup is restored or a registration is replaced | LP-30, LP-31; app identity tasks |
+| O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-31, LP-33; P2.OPS.1 |
+| O6 | Key-derivation function and cost parameters for passphrase backups | LP-30 |
+| O7 | How default labelers are chosen and replaced | LP-60; governance |
+
+## Review
+
+| Reviewer | Kind | Date | Result |
+|---|---|---|---|
+| Interim AI security review (ADR-0003) | AI, compartmentalised | on the pull request | see the PR |
+| — | human, second maintainer or invited reviewer | open | — |
+
+The done criterion of P0.SEC.1 asks for two people. Until a second person reviews this document, the task stays open in the same way as P0.QA.3. Reviews are welcome from anyone, especially people with security or safety experience in dating, LGBTQ+ or domestic-violence contexts: open an issue or a pull request.
+
+## Keeping it current
+
+- A pull request that adds or changes a protocol mechanism updates the trees it touches, or says in its description why none apply.
+- Every LP's "Security and privacy considerations" section names the tree IDs it addresses.
+- The model is re-reviewed before each external audit (P3.SEC.3, P4.SEC.1) and when the app reaches the public beta (Phase 2 exit).

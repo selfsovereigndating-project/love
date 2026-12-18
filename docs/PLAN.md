@@ -643,6 +643,8 @@ Every LP ships test vectors. A nightly **interop matrix** runs implementations Ã
 ## 11. Security and privacy
 
 ### 11.1 Threat model
+The table below is the summary; [threat-model.md](threat-model.md) expands each row into an attack tree, adds account takeover and moderation abuse, and lists the gaps still open.
+
 | Adversary | Can try to | Mitigations | Residual risk (stated openly) |
 |---|---|---|---|
 | **Scraper or stalker** | crawl stubs, harvest photos, locate people | coarse cells, distance buckets (no trilateration), locked media behind RLN budgets, discreet mode, weekly expiry | a patient attacker holding several verified identities can harvest slowly; screenshots |
