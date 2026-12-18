@@ -1,0 +1,1 @@
+Threat model v1 (`docs/threat-model.md`, P0.SEC.1): PLAN §11.1 expanded into attack trees for sixteen adversaries, each leaf marked mitigated, residual or open, with seven open gaps assigned to the tasks that must close them.

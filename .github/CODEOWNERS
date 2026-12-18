@@ -13,6 +13,7 @@
 /supply-chain/       @selfsovereigndating-project
 /docs/quality.md     @selfsovereigndating-project
 /docs/governance.md  @selfsovereigndating-project
+/docs/threat-model.md @selfsovereigndating-project
 /docs/CODE_OF_CONDUCT.md @selfsovereigndating-project
 /docs/contributor-certificate.md @selfsovereigndating-project
 /tools/signoff_check.py @selfsovereigndating-project

@@ -4,7 +4,7 @@ Until the project has a second maintainer, a compartmentalised AI reviewer stand
 
 ## How it works
 
-1. A pull request into main changes a path listed in `.github/CODEOWNERS` (anything but the catch-all `*`): the crypto, ZK, identity, media, chat and mailbox crates, the files that relax the gates, `supply-chain/`, `docs/quality.md`, `docs/governance.md`, the code of conduct, the contributor certificate and its check, the `justfile`, the workflows, CODEOWNERS itself and the review's own files. A moved or deleted file counts under its old path too.
+1. A pull request into main changes a path listed in `.github/CODEOWNERS` (anything but the catch-all `*`): the crypto, ZK, identity, media, chat and mailbox crates, the files that relax the gates, `supply-chain/`, `docs/quality.md`, `docs/governance.md`, the threat model, the code of conduct, the contributor certificate and its check, the `justfile`, the workflows, CODEOWNERS itself and the review's own files. A moved or deleted file counts under its old path too.
 2. The workflow `security-review.yml` notices and sets the commit status **Security review (interim)** to *pending*. It runs no model and holds no secret. When nothing protected changed, it sets the status to *success* instead.
 3. The maintainer, on a clean main that matches `origin/main`, runs:
 

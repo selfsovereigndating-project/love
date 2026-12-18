@@ -9,6 +9,7 @@
 - [Contributor certificate and patent pledge](contributor-certificate.md)
 - [Implementation plan](IMPLEMENTATION_PLAN.md)
 - [Quality rules](quality.md)
+- [Threat model](threat-model.md)
 - [Development environment](dev-environment.md)
 - [Interim security review](security-review.md)
 - [Device lab](device-lab.md)
