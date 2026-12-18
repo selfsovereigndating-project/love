@@ -68,16 +68,24 @@ mutants base="origin/main":
 mutants-all:
     cargo mutants --config mutants.toml --workspace
 
+# The app's bridge (app/rust) and the simulator node (sim/node) are
+# workspaces of their own and are checked too.
 deny:
     cargo deny check
+    cd app/rust && cargo deny check
+    cd sim/node && cargo deny check
 
 machete:
     cargo machete
+    cd app/rust && cargo machete
+    cd sim/node && cargo machete
 
 # Supply-chain audits (supply-chain/): every dependency is audited, covered by
 # an imported audit, or exempted on the record. --locked uses imports.lock.
 vet:
     cargo vet --locked
+    cd app/rust && cargo vet --locked
+    cd sim/node && cargo vet --locked
 
 # Public API compatibility against the last release tag; no-op until the first release.
 semver:
