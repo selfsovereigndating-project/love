@@ -14,8 +14,9 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
 [[exemptions.addr2line]]
-version = "0.21.0"
+version = "0.27.1"
 criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246."
 
 [[exemptions.aho-corasick]]
 version = "1.1.2"
@@ -42,8 +43,9 @@ version = "0.5.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.backtrace]]
-version = "0.3.69"
+version = "0.3.77"
 criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246. Same maintainers (rust-lang)."
 
 [[exemptions.bitflags]]
 version = "2.11.0"
@@ -108,8 +110,9 @@ version = "0.14.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.gimli]]
-version = "0.28.1"
+version = "0.34.1"
 criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246."
 
 [[exemptions.hashbrown]]
 version = "0.14.5"
@@ -124,8 +127,9 @@ version = "0.3.69"
 criteria = "safe-to-deploy"
 
 [[exemptions.libc]]
-version = "0.2.150"
+version = "0.2.191"
 criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246. rust-lang/libc; the root workspace already exempts libc."
 
 [[exemptions.lock_api]]
 version = "0.4.14"
@@ -139,13 +143,19 @@ criteria = "safe-to-deploy"
 version = "2.6.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.miniz_oxide]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246. First version on adler2."
+
 [[exemptions.num_cpus]]
 version = "1.16.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.object]]
-version = "0.32.1"
+version = "0.28.4"
 criteria = "safe-to-deploy"
+notes = "Base for the imported delta audit up to 0.40.0, pulled in by backtrace 0.3.77 (adler -> adler2)."
 
 [[exemptions.once_cell]]
 version = "1.18.0"
@@ -190,8 +200,9 @@ version = "0.8.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.rustc-demangle]]
-version = "0.1.23"
+version = "0.1.28"
 criteria = "safe-to-deploy"
+notes = "Upgraded with backtrace 0.3.69 -> 0.3.77 to replace the unmaintained adler (RUSTSEC-2025-0056) with adler2; maintainer decision on PR 246. rust-lang project."
 
 [[exemptions.scopeguard]]
 version = "1.2.0"
