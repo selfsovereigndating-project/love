@@ -107,7 +107,7 @@ Goal: learn that someone uses Love, and with whom they talk.
 
 
 - **OBS.1** Detect use → **residual:** traffic is QUIC/TLS on 443 to anchor addresses that can be listed; pluggable transports come later.
-- **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls; nothing equivalent exists for chat, which is **open (O2)**.
+- **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls, and LP-21 proposes the same for chat; both are still proposals, so this stays **open (O2)**.
 
 ### STA: state actor
 
@@ -220,12 +220,12 @@ Gaps this review found that the plan does not yet close. Each must be closed in 
 | ID | Gap | Close in |
 |---|---|---|
 | O1 | Decide keyholder selection and diversity for media-key shares (LP-41 has a proposal), and state the residual: three colluding operators can release K_m without a budget proof | LP-41 before last-call |
-| O2 | An "always relay" mode for chat as well as calls (LP-53 proposes it for calls only), and whether early calls with a new match relay by default | LP-20, LP-21, LP-53 before last-call |
-| O3 | Whether the seeking field should be hidden from visitors and non-matching members, at the cost of local filtering | LP-40 before last-call |
-| O4 | Notifying every device when a device is added, a backup is restored or a registration is replaced | LP-30, LP-31; app identity tasks |
-| O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-31, LP-33; P2.OPS.1 |
-| O6 | Key-derivation function and cost parameters for passphrase backups | LP-30 |
-| O7 | How default labelers are chosen and replaced | LP-60; governance |
+| O2 | An "always relay" mode for chat as well as calls (LP-53 proposes it for calls only), and whether early calls with a new match relay by default | LP-21 and LP-53 before last-call (proposals in both) |
+| O3 | Whether the seeking field should be hidden from visitors and non-matching members, at the cost of local filtering | LP-40 before last-call (proposal there) |
+| O4 | Notifying every device when a device is added, a backup is restored or a registration is replaced | LP-30, LP-31 before last-call (proposals in both); app identity tasks |
+| O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-33 before last-call (proposal there), applied to the trust list of LP-31; P2.OPS.1 |
+| O6 | Key-derivation function and cost parameters for passphrase backups | LP-30 before last-call (proposal there) |
+| O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there); governance |
 
 ## Review
 
