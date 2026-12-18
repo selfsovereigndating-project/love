@@ -1,0 +1,9 @@
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":40,"verify_ms":13,"proof_bytes":3252354,"params":"log_blowup=1 queries=100 pow_bits=16"}
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":46,"verify_ms":11,"proof_bytes":1696024,"params":"log_blowup=2 queries=50 pow_bits=16"}
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":76,"verify_ms":10,"proof_bytes":1197624,"params":"log_blowup=3 queries=34 pow_bits=16"}
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":105,"verify_ms":9,"proof_bytes":918389,"params":"log_blowup=4 queries=25 pow_bits=16"}
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":38,"verify_ms":13,"proof_bytes":3252354,"params":"log_blowup=1 queries=100 pow_bits=16","threads":1}
+{"system":"plonky3-stark","circuit":"sha256x128","trace_ms":0,"prove_ms":37,"verify_ms":14,"proof_bytes":3252354,"params":"log_blowup=1 queries=100 pow_bits=16","threads":4}
+{"system":"arkworks-groth16-bn254","circuit":"rln-depth20","constraints":5578,"setup_ms":65,"prove_ms":70,"verify_ms":1,"proof_bytes":128,"pk_bytes":1158768}
+{"system":"arkworks-groth16-bn254","circuit":"sha256x16","constraints":662459,"setup_ms":21791,"prove_ms":7018,"verify_ms":0,"proof_bytes":128,"pk_bytes":138695376,"threads":1}
+{"system":"arkworks-groth16-bn254","circuit":"sha256x16","constraints":662459,"setup_ms":5836,"prove_ms":2164,"verify_ms":0,"proof_bytes":128,"pk_bytes":138695376,"threads":4}
