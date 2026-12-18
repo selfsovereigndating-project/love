@@ -1,0 +1,1 @@
+Follow-ups to ADR-0002: the CRY.1 residual names the inner ClientHello metadata, LP-20 cites CRY.1, LP-33 specifies ML-DSA-87 for genesis and policy signers, and spike P0.SPK.2 starts from the hash-based default.
