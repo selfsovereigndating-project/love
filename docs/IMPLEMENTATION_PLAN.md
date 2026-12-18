@@ -50,7 +50,7 @@ love/
 ├─ spec/                 LP-n documents (Markdown + CDDL), test vectors (JSON + CBOR hex)
 ├─ core/                 Rust workspace
 │  ├─ love-proto/        CDDL → generated types; dCBOR; COSE helpers
-│  ├─ love-crypto/       thin wrappers: ML-DSA, P-384, P-256, composite signatures, ML-KEM, X-Wing, HPKE, AEAD, BLAKE3 (no new primitives)
+│  ├─ love-crypto/       thin wrappers: ML-DSA, P-384, P-256, composite signatures, ML-KEM, hybrid KEMs, HPKE, AEAD, BLAKE3 (no new primitives)
 │  ├─ love-identity/     AID, KEL, devices, backup
 │  ├─ love-zk/           circuits (separate dir), provers, verifiers, registry tree
 │  ├─ love-net/          rust-libp2p composition, NAT ladder, relays, endpoint records
@@ -152,7 +152,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 ### Phase 0 exit gate
 - [ ] All seven spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
-- [ ] ADR-0002 accepted or revised (P0.SEC.4).
+- [x] ADR-0002 accepted or revised (P0.SEC.4): accepted with changes on 2026-12-18.
 - [ ] Stichting registered, developer accounts active, first grant proposal submitted.
 - [ ] CI green on the Tier 1 matrix; NAT lab and device lab usable by any contributor.
 - [ ] At least 4 core maintainers (PLAN §13.4) and a named owner for every Phase 1 workstream; staffing checked against §8.1.
@@ -170,7 +170,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.DATA.1 | `love-proto`: CDDL schemas for all records in LP skeletons; codegen to Rust types; dCBOR encoder/decoder with canonical checks | P0.SPEC.2 | M | round-trip property tests; non-canonical input rejected; fuzz target |
-| P1.DATA.2 | `love-crypto`: wrappers for ML-DSA-65, P-384 and P-256 (hardware halves), composite signatures (both must verify), ML-KEM-768, X-Wing, HPKE, ChaCha20-Poly1305 and AES-256-GCM, BLAKE3, with zeroize on secrets (Poseidon lives with the circuits in `love-zk`) | — | M | known-answer tests from upstream vectors; a composite with either half invalid is rejected; no new primitives |
+| P1.DATA.2 | `love-crypto`: wrappers for ML-DSA-65, P-384 and P-256 (hardware halves), composite signatures (both must verify), ML-KEM-1024 with P-384 (hybrid KEM, standardized combiner), ML-DSA-87 for root signers, HPKE, ChaCha20-Poly1305 and AES-256-GCM, BLAKE3, with zeroize on secrets (Poseidon lives with the circuits in `love-zk`) | — | M | known-answer tests from upstream vectors; a composite with either half invalid is rejected; no new primitives |
 | P1.DATA.3 | COSE_Sign1 and COSE_Encrypt helpers; signature domain separation labels per record type | DATA.1, DATA.2 | S | cross-record signature reuse is impossible (negative tests) |
 | P1.DATA.4 | Content-addressed blobs: chunking, BLAKE3 tree (verified streaming), range fetch | DATA.2 | M | corrupted chunk detected at first byte of bad chunk |
 | P1.DATA.5 | `love-store`: SQLCipher DB, schema migrations, blob store with quotas and GC, key from secure hardware wrap | DATA.1 | M | crash-safety tests (kill -9 during write); migration tests |
@@ -195,7 +195,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid X25519MLKEM768 key exchange; TCP/TLS + WebSocket fallback on 443 with the same key exchange | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering only classical key exchange is refused |
+| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid SecP384r1MLKEM1024 key exchange on every transport, tunnelled inside WebTransport and WebRTC carriers for browsers; TCP/TLS + WebSocket fallback on 443 with the same key exchange; negative tests that no Love traffic flows before the inner handshake and that native clients refuse the browser transports | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering any group other than SecP384r1MLKEM1024 is refused on every transport; no Love bytes flow on a browser carrier before the inner handshake; native clients refuse the browser transports |
 | P1.NET.2 | Kademlia DHT with S/Kademlia disjoint lookups and IP/ASN diversity limits; phones run client mode only | NET.1 | L | eclipse scenario in Shadow fails to isolate target |
 | P1.NET.3 | Connectivity ladder: mDNS, UPnP/NAT-PMP/PCP, IPv6, AutoNAT, hole punching (DCUtR-style), bounded hard-NAT port probing, relay v2; path upgrade from relayed to direct | NET.1 | L | NAT-lab matrix: 100 % reachability; direct rate logged per topology |
 | P1.NET.4 | Endpoint records (signed, TTL ≤ 1 h) published in the DHT; Mainline DHT (pkarr-style) fallback publication | NET.2, ID.2 | M | resolve a peer with Kademlia disabled |
@@ -244,7 +244,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.MSG.1 | Mailbox placement (rendezvous hashing over shard anchors) and store-and-forward with acks, TTL 30 days, padding buckets (2/8/32/128 KB) | NET.4, DISC.3 | M | delivery survives the target being offline 7 days |
 | P1.MSG.2 | Intro inbox accepting only sealed likes/roses with valid RLN proofs | MSG.1, ZK.6 | M | spam without proof rejected at the anchor |
 | P1.MSG.3 | Sealed like envelope (HPKE, liker AID, stub ref, KeyPackage, rose flag) and local mutual detection; match-confirm with MLS Welcome | MSG.2, MSG.4 | M | match forms in either order of likes |
-| P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; post-quantum hybrid ciphersuite only (ML-KEM-768 + X25519, ML-DSA-65), private-use codepoint from genesis until IETF assignment, migration by group re-creation; no classical fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors; a group migrates codepoints without losing history |
+| P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; post-quantum hybrid ciphersuite only (ML-KEM-1024 + P-384, ML-DSA-65), private-use codepoint from genesis until IETF assignment, migration by group re-creation; no classical fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors; a group migrates codepoints without losing history |
 | P1.MSG.5 | Conversation inboxes: rotating addresses from MLS exporter, write capabilities, revocation on unmatch | MSG.1, MSG.4 | M | revoked partner cannot write (test) |
 | P1.MSG.6 | Attachments: encrypted blobs pinned by mailbox anchors, key in message | DATA.4, MSG.4 | S | photo send/receive across NATs |
 | P1.MSG.7 | Unmatch and block flows: MLS removal, tombstones, K_m rotation | MSG.5, DISC.8 | S | blocked party loses chat and future unlocks (official client) |

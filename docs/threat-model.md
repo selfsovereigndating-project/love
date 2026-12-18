@@ -184,9 +184,9 @@ Goal: ship a backdoor to users.
 
 Goal: forge signatures, decrypt recorded traffic or forge proofs, classically or with a quantum computer.
 
-- **CRY.1** Decrypt recorded traffic later → **mitigated:** hybrid post-quantum key exchange everywhere (ADR-0002).
+- **CRY.1** Decrypt recorded traffic later → **mitigated:** P-384 + ML-KEM-1024 hybrid key exchange everywhere, including an inner TLS session inside the browser transports, whose own outer key exchange (X25519MLKEM768, classical DTLS) protects nothing Love relies on (ADR-0002, LP-20). **Residual:** the outer layers reveal addresses, timing and sizes, as any carrier does.
 - **CRY.2** Forge identity signatures → **mitigated:** composite signatures, pre-rotation to committed keys (LP-30, ADR-0002). **Residual:** a simultaneous break of both halves.
-- **CRY.3** Forge registration or binding proofs → **residual:** if a pairing-based system is kept, a break of its curve forges proofs (past proofs stay zero-knowledge); SPK.2 evaluates a transparent hash-based candidate (ADR-0002, still proposed until P0.SEC.4).
+- **CRY.3** Forge registration or binding proofs → **residual until spike P0.SPK.2 decides:** a transparent hash-based system is the default (ADR-0002), and if it meets the phone budgets this becomes mitigated. If a pairing-based system is used for 1.0, a break of its curve forges proofs (past proofs stay zero-knowledge) until the planned migration.
 - **CRY.4** Exploit an implementation flaw rather than the mathematics → **mitigated:** audited libraries only, no new primitives, formal models for the handshake, capabilities, KEL rotation and key release (P3.SEC.1), external audits (P3.SEC.3).
 
 ### FRG: forged documents or a leaked issuer key

@@ -1,0 +1,1 @@
+ADR-0002 accepted after reading the NSA advisory itself (P0.SEC.4): key exchange moves from X25519 + ML-KEM-768 to P-384 + ML-KEM-1024 everywhere (tunnelled inside the browser transports), root signers use ML-DSA-87, and a transparent hash-based proof system becomes the default. PLAN, the implementation plan and LP-10, LP-20, LP-52 and LP-70 follow.
