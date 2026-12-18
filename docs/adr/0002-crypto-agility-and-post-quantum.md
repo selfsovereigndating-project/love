@@ -2,7 +2,7 @@
 
 - **Status:** accepted, with changes after reading the advisory (P0.SEC.4)
 - **Date:** 2026-12-18 (proposed 2026-12-16)
-- **Affects:** PLAN §7 (cryptography inventory), §8, §9.5, §11.1; LP-10, LP-20, LP-30, LP-31, LP-32, LP-52; spike P0.SPK.2
+- **Affects:** PLAN §7 (cryptography inventory), §8, §9.5, §11.1; LP-10, LP-20, LP-30, LP-31, LP-32, LP-33, LP-52; spike P0.SPK.2
 
 ## Context
 
@@ -137,9 +137,10 @@ This is more useful against a stolen issuing key, which is more likely than a br
 4. LP-21 and LP-31: relayed registration submission; issuing-certificate disclosure threshold; delayed binding; periodic re-proof.
 5. LP-30: composite identity, rotation and device keys; composite next-key commitments; `did:love` key types (this replaces the earlier proposal to publish P-256 keys).
 6. LP-31 and LP-32: trust-list algorithm annotations; proof-system IDs; the outcome of P0.SPK.2.
-7. *(Applied with acceptance.)* LP-52: post-quantum hybrid MLS suite only, ML-KEM-1024 with P-384.
-8. *(Applied in IMPLEMENTATION_PLAN v0.6.)* P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
-9. *(Applied in IMPLEMENTATION_PLAN v0.6, P1.DISC.11.)* A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
+7. *(Applied with acceptance.)* LP-33: genesis records and trust-list and network-policy signers use composite ML-DSA-87 and P-384 signatures.
+8. *(Applied with acceptance.)* LP-52: post-quantum hybrid MLS suite only, ML-KEM-1024 with P-384.
+9. *(Applied in IMPLEMENTATION_PLAN v0.6, updated on acceptance.)* P0.SPK.2: add the post-quantum soundness criterion and a hash-based candidate.
+10. *(Applied in IMPLEMENTATION_PLAN v0.6, P1.DISC.11.)* A new measurement in the discovery work: stub size and shard-sync cost with post-quantum signatures.
 
 ## Sources
 
