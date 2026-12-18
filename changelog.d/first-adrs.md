@@ -1,0 +1,1 @@
+ADR template and the first architecture decision records (P0.SEC.2): one repository (ADR-0004), a Rust core with bindings (ADR-0005), Flutter for the reference app (ADR-0006), dCBOR, COSE and CDDL on the wire (ADR-0007), and 0BSD and CC0 with a patent pledge (ADR-0008).
