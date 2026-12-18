@@ -86,9 +86,9 @@ jobs:
   # `if: failure()` steps above never run. This job reports that case, on one
   # open issue kept current, so missing Apple coverage is never silent.
   apple-no-runner:
-    name: Report Apple jobs that got no runner
+    name: Report Apple jobs cancelled or timed out
     needs: [test-macos, app-apple, build-ios-sim]
-    if: always() && contains(needs.*.result, 'cancelled')
+    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - env:
@@ -96,8 +96,8 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULTS: "test-macos=${{ needs.test-macos.result }}, app-apple=${{ needs.app-apple.result }}, build-ios-sim=${{ needs.build-ios-sim.result }}"
         run: |
-          body="Nightly $(date -u +%F): Apple jobs were cancelled, usually because no macOS runner was free ($RESULTS). Nothing on macOS or iOS was tested. Run: $RUN"
-          title="Nightly: Apple jobs got no runner"
+          body="Nightly $(date -u +%F): Apple jobs were cancelled or timed out ($RESULTS). Usually no macOS runner was free and nothing on macOS or iOS ran; a timeout means a job started and hung, so check the run. Run: $RUN"
+          title="Nightly: Apple jobs cancelled or timed out"
           open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label quality --search "\"$title\" in:title" --json number -q '.[0].number')
           if [ -n "$open" ]; then
             gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
