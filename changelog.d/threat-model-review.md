@@ -1,0 +1,1 @@
+Threat model reviewed by the maintainer (P0.SEC.1 done): blind matching moves into 1.0 behind spike P0.SPK.8 and task P1.MSG.11, with sealed likes as the fallback; attack trees added for push platforms and telemetry aggregators.

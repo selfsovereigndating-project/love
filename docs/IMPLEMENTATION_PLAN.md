@@ -129,7 +129,7 @@ love/
 | P0.QA.8 | Spec traceability and docs: requirement IDs in the LP template, tool matching IDs to tests, mdBook for `docs/` with link check, `missing_docs` deny, changelog-entry check | QA.1, P0.SPEC.1 | M | report lists every MUST with its tests; a MUST without a test fails CI |
 | P0.QA.9 | Debt controls: marker lint (TODO, FIXME, allows, skipped tests need an issue link), `debt` label with a cap of 10 and a PR bot, weekly dependency update PRs, flaky-test quarantine with visible list | QA.6 | S | an unlinked TODO fails CI; the debt count shows on every PR |
 
-### P0.SPK: the seven spikes (throwaway code, real numbers)
+### P0.SPK: the eight spikes (throwaway code, real numbers)
 Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others, and ends with a two-page report: method, numbers, recommendation, fallback. Reports go to `docs/spikes/`.
 
 | ID | Question | Method | Go criterion | Fallback |
@@ -141,6 +141,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.SPK.5 | **Flutter + Rust everywhere** | flutter_rust_bridge shell calling a Rust async API and receiving an event stream on iOS, Android, macOS, Windows, Linux, Web; FreeBSD daemon build | builds and runs on all; cold start < 1.5 s on mid-range phone | per-platform bridge workarounds documented |
 | P0.SPK.6 | **Content-free push** | Prototype gateway; APNs + FCM + UnifiedPush; wake → fetch → local notification | p95 < 5 s from mailbox write to visible notification | longer polling windows on Android without push |
 | P0.SPK.7 | **Video date** | WebRTC call between two phones on mobile networks, TURN on a self-hosted anchor; CallKit + PushKit on iOS, ConnectionService on Android; pick the core's Rust WebRTC stack (str0m or webrtc-rs) | ringing < 3 s p95; ≥ 95 % calls connect; Apple's VoIP rules satisfied | audio-first calls; call only when both apps are open |
+| P0.SPK.8 | **Blind matching** (moved into 1.0 by the threat-model review) | Write a proof sketch for mutual-only like detection; prototype both designs from PLAN §9.3, a threshold committee of anchors running a plaintext-equality test on pair pseudonyms and a two-party computation between the pair, using only primitives allowed by ADR-0002; measure on the NAT lab and 3 reference phones | proof sketch reviewed by a cryptographer other than its author; a modified client learns nothing about a non-mutual like; ≤ 2 s added to a match p95; no new primitive | sealed likes with local mutual detection (P1.MSG.3) ship in 1.0, and the app states that a modified client can see pending likes |
 
 ### P0.UX: research
 | ID | Task | Needs | Size | Done when |
@@ -150,7 +151,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.UX.3 | Brand basics for "Love": wordmark, colours, type, tone-of-voice guide (honest, warm, no dark patterns) | UX.1 | S | brand sheet in `docs/brand/` |
 
 ### Phase 0 exit gate
-- [ ] All seven spike reports published with a go or a named fallback.
+- [ ] All eight spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
 - [x] ADR-0002 accepted or revised (P0.SEC.4): accepted with changes on 2026-12-18.
 - [ ] Stichting registered, developer accounts active, first grant proposal submitted.
@@ -251,6 +252,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.MSG.8 | Push capabilities: registration with gateway, encrypted hand-off to mailbox anchors, wake calls | MSG.1, OPS.1 | M | gateway logs show no identity or content |
 | P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; SFrame end-to-end media encryption keyed from MLS; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps, credentials issued for RLN proofs in the call scope; signed call-setup records | MSG.4, NET.3, NET.6, ZK.6 | L | CLI-to-CLI audio/video call across two NATs; a relay sees only SFrame ciphertext |
 | P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
+| P1.MSG.11 | Blind matching from SPK.8: likes as encrypted values that open only on a mutual match; committee or two-party flow behind a flag until audited; falls back to P1.MSG.3 if SPK.8 named its fallback | SPK.8, MSG.3, ZK.6 | L | an instrumented modified client cannot tell whether a non-mutual like exists (test); match forms in either order; ≤ 2 s added p95 |
 
 ### P1.OPS and P1.SDK
 | ID | Task | Needs | Size | Done when |
@@ -354,7 +356,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 ### P3.SEC: security assurance
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
+| P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake including blind matching, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
 | P3.SEC.2 | Proof sketches and external review of novel constructions (binding unlinkability, locked media, RLN scopes) by academic partners | P1.ZK.*, P1.DISC.8 | M | written review; issues closed |
 | P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high |
 | P3.SEC.4 | External audit #2: app, platform keystores, push and call paths, supply chain | P2 complete | L | report published; no open critical/high |
@@ -426,7 +428,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 **1.x backlog, in rough priority:** events mode (BLE / LAN, offline) → vouches → voice notes → live captions in calls → partner introductions (small MLS groups) → EUDI wallet and mDL credentials → verified age brackets → ZK non-membership proofs for blocks → social recovery → Tier 2 SDKs (C#, Go, Java, Ruby) → next cities.
 
-**2.0 research tracks** run as theses or grant projects with go/no-go gates (PLAN §16.3): blind matching, issuer-hiding registration, mixnet transport, private federated learning, PQ signatures in KELs. Each track starts with an LP draft and a proof sketch, never with production code.
+**2.0 research tracks** run as theses or grant projects with go/no-go gates (PLAN §16.3): issuer-hiding registration, mixnet transport, private federated learning, PQ signatures in KELs. Each track starts with an LP draft and a proof sketch, never with production code.
 
 ---
 
@@ -479,8 +481,8 @@ Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-we
 
 | Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
 |---|---|---|---|---|
-| P0 (incl. 7 spikes) | 29 | 80 | 13 weeks | ≈ 6 |
-| P1 | 65 | 300 | 39 weeks | ≈ 8 |
+| P0 (incl. 8 spikes) | 30 | 84 | 13 weeks | ≈ 6.5 |
+| P1 | 66 | 309 | 39 weeks | ≈ 8 |
 | P2 | 31 | 150 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
 | P3 | 26 | 120 | 35 weeks | ≈ 3.5 |
 | P4 | 9 | 25 | ≈ 17 weeks | ≈ 1.5 |
