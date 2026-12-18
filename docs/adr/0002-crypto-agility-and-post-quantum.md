@@ -48,7 +48,7 @@ Two failure modes matter, and they differ. A broken **key exchange** exposes rec
 
 ### 2. Key establishment: hybrid post-quantum everywhere, P-384 with ML-KEM-1024, no classical-only path
 - **HPKE** (likes, media keys, mailboxes, telemetry uploads) uses a hybrid KEM of P-384 and ML-KEM-1024 built with a standardized combiner from the IETF and CFRG hybrid-KEM work, never a home-made one. LP-10 names the construction and pins its suite identifier; until the identifier is final, a private-use identifier for that same construction is announced in each network's genesis, and LP-10 cannot reach last-call while no standardized construction exists.
-- **TLS 1.3** (LP-20) requires the hybrid group SecP384r1MLKEM1024 from RFC 10024. There is no classical-only group, including inside the WebSocket tunnel. **Exceptions for browsers**, which choose their own key exchange: anchors accept X25519MLKEM768 on their WebTransport (HTTP/3) endpoint only, while native QUIC and TCP/WebSocket endpoints refuse it and native clients never offer it; and browser WebRTC data channels run over DTLS, whose key exchange is classical. Both are outer layers: everything Love sends over them is already encrypted end to end with MLS or HPKE under the post-quantum hybrid, so recorded traffic exposes framing and timing, not content (PLAN §10.5). TLS 1.3 authenticates the negotiated group, so an attacker cannot push a native connection onto the browser group.
+- **TLS 1.3** (LP-20) requires the hybrid group SecP384r1MLKEM1024 from RFC 10024. There is no classical-only group, including inside the WebSocket tunnel. **Browsers** choose their own outer key exchange: X25519MLKEM768 on WebTransport, and classical DTLS on WebRTC data channels. Love therefore never relies on it: on both browser transports the web client's WASM core runs Love's own TLS 1.3 session with SecP384r1MLKEM1024 and raw public keys inside the stream or data channel, exactly as on the WebSocket fallback, and no Love traffic, public stubs and lookups included, flows before that inner handshake completes. The browser's outer layer is then only a carrier and reveals what any carrier does: addresses, timing and sizes. Native clients never use the browser transports and never fall back to them, so an attacker who blocks QUIC and TCP cannot push a native node onto them.
 - **MLS** (LP-52) uses only a post-quantum hybrid suite pairing ML-KEM-1024 with P-384 for key exchange, with ML-DSA signatures, built on the same standardized combiner as HPKE; the `0x0003` fallback is dropped.
 - ML-KEM-1024 is the CNSA 2.0 level. It costs about 550 bytes more per encapsulation than X-Wing (1,568 + 97 bytes against 1,120), well inside the envelope padding buckets (LP-10, PLAN §9.4).
 
@@ -82,7 +82,7 @@ BLAKE3, ChaCha20-Poly1305 with 256-bit keys, Poseidon and Argon2id stay. Quantum
 
 - **Bigger records.** ML-DSA-65 signatures are 3,309 bytes and public keys 1,952 bytes, against 64 and 32 for Ed25519. A card stub of about 500 bytes grows to about 4 KB, so syncing a shard of 10,000 stubs grows from about 5 MB to about 40 MB. That is a real cost for private-by-download discovery (LP-40) and needs its own measurement.
 - **Bigger chat setup.** Post-quantum MLS key packages and welcomes are several kilobytes instead of a few hundred bytes, and ML-KEM-1024 adds about 0.5 KB per key package over ML-KEM-768.
-- **Fewer ready-made suites.** X-Wing is the best-supported hybrid in libraries; P-384 with ML-KEM-1024 is standard in TLS (RFC 10024) but younger in HPKE and MLS, so Love may need private-use identifiers for a while. The web client's outer TLS layer stays on X25519MLKEM768 until browsers offer the P-384 group.
+- **Fewer ready-made suites.** X-Wing is the best-supported hybrid in libraries; P-384 with ML-KEM-1024 is standard in TLS (RFC 10024) but younger in HPKE and MLS, so Love may need private-use identifiers for a while. The web client pays for a second TLS handshake inside its browser carriers, run by the WASM core.
 - **Younger building blocks.** Composite signatures, ML-DSA in COSE and TLS, and post-quantum MLS suites are standardized or near it, but implementations are younger than the classical ones. Library choices become part of the spikes.
 - **Uneven hardware.** Hardware ML-DSA exists only on recent phones. The software fallback is weaker than full hardware protection, and clients say so.
 - **More to specify and test,** in return for not having to rush when the next primitive falls.
@@ -125,7 +125,7 @@ This is more useful against a stolen issuing key, which is more likely than a br
 ## Revisit when
 
 - attack details are published, or the advisory, its press release or the joint statement is revised;
-- browsers offer SecP384r1MLKEM1024, so the web client's exception in §2 can end;
+- browsers let pages require SecP384r1MLKEM1024 on WebTransport, so the inner TLS session on that carrier can be dropped;
 - post-quantum MLS suites, ML-DSA in TLS or ML-DSA in COSE reach final standards or change materially;
 - the ZK spike reports, or hardware ML-DSA becomes available on a platform Love targets.
 
@@ -133,7 +133,7 @@ This is more useful against a stolen issuing key, which is more likely than a br
 
 1. *(Applied in PLAN v0.7.)* PLAN §7: rewrite the cryptography inventory; §9.5: drop the MLS fallback; §11.1: add the document and proof-system residual risks; §8.3: the restated unlinkability goals and registry disclosure.
 2. *(Applied with acceptance.)* LP-10: P-384 + ML-KEM-1024 HPKE suite in scope. Still to write: the algorithm registry, composite signatures, per-network accepted algorithms and sunsets.
-3. *(Applied with acceptance.)* LP-20: SecP384r1MLKEM1024 required, X25519MLKEM768 only for browsers. Still to write: the node-key signature scheme.
+3. *(Applied with acceptance.)* LP-20: SecP384r1MLKEM1024 required on every transport, tunnelled inside the browser carriers. Still to write: the node-key signature scheme.
 4. LP-21 and LP-31: relayed registration submission; issuing-certificate disclosure threshold; delayed binding; periodic re-proof.
 5. LP-30: composite identity, rotation and device keys; composite next-key commitments; `did:love` key types (this replaces the earlier proposal to publish P-256 keys).
 6. LP-31 and LP-32: trust-list algorithm annotations; proof-system IDs; the outcome of P0.SPK.2.

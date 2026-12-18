@@ -195,7 +195,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid SecP384r1MLKEM1024 key exchange (X25519MLKEM768 accepted only on the WebTransport endpoint, with negative tests that native QUIC and TCP/WebSocket endpoints refuse it); TCP/TLS + WebSocket fallback on 443 with the same key exchange | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering only classical key exchange is refused |
+| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid SecP384r1MLKEM1024 key exchange on every transport, tunnelled inside WebTransport and WebRTC carriers for browsers; TCP/TLS + WebSocket fallback on 443 with the same key exchange; negative tests that no Love traffic flows before the inner handshake and that native clients refuse the browser transports | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering only classical key exchange is refused |
 | P1.NET.2 | Kademlia DHT with S/Kademlia disjoint lookups and IP/ASN diversity limits; phones run client mode only | NET.1 | L | eclipse scenario in Shadow fails to isolate target |
 | P1.NET.3 | Connectivity ladder: mDNS, UPnP/NAT-PMP/PCP, IPv6, AutoNAT, hole punching (DCUtR-style), bounded hard-NAT port probing, relay v2; path upgrade from relayed to direct | NET.1 | L | NAT-lab matrix: 100 % reachability; direct rate logged per topology |
 | P1.NET.4 | Endpoint records (signed, TTL ≤ 1 h) published in the DHT; Mainline DHT (pkarr-style) fallback publication | NET.2, ID.2 | M | resolve a peer with Kademlia disabled |
