@@ -112,7 +112,7 @@ love/
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P0.SEC.1 | Threat model v1 (PLAN §11.1 expanded into attack trees per adversary) | — | M | `docs/threat-model.md` reviewed by 2 people |
-| P0.SEC.2 | ADR template; first ADRs: monorepo, Rust core, Flutter, dCBOR/COSE, 0BSD/CC0 | — | S | ADR 0001–0005 merged |
+| P0.SEC.2 | ADR template; first ADRs: monorepo, Rust core, Flutter, dCBOR/COSE, 0BSD/CC0 | — | S | ADR template and the five ADRs merged (numbered 0004–0008, since 0002 and 0003 were taken first) |
 | P0.SEC.3 | Dependency policy (allowed licenses, vetting, pinning) wired into CI | QA.1 | S | `cargo deny` + `cargo vet` gate active |
 | P0.SEC.4 | Read the primary text of the NSA advisory of 2 December 2026 and any published attack details; accept, revise or reject [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) and settle its open questions | — | S | ADR-0002 status is no longer *proposed*; PLAN §7 and the LPs match it |
 

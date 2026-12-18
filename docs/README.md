@@ -5,6 +5,6 @@
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to contribute; [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how we treat each other; [governance.md](governance.md): who decides what.
 - [threat-model.md](threat-model.md): attack trees per adversary, residual risks and open gaps (v1).
 - [quality.md](quality.md): code quality, testing, documentation and debt rules, and the definition of done.
-- [adr/](adr/): decision records: [ADR-0001](adr/0001-toolchain-and-quality-gates.md) (toolchain and quality gates) and [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) (cryptographic agility and the post-quantum response, proposed).
+- [adr/](adr/README.md): decision records, listed with their status in the [ADR index](adr/README.md); new ones start from the [template](adr/TEMPLATE.md).
 
 Contributor guide and architecture notes go here too. The folder is an mdBook: `just book` builds it into `target/book`, and [SUMMARY.md](SUMMARY.md) sets the table of contents.
