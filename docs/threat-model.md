@@ -184,9 +184,9 @@ Goal: ship a backdoor to users.
 
 Goal: forge signatures, decrypt recorded traffic or forge proofs, classically or with a quantum computer.
 
-- **CRY.1** Decrypt recorded traffic later → **mitigated:** P-384 + ML-KEM-1024 hybrid key exchange everywhere (ADR-0002). **Residual:** the web client's outer TLS layer uses X25519MLKEM768 until browsers offer the P-384 group; Love's own encryption inside it does not.
+- **CRY.1** Decrypt recorded traffic later → **mitigated:** P-384 + ML-KEM-1024 hybrid key exchange everywhere (ADR-0002). **Residual:** browsers' outer layers, X25519MLKEM768 on WebTransport and classical DTLS on WebRTC data channels, expose framing and timing to a future break; the content inside is encrypted end to end with the post-quantum hybrid.
 - **CRY.2** Forge identity signatures → **mitigated:** composite signatures, pre-rotation to committed keys (LP-30, ADR-0002). **Residual:** a simultaneous break of both halves.
-- **CRY.3** Forge registration or binding proofs → **mitigated** by default: a transparent hash-based proof system is the default (ADR-0002). **Residual:** if spike P0.SPK.2 shows it misses the phone budgets and a pairing-based system is used for 1.0, a break of its curve forges proofs (past proofs stay zero-knowledge) until the planned migration.
+- **CRY.3** Forge registration or binding proofs → **residual until spike P0.SPK.2 decides:** a transparent hash-based system is the default (ADR-0002), and if it meets the phone budgets this becomes mitigated. If a pairing-based system is used for 1.0, a break of its curve forges proofs (past proofs stay zero-knowledge) until the planned migration.
 - **CRY.4** Exploit an implementation flaw rather than the mathematics → **mitigated:** audited libraries only, no new primitives, formal models for the handshake, capabilities, KEL rotation and key release (P3.SEC.1), external audits (P3.SEC.3).
 
 ### FRG: forged documents or a leaked issuer key
