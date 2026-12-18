@@ -6,6 +6,9 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# adler is unmaintained but has no known vulnerability; removing it needs a
+# large backtrace bump (issue #247). Ignored on the record, not by tool version.
+ignore = [{ id = "RUSTSEC-2025-0056", reason = "adler via backtrace 0.3.69; removal tracked in #247" }]
 
 [licenses]
 version = 2
