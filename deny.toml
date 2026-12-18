@@ -15,9 +15,6 @@ confidence-threshold = 0.9
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
-# app/rust only: flutter_rust_bridge_macros 2.13 still uses syn 2 while
-# futures-macro and delegate-attr moved to syn 3. Drop when frb moves.
-skip = [{ crate = "syn@2", reason = "flutter_rust_bridge_macros 2.13 pins syn 2" }]
 
 [sources]
 unknown-registry = "deny"

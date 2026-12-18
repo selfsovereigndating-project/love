@@ -1,5 +1,11 @@
 
 # cargo-vet config file
+#
+# Initial baseline for app/rust, recorded when vetting began for this
+# workspace (docs/quality.md §1.1). The lockfile was refreshed in the same
+# change to drop yanked and unmaintained crates, so the exemptions below
+# cover those refreshed versions; each new dependency from here on needs an
+# audit or an exemption with its reason.
 
 [cargo-vet]
 version = "0.10"
