@@ -1,8 +1,9 @@
 # cargo-vet store for app/rust
 
-The exemptions in `config.toml` are this workspace's initial baseline,
-recorded when vetting began for it (docs/quality.md §1.1). The lockfile was
-refreshed in the same change to drop yanked and unmaintained crates, so the
-exemptions cover those refreshed versions. From here on, each new dependency
-needs an audit or an exemption with its reason. (cargo-vet rewrites
-`config.toml` and drops comments, so this note lives here.)
+The exemptions in `config.toml` without notes are this workspace's initial
+baseline: the dependencies in `Cargo.lock` as it stood on main when vetting
+began (docs/quality.md §1.1). The same change made only the updates needed to
+pass cargo-deny (yanked futures and pin-project-lite, unmaintained pin-utils
+and adler, the Unicode-DFS-2016 licence of unicode-ident); each exemption
+those updates added carries a note with its reason. From here on, each new
+dependency needs an audit or an exemption with its reason.
