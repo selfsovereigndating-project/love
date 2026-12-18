@@ -107,7 +107,7 @@ Goal: learn that someone uses Love, and with whom they talk.
 
 
 - **OBS.1** Detect use → **residual:** traffic is QUIC/TLS on 443 to anchor addresses that can be listed; pluggable transports come later.
-- **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls; nothing equivalent exists for chat, which is **open (O2)**.
+- **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls, and LP-21 proposes the same for chat; both are still proposals, so this stays **open (O2)**.
 
 ### STA: state actor
 
