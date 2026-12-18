@@ -394,6 +394,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P3.OPS.2 | Incident runbook: anchor outage, bad release (rollback via signed previous release), gateway outage, abuse wave | — | S | two drills run |
 | P3.OPS.3 | Public beta in the launch city (stores' beta channels + F-Droid + PWA) | all above | M | 8 weeks of beta with PLAN §15 targets tracked |
 | P3.OPS.4 | Daemon packaging: OCI image, Nix/NixOS module, Homebrew, winget, deb/rpm, FreeBSD and OpenBSD ports, pkgsrc, Umbrel, Start9, YunoHost, OpenWrt; anchor opt-in offered at desktop install | P1.OPS.2 | M | `loved` installs from each channel on a clean machine |
+| P3.OPS.5 | Umbrel app `love` (PLAN §10.4) in a foundation-run community app store (`getumbrel/umbrel-community-app-store` template): `umbrel-app.yml` (id never changes, unique `port`), `docker-compose.yml` with `loved` + web-client services behind `app_proxy` (Umbrel auth on), explicit QUIC/UDP host port, images pinned `tag@sha256` multi-arch index digests from the signed release set, state bind-mounted under `${APP_DATA_DIR}/data` with `.gitkeep` dirs, `exports.sh` with `derive_entropy` secrets only, anchor opt-in off by default; `npm run lint:apps -- love --check-images` in CI | P3.OPS.4, P2.APP.17 | M | installs on a clean Umbrel (amd64 and Raspberry Pi arm64), opens in the browser, links to a verified phone by QR, keeps keys and media across restart and update |
 
 ### Phase 3 exit gate
 - [ ] No open critical or high findings from either audit; formal models clean; production proving keys from the ceremony (if Groth16).
@@ -415,6 +416,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P4.GOV.3 | Retrospective and roadmap for 1.x; maintainer rotation | — | S | published |
 | P4.SEC.1 | Pre-1.0 audit of everything changed since the beta audits (PLAN §11.4) | P3 | M | report published; no open critical/high |
 | P4.OPS.2 | Bootstrap list for 1.0: ≈ 20 anchors from ≥ 8 independent operators in ≥ 5 countries (PLAN §6.6) | P3.OPS.1 | S | list compiled into the release; operators named |
+| P4.OPS.3 | Submit `love` to the official Umbrel App Store: PR to `getumbrel/umbrel-apps` (one app, upstream and image source, testing, host ports, permissions, project age and release history; screenshots and logo in the PR body, not committed); per-release update PRs with migration hooks for new bind-mount dirs | P3.OPS.5, P4.OPS.1 | S | listed in the official store; first update shipped through it |
 | P4.QA.1 | Signed conformance reports published for every Tier 1 SDK and for the second implementation's covered LPs | SPEC.1 | S | reports in the LP index |
 
 ### Phase 4 exit gate (1.0 release criteria)
