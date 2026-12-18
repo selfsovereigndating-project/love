@@ -5,7 +5,7 @@ One file per decision: `NNNN-short-title.md`, with context, decision and consequ
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-toolchain-and-quality-gates.md) | Toolchain and quality gates | accepted |
-| [0002](0002-crypto-agility-and-post-quantum.md) | Cryptographic agility and the post-quantum response | proposed |
+| [0002](0002-crypto-agility-and-post-quantum.md) | Cryptographic agility and the post-quantum response | accepted |
 | [0003](0003-interim-ai-second-reviewer.md) | An AI second reviewer until there is a second maintainer | accepted |
 | [0004](0004-monorepo.md) | One repository for spec, core, apps and tools | accepted |
 | [0005](0005-rust-core.md) | A Rust core, reached from every language through bindings | accepted |

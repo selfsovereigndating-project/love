@@ -1,7 +1,7 @@
 # Love: a sovereign dating protocol and app
 
 > **Name:** **Love** (the app) and **Love Protocol** (the protocol), decided 2026-12-13. Both are ordinary words that nobody can own (§18.1). Formerly *Aynil*: **A**ll **Y**ou **N**eed **I**s **L**ove.
-> **Status:** plan v0.7, 2026-12-16: cryptography revised after the NSA advisory of 2 December 2026 (ADR-0002, proposed): composite post-quantum signatures, hybrid key exchange everywhere, issuer disclosure under safeguards (§7, §8.3, §11.1). v0.6, 2026-12-16: no specific launch city or named partner institutions; the first city is chosen by the criteria in §16.4. v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
+> **Status:** plan v0.7, 2026-12-16: cryptography revised after the NSA advisory of 2 December 2026 (ADR-0002, accepted 2026-12-18 after reading the advisory): composite post-quantum signatures, hybrid key exchange everywhere, issuer disclosure under safeguards (§7, §8.3, §11.1). v0.6, 2026-12-16: no specific launch city or named partner institutions; the first city is chosen by the criteria in §16.4. v0.5, 2026-12-15: testnet mode with synthetic identities (§3.11, §8.5). v0.4, 2026-12-13: named Love; decisions recorded (§18). Public domain (see §13).
 > **One line:** a dating network with no company in the middle. You hold your identity, your data and your algorithm. Its only goal is for you to meet someone who fits, and then leave.
 
 ---
@@ -372,7 +372,7 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 
 | Layer | Spec | Contents | Built on |
 |---|---|---|---|
-| L0 Transport | LP-20 | QUIC + TLS 1.3 with hybrid post-quantum key exchange (X25519MLKEM768) and raw public keys bound to node keys; WebTransport and WebRTC for browsers; TCP/TLS and WebSocket fallback on 443 | RFC 9000/9001, RFC 7250 |
+| L0 Transport | LP-20 | QUIC + TLS 1.3 with hybrid post-quantum key exchange (SecP384r1MLKEM1024, RFC 10024; browsers X25519MLKEM768) and raw public keys bound to node keys; WebTransport and WebRTC for browsers; TCP/TLS and WebSocket fallback on 443 | RFC 9000/9001, RFC 7250 |
 | L1 Overlay | LP-21 | node IDs, Kademlia DHT (S/Kademlia disjoint lookups, IP/ASN diversity limits), AutoNAT, hole punching, relays, endpoint records | rust-libp2p modules |
 | L2 Identity | LP-30/31/32/33 | AIDs, key event logs, devices, backup (§8.1–8.2); personhood registry and binding (§8.3); RLN budgets (§8.4); networks, genesis and synthetic testnet identities (§8.5) | KERI ideas, Semaphore and RLN |
 | L3 Data | LP-10 | signed records, content-addressed blobs, encryption envelopes, expiry and tombstones | dCBOR (RFC 8949 §4.2), COSE (RFC 9052), CDDL (RFC 8610), HPKE (RFC 9180), BLAKE3 |
@@ -380,12 +380,12 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 | L5 Interaction | LP-50/51/52/53 | sealed likes and match, mailboxes and push, chat, video-date signalling (§9.3–9.7) | MLS (RFC 9420) |
 | L6 Safety | LP-60/70 | blocks, verifiable reports, labelers, private telemetry and happy-exit beacons (§12, §15) | AT Protocol-style labels, RLN |
 
-**Cryptography inventory (v1, revised by [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md)).** On 2 December 2026 the NSA asked operators to flag elliptic curves other than P-384 and P-521, EdDSA and pairing-based cryptography, citing discoveries disclosed by AI labs. No attack is public, but 256-bit curves may be weaker than thought, so v1 is built to survive that:
+**Cryptography inventory (v1, revised by [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md)).** On 2 December 2026 the NSA asked operators to flag elliptic curves other than P-384 and P-521, EdDSA and pairing-based cryptography, and to move to CNSA 2.0 (ML-KEM-1024, ML-DSA-87). The advisory publishes no attack, but 256-bit curves may be weaker than thought, so v1 is built to survive that:
 - **Agility first.** Every algorithm is named by an identifier (COSE `alg`, HPKE suite, MLS ciphersuite, TLS group, proof-system ID), and each network's genesis lists the algorithms it accepts, with sunset dates (§8.5). Retiring one is a policy update plus a versioned change, never a flag day.
-- **Signatures: composite ML-DSA-65 + P-384**, valid only if both verify, for identity, rotation, device and node keys, witness receipts, labels, releases and trust lists. Device keys live in secure hardware: fully where the platform holds ML-DSA (iOS 26 and later, Android 17 and later on supported hardware), otherwise the classical half stays in hardware (P-256 where that is all it offers) and the ML-DSA half is a software key encrypted under a hardware-bound key. Clients show which mode a device uses.
-- **Key exchange: post-quantum hybrid everywhere**, with no classical-only path. HPKE uses X-Wing (X25519 + ML-KEM-768); TLS uses X25519MLKEM768; MLS uses a hybrid suite only (§9.5); video adds SFrame keyed from MLS (§9.7).
+- **Signatures: composite ML-DSA + P-384**, valid only if both verify: ML-DSA-65 for identity, rotation, device and node keys, witness receipts, labels and records; ML-DSA-87 for release signing, trust-list and network-policy signers and genesis. Device keys live in secure hardware: fully where the platform holds ML-DSA (iOS 26 and later, Android 17 and later on supported hardware), otherwise the classical half stays in hardware (P-256 where that is all it offers) and the ML-DSA half is a software key encrypted under a hardware-bound key. Clients show which mode a device uses.
+- **Key exchange: post-quantum hybrid everywhere**, with no classical-only path. Every hybrid pairs ML-KEM-1024 with P-384: HPKE uses a P-384 + ML-KEM-1024 KEM; TLS uses SecP384r1MLKEM1024 (browsers, which choose their own groups, X25519MLKEM768); MLS uses a hybrid suite only (§9.5); video adds SFrame keyed from MLS (§9.7).
 - **Unchanged:** AEAD (ChaCha20-Poly1305 or AES-256-GCM), BLAKE3 for content, Poseidon inside circuits, Argon2id for passphrases.
-- **ZK proofs:** the spike (②) compares Groth16, a universal-setup system and a transparent hash-based system, with post-quantum soundness as a criterion. Groth16 is pairing-based and needs a trusted-setup ceremony per circuit; a transparent system needs none. Every proof carries its system ID (LP-31).
+- **ZK proofs:** a transparent hash-based system is the default, because the advisory flags pairing-based cryptography; the spike (②) measures it against Groth16 and a universal-setup system, and a pairing-based system is used only if the hash-based one misses the phone budgets. Groth16 is pairing-based and needs a trusted-setup ceremony per circuit; a transparent system needs none. Every proof carries its system ID (LP-31).
 - **Pre-rotation is the escape hatch.** Next-key commitments are digests, which no signature break affects, so when an algorithm falls, identities rotate to keys committed in advance (§8.1).
 
 *No home-made primitives.*
@@ -545,7 +545,7 @@ sequenceDiagram
 
 ### 9.5 Chat
 - Built on **MLS (RFC 9420)** via OpenMLS. Every match is an MLS group whose members are **both people's devices**, so multi-device sync comes for free.
-- Ciphersuite: a post-quantum hybrid suite only (ML-KEM-768 + X25519 key exchange, ML-DSA-65 signatures), with **no classical fallback** (ADR-0002). Until the IETF assigns its codepoint, a private-use codepoint is announced in genesis; groups are re-created when the official one is final (LP-52). Signatures add about 3.3 KB per message, which is measured and, if needed, offset by compression outside MLS.
+- Ciphersuite: a post-quantum hybrid suite only (ML-KEM-1024 + P-384 key exchange, ML-DSA-65 signatures), with **no classical fallback** (ADR-0002). Until the IETF assigns its codepoint, a private-use codepoint is announced in genesis; groups are re-created when the official one is final (LP-52). Signatures add about 3.3 KB per message, which is measured and, if needed, offset by compression outside MLS.
 - **MLS messages are signed**, so an abuse report can prove who said what (§12.2). This deliberately trades deniability for verifiable safety, which is the right call in a dating context.
 - Attachments are encrypted, content-addressed blobs pinned by mailbox anchors for up to 30 days, with the key carried in the message.
 - **Unmatch** removes the MLS group members, sends a tombstone and revokes the write capability. Official clients delete the history on both sides.
@@ -913,7 +913,7 @@ Post-quantum signatures were a research track until v0.7; ADR-0002 moved them in
 | Discreet mode | **offered to everyone during onboarding** | §3.3, §3.6 |
 | Limit governance | **protocol vote, 1 verified identity = 1 vote**, ±5 % per period, 6 periods a year, 60 % quorum, approval ballots, no delegation | §13.5 |
 | Testnet mode (2026-12-15) | **in every build**, behind *Under the hood*: synthetic identities generated on the fly, name and last name generated and read-only, everything else configurable; public testnet reset every 90 days; private devnets by QR | §3.11, §8.5 |
-| Cryptography (2026-12-16, proposed) | **composite ML-DSA-65 + P-384 signatures, hybrid post-quantum key exchange everywhere, no classical fallbacks; issuer certificate on registry entries under safeguards** | §7, §8.3, [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) |
+| Cryptography (2026-12-16, accepted 2026-12-18) | **composite ML-DSA + P-384 signatures, P-384 + ML-KEM-1024 hybrid key exchange everywhere, no classical fallbacks, hash-based ZK proofs by default; issuer certificate on registry entries under safeguards** | §7, §8.3, [ADR-0002](adr/0002-crypto-agility-and-post-quantum.md) |
 
 ---
 
@@ -960,7 +960,7 @@ Post-quantum signatures were a research track until v0.7; ADR-0002 moved them in
 | "Together" and "Friends" beacons | "We're together 💞" · "We're friends" |
 
 ## Appendix C: Key references
-- **Standards:** QUIC (RFC 9000/9001); TLS raw public keys (RFC 7250); ICE, STUN, TURN (RFC 8445, 8489, 8656); PCP (RFC 6887); MLS (RFC 9420); HPKE (RFC 9180); CBOR (RFC 8949); COSE (RFC 9052); CDDL (RFC 8610); X-Wing KEM (IETF CFRG draft); ML-KEM (FIPS 203); ML-DSA (FIPS 204); hybrid ML-KEM key exchange for TLS 1.3 (IETF draft); MLS ciphersuites with ML-KEM (IETF draft); SFrame (RFC 9605); DAP (IETF draft); ICAO Doc 9303; EU Regulation 2019/1157 (ID cards); eIDAS 2.0, Regulation (EU) 2024/1183; ISO/IEC 18013-5 (mDL).
+- **Standards:** QUIC (RFC 9000/9001); TLS raw public keys (RFC 7250); ICE, STUN, TURN (RFC 8445, 8489, 8656); PCP (RFC 6887); MLS (RFC 9420); HPKE (RFC 9180); CBOR (RFC 8949); COSE (RFC 9052); CDDL (RFC 8610); hybrid KEMs for HPKE (IETF drafts); ML-KEM (FIPS 203); ML-DSA (FIPS 204); hybrid key agreement for TLS 1.3 (RFC 10024); CNSA 2.0 (CNSS Policy 15); MLS ciphersuites with ML-KEM (IETF draft); SFrame (RFC 9605); DAP (IETF draft); ICAO Doc 9303; EU Regulation 2019/1157 (ID cards); eIDAS 2.0, Regulation (EU) 2024/1183; ISO/IEC 18013-5 (mDL).
 - **P2P and NAT:** Baset & Schulzrinne, *An Analysis of the Skype Peer-to-Peer Internet Telephony Protocol* (INFOCOM 2006); Biondi & Desclaux, *Silver Needle in the Skype* (Black Hat EU 2006); Skype's public post-mortems of the August 2007 and December 2010 outages; Ford, Srisuresh & Kegel, *Peer-to-Peer Communication Across Network Address Translators* (USENIX ATC 2005); Tailscale, *How NAT Traversal Works* (2020); the libp2p/ProbeLab large-scale hole-punching measurement campaign; Maymounkov & Mazières, *Kademlia* (2002); Baumgart & Mies, *S/Kademlia* (2007); Jansen & Hopper, *Shadow* (NDSS 2012).
 - **Identity and ZK:** Smith, *Key Event Receipt Infrastructure (KERI)*; the Semaphore protocol; the Rate-Limiting Nullifier (RLN) specs; zkPassport and Self/OpenPassport documentation; Uber's H3 grid system.
 - **Relationship science:** Joel, Eastwick & Finkel, *Is Romantic Desire Predictable?* (Psychological Science, 2017); Joel et al., *Machine learning uncovers the most robust self-report predictors of relationship quality across 43 longitudinal couples datasets* (PNAS, 2020); Finkel et al., *Online Dating: A Critical Analysis From the Perspective of Psychological Science* (PSPI, 2012); Lee & Niederle, *Propose with a rose? Signaling in internet dating markets* (Experimental Economics, 2015).
