@@ -1,0 +1,1 @@
+Spike P0.SPK.2 first lab part (`docs/spikes/spk2-zk-proof.md`): SHA-256 in a Plonky3 STARK proves 128 compressions in under 0.1 s, but its raw proof is 0.9–3.3 MB and needs recursion; Groth16 needs a 555 MB key for the same hashing; RLN fits either. Signature checks, hiding mode, recursion and phones are still to be measured.

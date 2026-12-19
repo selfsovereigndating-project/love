@@ -1,0 +1,1 @@
+Spike P0.SPK.1 lab results (`docs/spikes/spk1-transport.md`): the same echo-and-file app on rust-libp2p and iroh across 25 NAT pairs; both punch 22 of 25, iroh halves time to first byte and fits LP-20 better, so it is recommended provisionally until the 20 real networks are measured.

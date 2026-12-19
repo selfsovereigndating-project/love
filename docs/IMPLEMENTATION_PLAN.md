@@ -129,7 +129,7 @@ love/
 | P0.QA.8 | Spec traceability and docs: requirement IDs in the LP template, tool matching IDs to tests, mdBook for `docs/` with link check, `missing_docs` deny, changelog-entry check | QA.1, P0.SPEC.1 | M | report lists every MUST with its tests; a MUST without a test fails CI |
 | P0.QA.9 | Debt controls: marker lint (TODO, FIXME, allows, skipped tests need an issue link), `debt` label with a cap of 10 and a PR bot, weekly dependency update PRs, flaky-test quarantine with visible list | QA.6 | S | an unlinked TODO fails CI; the debt count shows on every PR |
 
-### P0.SPK: the seven spikes (throwaway code, real numbers)
+### P0.SPK: the nine spikes (throwaway code, real numbers)
 Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others, and ends with a two-page report: method, numbers, recommendation, fallback. Reports go to `docs/spikes/`.
 
 | ID | Question | Method | Go criterion | Fallback |
@@ -141,6 +141,8 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.SPK.5 | **Flutter + Rust everywhere** | flutter_rust_bridge shell calling a Rust async API and receiving an event stream on iOS, Android, macOS, Windows, Linux, Web; FreeBSD daemon build | builds and runs on all; cold start < 1.5 s on mid-range phone | per-platform bridge workarounds documented |
 | P0.SPK.6 | **Content-free push** | Prototype gateway; APNs + FCM + UnifiedPush; wake → fetch → local notification | p95 < 5 s from mailbox write to visible notification | longer polling windows on Android without push |
 | P0.SPK.7 | **Video date** | WebRTC call between two phones on mobile networks, TURN on a self-hosted anchor; CallKit + PushKit on iOS, ConnectionService on Android; pick the core's Rust WebRTC stack (str0m or webrtc-rs) | ringing < 3 s p95; ≥ 95 % calls connect; Apple's VoIP rules satisfied | audio-first calls; call only when both apps are open |
+| P0.SPK.8 | **Blind matching** (moved into 1.0 by the threat-model review) | Write a proof sketch for mutual-only like detection; prototype both designs from PLAN §9.3, a threshold committee of anchors running a plaintext-equality test on pair pseudonyms and a two-party computation between the pair, naming every primitive used; measure on the NAT lab and 3 reference phones | proof sketch reviewed by a cryptographer other than its author; a modified client learns nothing about a non-mutual like; ≤ 2 s added to a match p95; every primitive is in ADR-0002's inventory or accepted in a new ADR (threshold or homomorphic encryption and oblivious transfer are not there yet), preferring post-quantum constructions; what the committee or the parties learn is stated and bounded (threat model BLM) | sealed likes with local mutual detection (P1.MSG.3) ship in 1.0, and the app states that a modified client can see pending likes |
+| P0.SPK.9 | **Browser to an anchor on an Umbrel node** (web testnet MVP, §7) | Run `loved` as an Umbrel app on amd64 and Raspberry Pi arm64; connect a browser over WebTransport with certificate hashes and over WebRTC; check the QUIC/UDP host port, Umbrel's `app_proxy` and home-router port forwarding | a browser on another network syncs from the Umbrel anchor without any domain or CA; reachability measured over ≥ 10 home networks | anchors on hosted machines serve browsers, and Umbrel nodes act as home nodes only |
 
 ### P0.UX: research
 | ID | Task | Needs | Size | Done when |
@@ -150,7 +152,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.UX.3 | Brand basics for "Love": wordmark, colours, type, tone-of-voice guide (honest, warm, no dark patterns) | UX.1 | S | brand sheet in `docs/brand/` |
 
 ### Phase 0 exit gate
-- [ ] All seven spike reports published with a go or a named fallback.
+- [ ] All nine spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
 - [x] ADR-0002 accepted or revised (P0.SEC.4): accepted with changes on 2026-12-18.
 - [ ] Stichting registered, developer accounts active, first grant proposal submitted.
@@ -222,6 +224,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.ZK.10 | Development proving keys for testnet (single-party setup if Groth16, clearly marked insecure); key-rotation path for the production ceremony (P3.SEC.7) | ZK.3, ZK.5, ZK.6 | S | testnet runs on dev keys; clients refuse dev keys on a production network ID |
 | P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 (ZK.3 for real proofs) | M | a fresh install registers in ≤ 2 s plus proving time, with no NFC; the same circuit accepts real and synthetic documents, each only on its own network |
 | P1.ZK.12 | Periodic re-proof against the current trust list for entries grouped as "other" (PLAN §8.3) | ZK.3, ZK.4, ZK.7 | M | an entry whose issuer is suspended loses its active status after the next re-proof round; re-proof runs in the background |
+| P1.ZK.13 | Document-signer snapshot (LP-31 §5, LP-33 §7): build it from the ICAO PKD and national publications; revocation set and suspension list in the trust-list state; root recomputation and leaf checks on every client and anchor; known and unknown chain paths with the hiding commitment, the acceptance window and the sticky cover bit | ZK.2, ZK.3 | L | a client rejects a state with a bad leaf or root; a revoked DSC key, a suspended issuer and a suspended CSCA or DSC curve each fail on both paths, from the first epoch whose reference state includes the change, also when the proof names the previous state's roots inside the grace period; a proof naming previous roots is rejected after a CSCA or leaf removal; records naming a started epoch are dropped; anchors agree on each epoch's reference state; two proofs under one DSC carry unlinkable commitments; the cover bit survives re-proof |
 
 ### P1.DISC: discovery and locked media (LP-40, LP-41)
 | ID | Task | Needs | Size | Done when |
@@ -251,13 +254,16 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.MSG.8 | Push capabilities: registration with gateway, encrypted hand-off to mailbox anchors, wake calls | MSG.1, OPS.1 | M | gateway logs show no identity or content |
 | P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; SFrame end-to-end media encryption keyed from MLS; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps, credentials issued for RLN proofs in the call scope; signed call-setup records | MSG.4, NET.3, NET.6, ZK.6 | L | CLI-to-CLI audio/video call across two NATs; a relay sees only SFrame ciphertext |
 | P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
+| P1.MSG.11 | Blind matching from SPK.8: likes as encrypted values that open only on a mutual match; committee or two-party flow behind a flag until audited; falls back to P1.MSG.3 if SPK.8 named its fallback | SPK.8, MSG.3, ZK.6 | L | an instrumented modified client cannot tell whether a non-mutual like exists (test); match forms in either order; ≤ 2 s added p95 |
 
-### P1.OPS and P1.SDK
+### P1.OPS, P1.APP and P1.SDK
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.OPS.1 | Push gateway service (stateless, APNs incl. VoIP, FCM, UnifiedPush), batching and cover pushes | P0.SPK.6 | M | deployed by 2 independent operators |
 | P1.OPS.2 | `loved` daemon: home-node and anchor modes, config file, metrics endpoint (local only), systemd/rc.d/launchd units | NET.6 | M | runs on Linux, macOS, Windows, FreeBSD, OpenBSD, Raspberry Pi |
 | P1.OPS.3 | `lovectl`: identity, verify (phone-assisted NFC or a USB PC/SC reader), stubs, likes, chat, call, anchor admin | OPS.2, ZK.7 | M | Phase 1 demo runs fully on `lovectl` |
+| P1.OPS.5 | OCI image of `loved` and an Umbrel community app for testnet anchors (the minimal part of P3.OPS.4 and P3.OPS.5, moved up for the web testnet MVP): multi-arch image pinned by digest; anchor opt-in, caps from NET.6, an explicit QUIC/UDP port; serves the web testnet client | OPS.2, P0.SPK.9 | M | installs on a clean Umbrel (amd64 and arm64) and joins the public testnet as an anchor |
+| P1.APP.1 | Web testnet client (the MVP form of P2.APP.17 and P2.APP.18, browser only): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys; synthetic onboarding through SPEC.2; deck, like, match and chat; TEST stamps on every screen; UI stack per P0.SPK.5 | SPEC.2, NET.9, NET.11, ZK.11, DISC.5, MSG.5 | L | two fresh browsers on the public testnet reach a match and chat in ≤ 3 min with Umbrel anchors only |
 | P1.OPS.4 | Public testnet with synthetic identities (PLAN §3.11): ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors), registration throttling per IP and epoch, a new genesis every 90 days announced 7 days ahead; status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
 | P1.SDK.1 | `love-node` public API (async, event streams, errors as typed enums) and API review; drafts start at M6 so the app can mock it | DISC.5, MSG.5, ZK.7 | M | API freeze for alpha |
 | P1.SDK.2 | Bindings Tier 1 (PLAN §10.2): Rust (native), Swift, Kotlin, Dart (flutter_rust_bridge), TypeScript (wasm + napi-rs), Python (UniFFI/PyO3), C/C++ (cbindgen) | SDK.1 | L | the same sample app (create → verify → like → chat) runs in all 7 languages |
@@ -272,6 +278,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.QA.3 | Fuzz targets for every decoder and state machine (KEL, registry, RLN, MLS envelope, stubs) | — | M | ≥ 30 targets, corpus shared |
 | P1.QA.4 | End-to-end tests on throwaway devnets with synthetic identities: create → register → publish → like → match → chat → call, on every PR | NET.11, ZK.11 | M | suite green in CI on every Tier 1 platform; no test needs a real document |
 | P1.SPEC.1 | Bring LP-10…53, 60, 70 to "draft" with vectors | per workstream | L | all drafts merged; vectors run in CI |
+| P1.SPEC.2 | Testnet-only browser sign-up: on a network whose genesis sets `registration: mock`, a browser may create an identity with a synthetic document instead of joining as a device linked from a phone (P2.APP.17); LP-33 gains the genesis flag and the threat model the residual risk | NET.10, ZK.11 | S | vectors in LP-33; a mainnet genesis rejects browser sign-up (negative test); threat model updated |
 
 ### Phase 1 exit gate
 - [ ] Phase 1 demo recorded and reproducible by an outside contributor from the docs.
@@ -314,7 +321,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P2.APP.13 | Under the hood: node map, identity and KEL view, proof details, budgets, ranking weights, labeler subscriptions, export, Help-the-network toggle with caps and stats | P1.NET.6, P1.SDK.1 | M | values match `lovectl` output |
 | P2.APP.14 | Home-node mode in desktop builds (one toggle: "Keep me reachable when my phone sleeps"), pairing with the phone by QR | P1.OPS.2, P1.ID.5 | M | phone asleep, desktop serves media keys and mailbox |
 | P2.APP.15 | Settings and data: export everything (CBOR/JSON), delete identity (revocation + tombstones), languages, notifications | P1.ID.2 | S | export re-imports cleanly |
-| P2.APP.17 | Web client (PLAN §10.5): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
+| P2.APP.17 | Web client (PLAN §10.5), building on P1.APP.1: WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
 | P2.APP.16 | Performance work against PLAN §3.9 budgets on reference devices | most APP | M | all budgets met in device-lab report |
 | P2.APP.18 | **Testnet mode** (PLAN §3.11): switch in Under the hood with restart into a separate store; synthetic onboarding (name style, then a generated read-only name and last name); editable birth date (18+ enforced), map or city location, all other profile fields; generated avatars and sample films; TEST band, card and chat stamps, icon badge, "Love Test" notifications; first-run notice; *start over as someone new*; private test network by QR; reset warning | APP.1, APP.3, APP.4, P1.ZK.11, P1.ID.9, P1.NET.11 | M | two fresh installs reach a match, chat and video call in ≤ 3 min with no ID; UI tests prove name fields are read-only; screenshot test finds no testnet screen without the TEST band |
 
@@ -354,7 +361,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 ### P3.SEC: security assurance
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
+| P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake including blind matching, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
 | P3.SEC.2 | Proof sketches and external review of novel constructions (binding unlinkability, locked media, RLN scopes) by academic partners | P1.ZK.*, P1.DISC.8 | M | written review; issues closed |
 | P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high |
 | P3.SEC.4 | External audit #2: app, platform keystores, push and call paths, supply chain | P2 complete | L | report published; no open critical/high |
@@ -392,6 +399,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P3.OPS.2 | Incident runbook: anchor outage, bad release (rollback via signed previous release), gateway outage, abuse wave | — | S | two drills run |
 | P3.OPS.3 | Public beta in the launch city (stores' beta channels + F-Droid + PWA) | all above | M | 8 weeks of beta with PLAN §15 targets tracked |
 | P3.OPS.4 | Daemon packaging: OCI image, Nix/NixOS module, Homebrew, winget, deb/rpm, FreeBSD and OpenBSD ports, pkgsrc, Umbrel, Start9, YunoHost, OpenWrt; anchor opt-in offered at desktop install | P1.OPS.2 | M | `loved` installs from each channel on a clean machine |
+| P3.OPS.5 | Umbrel app `love` (PLAN §10.4) in a foundation-run community app store (`getumbrel/umbrel-community-app-store` template): `umbrel-app.yml` (id never changes, unique `port`), `docker-compose.yml` with `loved` + web-client services behind `app_proxy` (Umbrel auth on), explicit QUIC/UDP host port, images pinned `tag@sha256` multi-arch index digests from the signed release set, state bind-mounted under `${APP_DATA_DIR}/data` with `.gitkeep` dirs, `exports.sh` with `derive_entropy` secrets only, anchor opt-in off by default; `npm run lint:apps -- love --check-images` in CI | P3.OPS.4, P2.APP.17 | M | installs on a clean Umbrel (amd64 and Raspberry Pi arm64), opens in the browser, links to a verified phone by QR, keeps keys and media across restart and update |
 
 ### Phase 3 exit gate
 - [ ] No open critical or high findings from either audit; formal models clean; production proving keys from the ceremony (if Groth16).
@@ -413,6 +421,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P4.GOV.3 | Retrospective and roadmap for 1.x; maintainer rotation | — | S | published |
 | P4.SEC.1 | Pre-1.0 audit of everything changed since the beta audits (PLAN §11.4) | P3 | M | report published; no open critical/high |
 | P4.OPS.2 | Bootstrap list for 1.0: ≈ 20 anchors from ≥ 8 independent operators in ≥ 5 countries (PLAN §6.6) | P3.OPS.1 | S | list compiled into the release; operators named |
+| P4.OPS.3 | Submit `love` to the official Umbrel App Store: PR to `getumbrel/umbrel-apps` (one app, upstream and image source, testing, host ports, permissions, project age and release history; screenshots and logo in the PR body, not committed); per-release update PRs with migration hooks for new bind-mount dirs | P3.OPS.5, P4.OPS.1 | S | listed in the official store; first update shipped through it |
 | P4.QA.1 | Signed conformance reports published for every Tier 1 SDK and for the second implementation's covered LPs | SPEC.1 | S | reports in the LP index |
 
 ### Phase 4 exit gate (1.0 release criteria)
@@ -426,7 +435,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 **1.x backlog, in rough priority:** events mode (BLE / LAN, offline) → vouches → voice notes → live captions in calls → partner introductions (small MLS groups) → EUDI wallet and mDL credentials → verified age brackets → ZK non-membership proofs for blocks → social recovery → Tier 2 SDKs (C#, Go, Java, Ruby) → next cities.
 
-**2.0 research tracks** run as theses or grant projects with go/no-go gates (PLAN §16.3): blind matching, issuer-hiding registration, mixnet transport, private federated learning, PQ signatures in KELs. Each track starts with an LP draft and a proof sketch, never with production code.
+**2.0 research tracks** run as theses or grant projects with go/no-go gates (PLAN §16.3): issuer-hiding registration, mixnet transport, private federated learning, PQ signatures in KELs. Each track starts with an LP draft and a proof sketch, never with production code.
 
 ---
 
@@ -452,6 +461,8 @@ flowchart LR
 ```
 
 **Longest chain:** spikes → records → identity → registry + RLN → locked media + mailboxes → SDK → app deck and chat → alpha → audits → beta. The ZK registration circuit (P1.ZK.3, and with Groth16 the ceremony P3.SEC.7 between audit #1 and beta) and the call stack (P1.MSG.9 → P2.APP.8) are the items most likely to slip. Start both as early as their Needs allow, with a dedicated pair of contributors each.
+
+**Web testnet MVP (milestone "Web testnet MVP", target M12).** A browser client on the public testnet with Umbrel anchors comes before the native app: SPK.1, SPK.5, SPK.9 → DATA.1–3, 6 → ID.1, 2, 9 and SPEC.2 → NET.1, 2, 4–6, 9–11 → ZK.4, 5, 11 (mock proofs) with ZK.9 signed budgets instead of RLN → DISC.1–5, 9 → MSG.1–5 → OPS.2, OPS.5, APP.1 → OPS.4 and QA.4. NFC, the registration circuit, RLN, locked media, push, calls and the native apps follow it and keep their phases.
 
 **Parallel from day one:** GOV, UX research, NAT lab, design system, scam copilot, nudity shield, docs.
 
@@ -479,12 +490,12 @@ Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-we
 
 | Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
 |---|---|---|---|---|
-| P0 (incl. 7 spikes) | 29 | 80 | 13 weeks | ≈ 6 |
-| P1 | 65 | 300 | 39 weeks | ≈ 8 |
+| P0 (incl. 9 spikes) | 31 | 88 | 13 weeks | ≈ 7 |
+| P1 | 69 | 324 | 39 weeks | ≈ 8.5 |
 | P2 | 31 | 150 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
 | P3 | 26 | 120 | 35 weeks | ≈ 3.5 |
 | P4 | 9 | 25 | ≈ 17 weeks | ≈ 1.5 |
-| **Total** | **160** | **≈ 675** | | |
+| **Total** | **164** | **≈ 694** | | |
 
 **The target stays 24–30 months to 1.0.** Holding it takes about 8 volunteer-weeks per calendar week in Phase 1 and up to 12 while Phase 2 overlaps it, so **about 8–12 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
 
@@ -527,3 +538,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
 - 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
 - 2026-12-16 · v0.6 · cryptography after the NSA advisory ([ADR-0002](adr/0002-crypto-agility-and-post-quantum.md), PLAN v0.7): P0.SEC.4 settles the ADR; SPK.2 adds a transparent hash-based candidate and post-quantum soundness; composite signatures and hybrid key exchange in DATA.2, ID.1, ID.3, ID.4, ID.8, NET.1, MSG.4; issuer disclosure, finality and delayed binding in ZK.2–ZK.5; SFrame and RLN TURN credentials in MSG.9; new padding buckets (MSG.1) and stub-sync ceiling (DISC.5); new tasks DATA.7 (algorithm registry), ZK.12 (periodic re-proof) and DISC.11 (stub-size measurement).
+- 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path; §8.1 counts the new tasks.

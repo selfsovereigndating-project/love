@@ -1,0 +1,2 @@
+{"stack":"p2p","idle_s":300,"nat":"port-restricted","tx_bytes":14038,"rx_bytes":13453,"tx_packets":162,"rx_packets":158}
+{"stack":"iroh","idle_s":300,"nat":"port-restricted","tx_bytes":89278,"rx_bytes":54397,"tx_packets":190,"rx_packets":119}

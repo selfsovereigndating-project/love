@@ -1,0 +1,9 @@
+{"system":"risc0-3.2","case":"sha256-4k","cycles":624624,"segments":1}
+{"system":"risc0-3.2","case":"rsa2048","cycles":157717,"segments":1}
+{"system":"risc0-3.2","case":"rsa4096","cycles":260181,"segments":1}
+{"system":"risc0-3.2","case":"p256","cycles":253356,"segments":1}
+{"system":"risc0-3.2","case":"p384","cycles":62226662,"segments":63}
+{"system":"risc0-3.2","case":"bp384","cycles":57100881,"segments":58}
+{"system":"risc0-3.2","case":"passport-rsa","cycles":1019163,"segments":2}
+{"system":"risc0-3.2","case":"passport-ec","cycles":63195278,"segments":64}
+{"system":"risc0-3.2","case":"passport-bp","cycles":114688638,"segments":117}

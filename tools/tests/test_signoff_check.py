@@ -9,6 +9,33 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import signoff_check as so
 
+
+def scrub_git_env():
+    """Drop repo-local git variables a hook sets (GIT_DIR, GIT_INDEX_FILE, ...).
+
+    Inlined rather than imported from tools/tests/gitenv.py: this file is
+    protected by CODEOWNERS, so it must not run code from an unprotected module.
+    """
+    try:
+        names = subprocess.run(["git", "rev-parse", "--local-env-vars"], env={"PATH": os.environ.get("PATH", "")},
+                               capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        names = []
+    fallback = {
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE",
+        "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+        "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+        "GIT_SHALLOW_FILE", "GIT_COMMON_DIR",
+    }
+    for name in set(names) | fallback:
+        os.environ.pop(name, None)
+    for name in [k for k in os.environ if k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]:
+        os.environ.pop(name)
+
+
+scrub_git_env()
+
 # Built in parts so the debt lint and the sign-off check never read fixtures as trailers.
 SOB = "Signed" + "-off-by: "
 

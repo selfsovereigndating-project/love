@@ -1,6 +1,6 @@
 # Threat model v1
 
-**Status:** v1 draft (P0.SEC.1), written before any protocol code exists. It expands PLAN §11.1 into attack trees, one per adversary. The task is done when two people have reviewed it; until a second maintainer exists, one of the two is the interim AI review (ADR-0003), which is weaker, and the human review stays open (see [Review](#review)).
+**Status:** v1 (P0.SEC.1), reviewed by the maintainer; a second human review is open, written before any protocol code exists. It expands PLAN §11.1 into attack trees, one per adversary. The maintainer reviewed it on 2026-12-18 and the interim AI review (ADR-0003) runs on every change to it; the task asks for two people, so it stays open until a second human reviews it (see [Review](#review)).
 
 This document is the reference for design reviews, the formal models (P3.SEC.1) and the external audits (P3.SEC.3, P4.SEC.1). Its job is to make every attack we know of either **mitigated**, with the mechanism named, or **accepted**, with the reason written down.
 
@@ -118,6 +118,7 @@ Goal: link a document to a profile, find users of a group, compel devices or sto
   - STA.1.2 Link registration to binding by timing → **mitigated:** epoch batching, delayed binding (at least three epochs), optional random delay up to 72 h. **Residual:** small anonymity sets in sparse regions or early in a network's life.
   - STA.1.3 Learn nationality from the registry → **mitigated:** issuer disclosed only above K active entries per certificate, otherwise "other" (PLAN §8.3, ADR-0002).
   - STA.1.4 Run or compel anchors and relays to catch the registration submission's IP → **mitigated:** relayed submission. **Residual:** colluding relay and anchor.
+  - STA.1.5 Tell from which chain path a registration took whether its document signer certificate was in the published snapshot, which narrows the issuer and hints that the document was issued recently → **residual:** clients wait for the next snapshot by default, so the unknown path is mostly used for issuers outside the ICAO PKD, and a sticky cover bit, drawn from the CSPRNG, sends a share of known certificates down the same path, and a registration keeps its path across re-proofs (LP-31-R10). A recursive wrapper with one verification key would remove the signal and is an open question in LP-31. Users never submit certificates (LP-31-R3), so no submission or timing reveals a batch.
 - **STA.2** Find users of a stigmatised group in an area by syncing stubs → **residual:** stubs show seeking and intent to anyone; Discreet mode coarsens area and age; Love cannot be safe to use openly where the law punishes relationships, and the app says so. Hiding the seeking field from non-members is **open (O3)**.
 - **STA.3** Compel a device → **mitigated:** biometric app lock, panic wipe, disguised icon (PLAN §11.1). **Residual:** physical coercion.
 - **STA.4** Force removal from app stores → **mitigated:** sideloading, F-Droid, alternative marketplaces, the web client (PLAN §11.3).
@@ -127,7 +128,7 @@ Goal: link a document to a profile, find users of a group, compel devices or sto
 
 Goal: break rules that only the official client enforces.
 
-- **MOD.1** See pending likes → **residual, stated in v1:** a like is encrypted to its target, so the target's own modified client can read it early; blind matching in v2 removes this (PLAN §9.3).
+- **MOD.1** See pending likes → **mitigated in 1.0 by blind matching**, if it passes its gate (spike P0.SPK.8, proof sketch, formal model, audit): a like opens only on a mutual match, even for a modified client (PLAN §9.3, LP-50); what the committee or the parties learn instead is in BLM. **Residual if it misses the gate:** 1.0 ships sealed likes, which the target's modified client can read early, and says so. Decided in the human review of 2026-12-18.
 - **MOD.2** Ignore a block to keep seeing a card or unlock media → **residual:** the block filter hides the card only in the official client; ZK non-membership proofs in key requests come in 1.x (PLAN §12.1). Chat and capabilities are revoked by the protocol.
 - **MOD.3** Exceed budgets → **mitigated:** RLN is enforced by anchors and keyholders, not the client (LP-32).
 - **MOD.4** Fake the on-device liveness check → **residual:** liveness is attested by the client, so it is a signal, not a proof (PLAN §8.3).
@@ -186,7 +187,7 @@ Goal: forge signatures, decrypt recorded traffic or forge proofs, classically or
 
 - **CRY.1** Decrypt recorded traffic later → **mitigated:** P-384 + ML-KEM-1024 hybrid key exchange everywhere, including an inner TLS session inside the browser transports, whose own outer key exchange (X25519MLKEM768, classical DTLS) protects nothing Love relies on (ADR-0002, LP-20). **Residual:** the outer layers reveal addresses, timing and sizes, as any carrier does; if their classical exchange is broken, also the inner TLS ClientHello, whose ALPN names Love, the network and the protocol (LP-20). Node keys and everything after the handshake stay protected by the inner hybrid session.
 - **CRY.2** Forge identity signatures → **mitigated:** composite signatures, pre-rotation to committed keys (LP-30, ADR-0002). **Residual:** a simultaneous break of both halves.
-- **CRY.3** Forge registration or binding proofs → **residual until spike P0.SPK.2 decides:** a transparent hash-based system is the default (ADR-0002), and if it meets the phone budgets this becomes mitigated. If a pairing-based system is used for 1.0, a break of its curve forges proofs (past proofs stay zero-knowledge) until the planned migration.
+- **CRY.3** Forge registration or binding proofs → **residual until spike P0.SPK.2 decides:** a transparent hash-based system is the default (ADR-0002), and if it meets the phone budgets this becomes mitigated. The document-signer snapshot (LP-31 §5) adds circuits whose soundness matters the same way: the commitment binding the chain and document sub-proofs, the snapshot Merkle path, revocation non-membership and the suspension checks. They get negative tests and are in scope for the external audit (P3.SEC.3). If a pairing-based system is used for 1.0, a break of its curve forges proofs (past proofs stay zero-knowledge) until the planned migration.
 - **CRY.4** Exploit an implementation flaw rather than the mathematics → **mitigated:** audited libraries only, no new primitives, formal models for the handshake, capabilities, KEL rotation and key release (P3.SEC.1), external audits (P3.SEC.3).
 
 ### FRG: forged documents or a leaked issuer key
@@ -196,6 +197,7 @@ Goal: register fake adults in bulk.
 - **FRG.1** Use a leaked or broken document-signer key → **mitigated:** the trust list records each issuer certificate and curve; a threshold-signed update suspends it, and registry entries carrying that certificate expire precisely (PLAN §8.3). **Residual:** fakes register until the leak is known.
 - **FRG.2** Forge entries under a small issuer hidden in "other" → **mitigated:** periodic re-proof against the current trust list (PLAN §8.3).
 - **FRG.3** Exploit weak issuer cryptography chosen by a state → **residual:** issuer algorithms are chosen by states and documents last up to ten years.
+- **FRG.4** Get a certificate whose key the attacker holds into the document-signer snapshot, through a compromised build tool or signer, or keep using a revoked one → **mitigated:** every leaf carries its full certificate, and every client and anchor rebuilds the snapshot root and checks each leaf against the threshold-signed master list, so a bad leaf is a fraud proof (LP-31-R4, LP-33-R4); both chain paths check the revocation set, and both paths also check the current suspension list, revocation and suspension roots must be those of the registry epoch's reference trust-list state, which every anchor agrees on, and the grace period for older snapshot or master-list roots ends at once when a state removes anything, so a revocation, suspension or removal binds from the first registry epoch whose reference state includes it, the same for every anchor (LP-31-R7 to R9, LP-33-R3, LP-33-R5); revocation is keyed on the signer's public key, in one canonical, length-prefixed encoding (LP-31-R12), suspension covers the issuer and both keys' classes (curve, or RSA size; the leaf records the CSCA's), in sorted trees with strict non-membership proofs, neither path may use a CSCA still inside its addition delay, and revocations of DSC keys never lapse (LP-33-R1, R3, R5, R7). Soundness rests on the trust list, as without the snapshot. **Residual:** a leaked key stays usable for registrations of every epoch whose reference state predates the revocation: epochs k and k + 1 for a revocation logged in epoch k, or k + 2 too if its effective time is set an hour late (LP-31-R9) (LP-31-R9, LP-33-R2), and the CSCA addition delay relies on the trust-list log's timestamps (O5).
 
 ### KEY: account takeover
 
@@ -213,6 +215,34 @@ Goal: silence or harm people through labels and reports. (Not listed in PLAN §1
 - **LAB.1** Brigade reports against someone → **mitigated:** reports cost RLN budget (10 a day) and must carry signed messages (PLAN §12.2).
 - **LAB.2** Run a malicious labeler that labels a group → **mitigated:** labelers are opt-in per user and plural; labels carry reasons, expiry and an appeal policy (PLAN §12.3). **Residual:** a captured default labeler affects everyone who keeps the defaults; how defaults are chosen and changed is **open (O7)**.
 
+### BLM: blind-matching committee and two-party computation
+
+Goal: learn who liked whom from the machinery that hides non-mutual likes. (Added with blind matching in 1.0; the proof sketch of spike P0.SPK.8 must answer each leaf before the design ships.)
+
+- **BLM.1** Committee members collude up to the threshold and open likes → **residual:** a threshold of colluding members learns the pairs they test; the committee is drawn from independent operators, like keyholders (O1), and the threshold is set in LP-50. Whether a lattice-based scheme can replace a classical threshold one is part of the spike (ADR question below).
+- **BLM.2** A committee member learns that a test ran on a pair pseudonym, how often, and whether it matched → **open (O9):** in the committee design members do learn that tests happen and their results for pseudonyms; whether pseudonyms are fresh per test, so that tests cannot be linked to each other, is for LP-50 and the proof sketch.
+- **BLM.3** Link a submission to the submitter's address or timing → **mitigated:** submissions travel through a relay like other budgeted actions (LP-21) and carry RLN proofs, not identities. **Residual:** timing at the first hop.
+- **BLM.4** In the two-party design, learn that the other person ran the protocol, which itself hints at interest → **open (O9):** the spike must show the two-party flow runs for every candidate pair or with cover runs, or reject that design.
+- **BLM.5** A modified client probes for likes by submitting tests it did not mean as likes → **mitigated:** every test is a real like, spent from the RLN budget, and a mutual result becomes a match the other person sees too (LP-32, LP-50).
+
+### PSH: push platforms and push gateways
+
+Goal: learn who talks with whom, or when, from the wake-ups that deliver messages. (Added in the human review.)
+
+- **PSH.1** The push gateway links a device to a mailbox → **mitigated:** the gateway sees a push token, an opaque capability and timing, never an identity or content; mailbox anchors hold only the encrypted capability (PLAN §9.6, LP-51). **Residual:** a gateway colluding with a mailbox anchor links that mailbox to a device token.
+- **PSH.2** Apple or Google correlate wake-ups across devices: when Alice writes, Bob's phone wakes, and when he replies, hers does → **mitigated:** content-free wakes, batching and cover pushes (PLAN §9.6); desktops, home nodes and UnifiedPush need no platform push. **Residual:** a platform that sees both phones can still correlate timing over many exchanges; cover traffic raises the cost but does not remove it.
+- **PSH.3** Learn the platform account behind a device → **residual:** APNs and FCM tie tokens to the platform account by design; Love adds no identity to the wake, and de-Googled phones can use a foreground service instead (PLAN §9.6).
+- **PSH.4** Drop or delay wakes to make Love unreliable → **mitigated:** several gateways, polling on next open, and direct connections when both are online. **Residual:** a platform can degrade delivery on its phones.
+
+### TEL: telemetry aggregators
+
+Goal: learn individual people's telemetry, or skew the published numbers. (Added in the human review.)
+
+- **TEL.1** The two aggregators collude to read individual reports → **mitigated:** DAP with Prio3 keeps each report private unless both aggregators collude; the proposal is that independent organisations in different countries run them, and nothing is collected without two (LP-70). **Residual:** if both collude, they see individual opt-in reports and the address each came from. Routing uploads through a relay is **open (O8)**.
+- **TEL.2** Skew results with forged or out-of-range reports → **mitigated:** Prio3 validity proofs reject out-of-range values; happy-exit beacons carry RLN proofs, one per person (LP-70, P1.MSG.10).
+- **TEL.3** Single someone out with a tiny batch → **mitigated:** a minimum batch of 1,000 reports per aggregate (LP-70).
+- **TEL.4** Telemetry turned on by default or by a dark pattern → **mitigated:** opt-in only, by the charter (PLAN §1.3, §15).
+
 ## Open items
 
 Gaps this review found that the plan does not yet close. Each must be closed in the named task, or moved to a residual risk with a reason, before that task is done.
@@ -226,15 +256,17 @@ Gaps this review found that the plan does not yet close. Each must be closed in 
 | O5 | Signer set, threshold and transparency log for CSCA trust-list and network-policy updates | LP-33 before last-call (proposal there), applied to the trust list of LP-31; P2.OPS.1 |
 | O6 | Key-derivation function and cost parameters for passphrase backups | LP-30 before last-call (proposal there) |
 | O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there); governance |
+| O8 | Routing telemetry uploads through a relay, so colluding aggregators cannot tie a report to an address | LP-70 before last-call |
+| O9 | What the blind-matching committee or the two parties learn (that a test ran, its result, linkable pseudonyms), shown in the proof sketch | P0.SPK.8; LP-50 before last-call |
 
 ## Review
 
 | Reviewer | Kind | Date | Result |
 |---|---|---|---|
-| Interim AI security review (ADR-0003) | AI, compartmentalised | on the pull request | see the PR |
-| — | human, second maintainer or invited reviewer | open | — |
+| Interim AI security review (ADR-0003) | AI, compartmentalised, a required check rather than a reviewer | on every pull request that changes this file | the report posted on each pull request |
+| Maintainer (`@selfsovereigndating-project`) | human | 2026-12-18 | accepted, with changes: blind matching moved into 1.0 (MOD.1); trees added for push platforms (PSH) and telemetry aggregators (TEL); the other residual risks accepted as stated; compromise of the phone's operating system or secure enclave stays out of scope |
 
-The done criterion of P0.SEC.1 asks for two people. Until a second person reviews this document, the task stays open in the same way as P0.QA.3. Reviews are welcome from anyone, especially people with security or safety experience in dating, LGBTQ+ or domestic-violence contexts: open an issue or a pull request.
+P0.SEC.1 asks for two people. The AI review is weaker than a second person and ADR-0003 does not count it as one, so the task stays open until a second human reviews this document, and in any case before the first external audit (P3.SEC.3). Reviews are welcome from anyone, especially people with security or safety experience in dating, LGBTQ+ or domestic-violence contexts: open an issue or a pull request.
 
 ## Keeping it current
 

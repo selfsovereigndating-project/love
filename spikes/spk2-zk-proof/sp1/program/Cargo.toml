@@ -1,0 +1,9 @@
+[package]
+version = "0.0.0"
+name = "sig-program"
+edition = "2021"
+publish = false
+
+[dependencies]
+sp1-zkvm = "6.10.0"
+sigcase = { path = "../../sigcase", features = ["brainpool", "std"] }

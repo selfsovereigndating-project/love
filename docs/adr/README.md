@@ -12,3 +12,4 @@ One file per decision: `NNNN-short-title.md`, with context, decision and consequ
 | [0006](0006-flutter-reference-app.md) | Flutter for the reference app | accepted |
 | [0007](0007-wire-format.md) | Deterministic CBOR, COSE and CDDL for the wire format | accepted |
 | [0008](0008-licensing.md) | 0BSD for code, CC0 for the specification and docs, with a patent pledge | accepted |
+| [0009](0009-transport-stack.md) | iroh as the transport stack, with an interim classical transport identity | proposed |

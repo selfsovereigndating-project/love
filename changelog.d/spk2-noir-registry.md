@@ -1,0 +1,1 @@
+Spike P0.SPK.2: ZKPassport's Noir circuits sized and timed on UltraHonk, at about 650 k gates and an estimated 10–15 s on a mid-range phone for a full registration proof. A design note proposes a public registry of document signer certificates, which takes the CSCA signature out of the on-device proof (`docs/spikes/spk2-dsc-registry.md`).

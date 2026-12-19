@@ -1,0 +1,1 @@
+Spike P0.SPK.2 second lab part: RSA and ECDSA passport signature checks in SP1 and RISC Zero. The cheapest path (RSA, accelerated) proves in 27 s on a desktop, which projects past the 30 s phone budget; P-384 and brainpool, which lack accelerators, cost 15–60 times more and did not prove in 16 GB. Dedicated non-native curve circuits or split proving are needed.
