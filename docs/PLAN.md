@@ -875,7 +875,7 @@ Post-quantum signatures were a research track until v0.7; ADR-0002 moved them in
 | R6 | Document coverage gaps (e.g. low passport ownership in some countries) | M | M | EU first; EUDI wallet, mDL and national eIDs in 1.1 |
 | R7 | Too few anchors | M | H | opt-in at desktop install, institutional operators, home-server bundles, reserve anchors; track the anchor-to-user ratio |
 | R8 | Scam compounds using real verified people | H | M | copilot, labelers, video dates, education, fast verifiable reports |
-| R9 | Legal exposure (GDPR Art. 9, DSA, age laws, publisher liability) | M | H | counsel from Phase 0, DPIA, EU-based foundation, transparency reports |
+| R9 | Legal exposure (GDPR Art. 9, DSA, age laws, publisher liability) | M | H | counsel from Phase 0, DPIA, non-profit foundation, transparency reports |
 | R10 | Bugs in new cryptographic constructions | M | H | reuse audited parts, formal models, audits, staged rollout behind local feature flags |
 | R11 | Malicious clones impersonating the app (there is no trademark if the name is generic) | M | M | threshold-signed reproducible builds, verified publisher accounts, a public registry of release hashes, an in-app authenticity check, user education |
 | R12 | Cash for audits and legal never arrives | M | H | milestone grants and their audit support, academic review partners, donations; no launch without audits |
