@@ -13,21 +13,205 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
+[[exemptions.aead]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke; no imported audit covers this version yet."
+
+[[exemptions.aes]]
+version = "0.9.4"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.aes-gcm]]
+version = "0.11.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.arrayvec]]
+version = "0.7.9"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via blake3; no imported audit covers this version yet."
+
 [[exemptions.autocfg]]
 version = "1.5.2"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
+
+[[exemptions.base16ct]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.base64ct]]
+version = "1.8.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
+[[exemptions.blake3]]
+version = "1.8.9"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via blake3; no imported audit covers this version yet."
+
+[[exemptions.block-buffer]]
+version = "0.12.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
 
 [[exemptions.cc]]
 version = "1.14.0"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
 
 [[exemptions.cfg-if]]
 version = "1.0.5"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha20poly1305, getrandom, hpke, ml-dsa, p256, p384, sha2; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
+
+[[exemptions.chacha20]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
+[[exemptions.chacha20poly1305]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via chacha20poly1305, hpke; no imported audit covers this version yet."
+
+[[exemptions.cipher]]
+version = "0.5.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, chacha20poly1305, hpke; no imported audit covers this version yet."
+
+[[exemptions.cmov]]
+version = "0.5.4"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.const-oid]]
+version = "0.10.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.constant_time_eq]]
+version = "0.6.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via blake3; no imported audit covers this version yet."
+
+[[exemptions.cpubits]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.cpufeatures]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.crypto-bigint]]
+version = "0.7.12"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.crypto-common]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.ctr]]
+version = "0.10.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.ctutils]]
+version = "0.4.9"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.curve25519-dalek]]
+version = "5.1.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
+[[exemptions.curve25519-dalek-derive]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
+[[exemptions.der]]
+version = "0.8.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.digest]]
+version = "0.11.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.ecdsa]]
+version = "0.17.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.elliptic-curve]]
+version = "0.14.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.ff]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.fiat-crypto]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p384; no imported audit covers this version yet."
 
 [[exemptions.find-msvc-tools]]
 version = "0.1.18"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
+
+[[exemptions.getrandom]]
+version = "0.4.4"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, getrandom, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.ghash]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.group]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.hkdf]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.hmac]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.hpke]]
+version = "0.15.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.hybrid-array]]
+version = "0.4.16"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.inout]]
+version = "0.2.6"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke; no imported audit covers this version yet."
 
 [[exemptions.itoa]]
 version = "1.0.19"
@@ -37,9 +221,25 @@ criteria = "safe-to-deploy"
 version = "0.3.107"
 criteria = "safe-to-run"
 
+[[exemptions.keccak]]
+version = "0.2.4"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.kem]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.libc]]
+version = "0.2.191"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha20poly1305, getrandom, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
 [[exemptions.libm]]
 version = "0.2.16"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via love-crypto; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
 
 [[exemptions.memchr]]
 version = "2.8.4"
@@ -49,17 +249,93 @@ criteria = "safe-to-deploy"
 version = "0.3.8"
 criteria = "safe-to-run"
 
+[[exemptions.ml-dsa]]
+version = "0.1.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.ml-kem]]
+version = "0.3.8"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.module-lattice]]
+version = "0.2.7"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.p256]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256; no imported audit covers this version yet."
+
+[[exemptions.p384]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p384; no imported audit covers this version yet."
+
+[[exemptions.p521]]
+version = "0.14.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
 [[exemptions.pin-project-lite]]
 version = "0.2.19"
 criteria = "safe-to-run"
+
+[[exemptions.pkcs8]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.poly1305]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via chacha20poly1305, hpke; no imported audit covers this version yet."
+
+[[exemptions.polyval]]
+version = "0.7.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.primefield]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.primeorder]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
 
 [[exemptions.proc-macro2]]
 version = "1.0.107"
 criteria = "safe-to-deploy"
 
+[[exemptions.r-efi]]
+version = "7.2.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, getrandom, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.rand_core]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
+[[exemptions.rfc6979]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
 [[exemptions.rustversion]]
 version = "1.0.23"
-criteria = "safe-to-run"
+criteria = "safe-to-deploy"
+notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
+
+[[exemptions.sec1]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
 
 [[exemptions.serde]]
 version = "1.0.230"
@@ -77,9 +353,54 @@ criteria = "safe-to-deploy"
 version = "1.0.157"
 criteria = "safe-to-deploy"
 
+[[exemptions.serdect]]
+version = "0.4.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
+[[exemptions.sha2]]
+version = "0.11.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.sha3]]
+version = "0.12.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.shake]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.signature]]
+version = "3.0.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no imported audit covers this version yet."
+
 [[exemptions.slab]]
 version = "0.4.12"
 criteria = "safe-to-run"
+
+[[exemptions.spki]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.sponge-cursor]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.subtle]]
+version = "2.6.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.syn]]
+version = "2.0.119"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2, zeroize; no imported audit covers this version yet."
 
 [[exemptions.syn]]
 version = "3.0.10"
@@ -89,9 +410,24 @@ criteria = "safe-to-deploy"
 version = "1.54.2"
 criteria = "safe-to-run"
 
+[[exemptions.turboshake]]
+version = "0.7.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.typenum]]
+version = "1.15.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
 [[exemptions.unicode-ident]]
 version = "1.0.27"
 criteria = "safe-to-deploy"
+
+[[exemptions.universal-hash]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, chacha20poly1305, hpke; no imported audit covers this version yet."
 
 [[exemptions.walkdir]]
 version = "2.5.1"
@@ -140,6 +476,31 @@ criteria = "safe-to-run"
 [[exemptions.windows-sys]]
 version = "0.61.2"
 criteria = "safe-to-run"
+
+[[exemptions.wnaf]]
+version = "0.14.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.x-wing]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
+[[exemptions.x25519-dalek]]
+version = "3.0.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
+[[exemptions.zeroize]]
+version = "1.9.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2, zeroize; no imported audit covers this version yet."
+
+[[exemptions.zeroize_derive]]
+version = "1.5.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2, zeroize; no imported audit covers this version yet."
 
 [[exemptions.zmij]]
 version = "1.0.23"

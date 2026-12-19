@@ -1,0 +1,1 @@
+`love-crypto`: composite ML-DSA signatures (ML-DSA-65 or ML-DSA-87 with P-384, or ML-DSA-65 with P-256 for hardware-only devices), HPKE with the ML-KEM-1024 + P-384 hybrid KEM, ChaCha20-Poly1305, AES-256-GCM and BLAKE3, with known-answer tests from upstream vectors (P1.DATA.2).
