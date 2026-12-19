@@ -118,6 +118,7 @@ Goal: link a document to a profile, find users of a group, compel devices or sto
   - STA.1.2 Link registration to binding by timing → **mitigated:** epoch batching, delayed binding (at least three epochs), optional random delay up to 72 h. **Residual:** small anonymity sets in sparse regions or early in a network's life.
   - STA.1.3 Learn nationality from the registry → **mitigated:** issuer disclosed only above K active entries per certificate, otherwise "other" (PLAN §8.3, ADR-0002).
   - STA.1.4 Run or compel anchors and relays to catch the registration submission's IP → **mitigated:** relayed submission. **Residual:** colluding relay and anchor.
+  - STA.1.5 *(if the DSC registry is adopted, [design note](spikes/spk2-dsc-registry.md))* Tell from which proof path a registration took whether its document signer certificate was in the published snapshot, which narrows the issuer and hints that the document was issued recently → **residual:** the app waits for the next snapshot by default, so the unknown path is mostly used for issuers outside the ICAO PKD, and it takes that path at random for a share of known certificates as cover, with the draw kept across periodic re-proofs. A recursive wrapper with one verification key would remove the signal and is to be measured. Users never submit certificates, so no submission or timing reveals a batch. Until LP-31 specifies these mechanisms this stays **open (O10)**.
 - **STA.2** Find users of a stigmatised group in an area by syncing stubs → **residual:** stubs show seeking and intent to anyone; Discreet mode coarsens area and age; Love cannot be safe to use openly where the law punishes relationships, and the app says so. Hiding the seeking field from non-members is **open (O3)**.
 - **STA.3** Compel a device → **mitigated:** biometric app lock, panic wipe, disguised icon (PLAN §11.1). **Residual:** physical coercion.
 - **STA.4** Force removal from app stores → **mitigated:** sideloading, F-Droid, alternative marketplaces, the web client (PLAN §11.3).
@@ -196,6 +197,7 @@ Goal: register fake adults in bulk.
 - **FRG.1** Use a leaked or broken document-signer key → **mitigated:** the trust list records each issuer certificate and curve; a threshold-signed update suspends it, and registry entries carrying that certificate expire precisely (PLAN §8.3). **Residual:** fakes register until the leak is known.
 - **FRG.2** Forge entries under a small issuer hidden in "other" → **mitigated:** periodic re-proof against the current trust list (PLAN §8.3).
 - **FRG.3** Exploit weak issuer cryptography chosen by a state → **residual:** issuer algorithms are chosen by states and documents last up to ten years.
+- **FRG.4** *(if the DSC registry is adopted, [design note](spikes/spk2-dsc-registry.md))* Get a certificate whose key the attacker holds into the document-signer snapshot, through a compromised build tool or signer, or keep using a revoked one → **open (O10):** the note proposes the mitigation: every leaf carries its full certificate, every verifier rebuilds the snapshot root against the threshold-signed master list (a bad leaf is a fraud proof), and both proof paths check the trust list's revocation set and issuer and curve suspension. None of this is specified in an LP yet.
 
 ### KEY: account takeover
 
@@ -256,6 +258,7 @@ Gaps this review found that the plan does not yet close. Each must be closed in 
 | O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there); governance |
 | O8 | Routing telemetry uploads through a relay, so colluding aggregators cannot tie a report to an address | LP-70 before last-call |
 | O9 | What the blind-matching committee or the two parties learn (that a test ran, its result, linkable pseudonyms), shown in the proof sketch | P0.SPK.8; LP-50 before last-call |
+| O10 | *(if the DSC registry is adopted)* Specify the document-signer snapshot in LP-31 and LP-33: leaves with full certificates, root recomputed by every verifier, the trust-list revocation set and its non-membership circuit, issuer and curve suspension on both proof paths, the hiding commitment between sub-proofs, the acceptance window for snapshot roots, and the sticky cover draw (FRG.4, STA.1.5) | LP-31 and LP-33 before the registry enters PLAN §8.3 ([design note](spikes/spk2-dsc-registry.md)) |
 
 ## Review
 
