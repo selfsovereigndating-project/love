@@ -1,0 +1,298 @@
+{
+  "format": "love-vector/1",
+  "lp": 40,
+  "vectors": [
+    {
+      "id": "LP-40/check-res6",
+      "spec": [
+        "LP-40-R1",
+        "LP-40-R4"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "861fb4667ffffff",
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "res": 6,
+          "shard": "841fb47ffffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/check-discreet-res5",
+      "spec": [
+        "LP-40-R2",
+        "LP-40-R4"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "851fb467fffffff",
+        "mode": "discreet"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "res": 5,
+          "shard": "841fb47ffffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/check-coarser-ok",
+      "description": "Coarser cells are allowed; a shard-sized cell is its own shard",
+      "spec": [
+        "LP-40-R1",
+        "LP-40-R4"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "841fb47ffffffff",
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "res": 4,
+          "shard": "841fb47ffffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/check-res0",
+      "spec": [
+        "LP-40-R1",
+        "LP-40-R4"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "801ffffffffffff",
+        "mode": "discreet"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "res": 0,
+          "shard": "801ffffffffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/check-res7-rejected",
+      "spec": [
+        "LP-40-R1"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "871fb4662ffffff",
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "cell-too-fine"
+      }
+    },
+    {
+      "id": "LP-40/check-discreet-res6-rejected",
+      "spec": [
+        "LP-40-R2"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "861fb4667ffffff",
+        "mode": "discreet"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "cell-too-fine"
+      }
+    },
+    {
+      "id": "LP-40/check-not-a-cell",
+      "spec": [
+        "LP-40-R1"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "0",
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-cell"
+      }
+    },
+    {
+      "id": "LP-40/check-edge-mode-index",
+      "description": "A directed-edge index is not a cell",
+      "spec": [
+        "LP-40-R1"
+      ],
+      "operation": "cell.check",
+      "input": {
+        "cell": "1161fb4667ffffff",
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-cell"
+      }
+    },
+    {
+      "id": "LP-40/locate-normal",
+      "spec": [
+        "LP-40-R3"
+      ],
+      "operation": "cell.locate",
+      "input": {
+        "lat": 48.8566,
+        "lng": 2.3522,
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "cell": "861fb4667ffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/locate-discreet",
+      "spec": [
+        "LP-40-R3"
+      ],
+      "operation": "cell.locate",
+      "input": {
+        "lat": 48.8566,
+        "lng": 2.3522,
+        "mode": "discreet"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "cell": "851fb467fffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/locate-south-east",
+      "spec": [
+        "LP-40-R3"
+      ],
+      "operation": "cell.locate",
+      "input": {
+        "lat": -33.86,
+        "lng": 151.21,
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "cell": "86be0e35fffffff"
+        }
+      }
+    },
+    {
+      "id": "LP-40/locate-out-of-range",
+      "spec": [
+        "LP-40-R3"
+      ],
+      "operation": "cell.locate",
+      "input": {
+        "lat": 91.0,
+        "lng": 0.0,
+        "mode": "normal"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "bad-location"
+      }
+    },
+    {
+      "id": "LP-40/distance-same",
+      "spec": [
+        "LP-40-R5"
+      ],
+      "operation": "cell.distance",
+      "input": {
+        "a": "861fb4667ffffff",
+        "b": "861fb4667ffffff"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "bucket": "under-10-km"
+        }
+      }
+    },
+    {
+      "id": "LP-40/distance-21km",
+      "spec": [
+        "LP-40-R5"
+      ],
+      "operation": "cell.distance",
+      "input": {
+        "a": "861fb4667ffffff",
+        "b": "861fb4617ffffff"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "bucket": "under-25-km"
+        }
+      }
+    },
+    {
+      "id": "LP-40/distance-28km",
+      "spec": [
+        "LP-40-R5"
+      ],
+      "operation": "cell.distance",
+      "input": {
+        "a": "861fb4667ffffff",
+        "b": "861fb098fffffff"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "bucket": "under-50-km"
+        }
+      }
+    },
+    {
+      "id": "LP-40/distance-261km",
+      "spec": [
+        "LP-40-R5"
+      ],
+      "operation": "cell.distance",
+      "input": {
+        "a": "861fb4667ffffff",
+        "b": "861fa441fffffff"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "bucket": "farther"
+        }
+      }
+    },
+    {
+      "id": "LP-40/distance-too-fine",
+      "spec": [
+        "LP-40-R1",
+        "LP-40-R5"
+      ],
+      "operation": "cell.distance",
+      "input": {
+        "a": "861fb4667ffffff",
+        "b": "871fb4662ffffff"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "cell-too-fine"
+      }
+    }
+  ]
+}

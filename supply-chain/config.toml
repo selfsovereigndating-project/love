@@ -158,6 +158,11 @@ version = "0.17.1"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
 
+[[exemptions.either]]
+version = "1.19.0"
+criteria = "safe-to-deploy"
+notes = "Direct dependency of h3o (H3 grid for love-discovery, P1.DISC.1): the Either sum type, no unsafe I/O."
+
 [[exemptions.elliptic-curve]]
 version = "0.14.3"
 criteria = "safe-to-deploy"
@@ -178,6 +183,11 @@ version = "0.1.18"
 criteria = "safe-to-deploy"
 notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
 
+[[exemptions.float_eq]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+notes = "Direct dependency of h3o (P1.DISC.1): float comparison helpers, pure computation."
+
 [[exemptions.getrandom]]
 version = "0.4.4"
 criteria = "safe-to-deploy"
@@ -192,6 +202,16 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported au
 version = "0.14.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported audit covers this version yet."
+
+[[exemptions.h3o]]
+version = "0.11.2"
+criteria = "safe-to-deploy"
+notes = "H3 grid library for love-discovery (P1.DISC.1, LP-40), used without its std feature so it pulls no RNG or wasm-bindgen tree; pure computation on cell indexes and coordinates."
+
+[[exemptions.h3o-bit]]
+version = "0.1.2"
+criteria = "safe-to-deploy"
+notes = "Direct dependency of h3o (P1.DISC.1): bit manipulation of H3 indexes, pure computation."
 
 [[exemptions.hkdf]]
 version = "0.13.0"

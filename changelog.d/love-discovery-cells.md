@@ -1,0 +1,1 @@
+New crate `love-discovery` (P1.DISC.1): H3 cells capped at resolution 6 (5 in discreet mode), shards at resolution 4 and distance buckets, with LP-40 §2 draft requirements and vectors in `spec/vectors/LP-40/cells.json`.
