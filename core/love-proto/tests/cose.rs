@@ -317,3 +317,32 @@ fn wire_format_is_pinned() {
     let pt = hpke::open(cipher, &sk, ek, b"love/like-body", &aad, ct).unwrap();
     assert_eq!(LikeBody::decode(&pt), Ok(LikeBody::sample()));
 }
+
+#[test]
+fn algorithm_ids_round_trip_and_payloads_peek() {
+    // spec: LP-10-R10
+    for alg in [
+        CompositeAlg::MlDsa65P384,
+        CompositeAlg::MlDsa87P384,
+        CompositeAlg::MlDsa65P256,
+    ] {
+        assert_eq!(cose::sig_alg_from_id(cose::sig_alg_id(alg)), Some(alg));
+    }
+    assert_eq!(cose::sig_alg_from_id(-7), None);
+    let k = key(CompositeAlg::MlDsa65P384);
+    let env = cose::sign(&k, &MatchConfirm::sample()).unwrap();
+    assert_eq!(
+        cose::unverified_payload(&env),
+        Ok(MatchConfirm::sample().encode())
+    );
+    assert_eq!(
+        cose::unverified_payload(&codec::encode(&Value::Null)),
+        Err(CoseError::Structure)
+    );
+    let mut p = parts(&env);
+    p[2] = Value::Null;
+    assert_eq!(
+        cose::unverified_payload(&rebuild(p)),
+        Err(CoseError::Structure)
+    );
+}

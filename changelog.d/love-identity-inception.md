@@ -1,0 +1,1 @@
+New crate `love-identity` (P1.ID.1): inception events with a weighted pre-rotation commitment, AID derivation as BLAKE3 of the canonical encoding, self-signed COSE envelopes, with LP-30 §1 draft requirements and vectors in `spec/vectors/LP-30/inception.json`.
