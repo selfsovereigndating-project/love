@@ -11,6 +11,10 @@
 /coverage-exclusions.toml @selfsovereigndating-project
 /mutants.toml        @selfsovereigndating-project
 /supply-chain/       @selfsovereigndating-project
+/app/rust/supply-chain/ @selfsovereigndating-project
+/sim/node/supply-chain/ @selfsovereigndating-project
+/deny.toml           @selfsovereigndating-project
+/app/rust/deny.toml  @selfsovereigndating-project
 /docs/quality.md     @selfsovereigndating-project
 /docs/governance.md  @selfsovereigndating-project
 /docs/threat-model.md @selfsovereigndating-project
