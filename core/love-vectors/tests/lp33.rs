@@ -1,5 +1,5 @@
 //! The LP-33 operations: every vector in `spec/vectors/LP-33` passes.
-//! `LOVE_WRITE_VECTORS=1` regenerates the name vectors.
+//! `LOVE_WRITE_VECTORS=1` regenerates the name and trust-list vectors.
 
 use std::path::{Path, PathBuf};
 
@@ -80,17 +80,312 @@ fn write_vectors() {
     let mut text = serde_json::to_string_pretty(&file).unwrap();
     text.push('\n');
     std::fs::write(dir().join("names.json"), text).unwrap();
+    write_trust_vectors();
+}
+
+#[cfg(test)]
+mod trust_gen {
+    use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+    use love_proto::{
+        Record,
+        records::{CompositeKey, TrustListUpdate, TrustSigners},
+        schema::Bytes,
+    };
+    use love_zk::{csca::Csca, trust};
+
+    pub type Signer = CompositeSigningKey<SoftwareEcdsa>;
+
+    pub fn data(name: &str) -> Vec<u8> {
+        std::fs::read(
+            super::dir()
+                .join("../../../core/love-zk/tests/data")
+                .join(name),
+        )
+        .unwrap()
+    }
+
+    pub fn signer(seed: u8) -> Signer {
+        let alg = CompositeAlg::MlDsa87P384;
+        let mut scalar = [seed; 48];
+        scalar[0] = 1;
+        CompositeSigningKey::new(
+            alg,
+            MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+            SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+        )
+        .unwrap()
+    }
+
+    pub fn signers(s: &[Signer]) -> Vec<u8> {
+        TrustSigners {
+            th: 2,
+            keys: s
+                .iter()
+                .map(|k| CompositeKey {
+                    alg: love_proto::cose::sig_alg_id(k.alg()),
+                    pk: Bytes(k.public_key().as_bytes().to_vec()),
+                })
+                .collect(),
+        }
+        .encode()
+    }
+
+    pub const NET: [u8; 32] = [7; 32];
+
+    /// The test CSCAs are added by the first update, at its effective time.
+    pub const ADDED: u64 = 2_000;
+
+    pub fn update(seq: u64, effective: u64, classes: &[&str], issuers: &[&str]) -> Vec<u8> {
+        TrustListUpdate {
+            seq,
+            effective,
+            cscas: ["bp256x.der", "p384.der", "rsa3072.der"]
+                .map(|f| trust::entry(&Csca::from_der(&data(f)).unwrap(), ADDED))
+                .to_vec(),
+            suspended_issuers: issuers.iter().map(|s| (*s).to_owned()).collect(),
+            suspended_classes: classes.iter().map(|s| (*s).to_owned()).collect(),
+        }
+        .encode()
+    }
+
+    pub fn bundle(u: &[u8], by: &[&Signer]) -> Vec<u8> {
+        trust::bundle(
+            u,
+            by.iter()
+                .map(|s| trust::approve(*s, &NET, u).unwrap())
+                .collect(),
+        )
+    }
+}
+
+#[cfg(test)]
+fn trust_vector(id: &str, spec: &str, op: &str, input: &Value, desc: &str) -> Value {
+    let expected = match registry().get(op).unwrap()(input) {
+        Ok(out) => json!({"outcome": "accept", "output": out}),
+        Err(e) => json!({"outcome": "reject", "error": e}),
+    };
+    json!({"id": format!("LP-33/{id}"), "spec": [spec], "operation": op,
+           "description": desc, "input": input, "expected": expected})
+}
+
+#[cfg(test)]
+fn csca_vectors() -> Vec<Value> {
+    [
+        (
+            "bp256x",
+            "Explicit brainpoolP256r1 parameters map to the named curve",
+        ),
+        ("p384", "Named curve secp384r1"),
+        ("rsa3072", "RSA, 3072-bit modulus"),
+        ("not-ca", "Not a CA certificate"),
+        ("bad-country", "Unknown country code"),
+        ("k1-explicit", "Explicit parameters of an unsupported curve"),
+        ("k1-named", "Named curve secp256k1 is not supported"),
+        ("two-countries", "Two country attributes"),
+        ("utf8-country", "Country encoded as UTF8String"),
+    ]
+    .iter()
+    .map(|(file, desc)| {
+        let input = json!({"cert_hex": hex(&trust_gen::data(&format!("{file}.der")))});
+        trust_vector(
+            &format!("csca-{file}"),
+            "LP-33-R14",
+            "csca.class",
+            &input,
+            desc,
+        )
+    })
+    .collect()
+}
+
+/// Bundles of the test updates, by name: `u1` (seq 1), `u2-same-time` (seq 2,
+/// same effective time), `u2-gap` (seq 2 first), `u2` (seq 2), and seq 2
+/// updates suspending brainpoolP256r1, brainpoolP384r1 or NLD.
+#[cfg(test)]
+fn trust_bundle(name: &str, by: &[usize]) -> Value {
+    use trust_gen::{bundle, signer, update};
+    let u = match name {
+        "u1" => update(1, 2_000, &[], &[]),
+        "u2-same-time" | "u2-gap" => update(2, 2_000, &[], &[]),
+        "u2" => update(2, 2_001, &[], &[]),
+        "susp-bp256" => update(2, 3_000, &["ec:1.3.36.3.3.2.8.1.1.7"], &[]),
+        "susp-bp384" => update(2, 3_000, &["ec:1.3.36.3.3.2.8.1.1.11"], &[]),
+        _ => update(2, 3_000, &[], &["NLD"]),
+    };
+    let s: Vec<_> = by
+        .iter()
+        .map(|i| signer(u8::try_from(*i).unwrap() + 1))
+        .collect();
+    json!({"bundle_hex": hex(&bundle(&u, &s.iter().collect::<Vec<_>>()))})
+}
+
+type Steps<'a> = &'a [(&'a str, &'a [usize])];
+
+#[cfg(test)]
+fn trust_input(steps: Steps<'_>) -> Value {
+    use trust_gen::{signer, signers};
+    let set = signers(&[signer(1), signer(2), signer(3)]);
+    let bundles: Vec<_> = steps.iter().map(|(n, by)| trust_bundle(n, by)).collect();
+    json!({"net_hex": hex(&trust_gen::NET), "signers_hex": hex(&set), "bundles": bundles})
+}
+
+#[cfg(test)]
+fn check_vectors() -> Vec<Value> {
+    const OK: &[usize] = &[0, 1];
+    const NOW: u64 = trust_gen::ADDED + love_zk::trust::ADDITION_DELAY;
+    let mut vs = Vec::new();
+    let check: [(&str, Steps<'_>, &str, &str, &str); 7] = [
+        (
+            "check-listed",
+            &[("u1", OK)],
+            "bp256x",
+            "rsa2048",
+            "Listed CSCA, nothing suspended",
+        ),
+        (
+            "check-unknown",
+            &[("u1", OK)],
+            "bp384",
+            "rsa2048",
+            "CSCA not listed",
+        ),
+        (
+            "check-suspended-curve",
+            &[("u1", OK), ("susp-bp256", OK)],
+            "bp256x",
+            "rsa2048",
+            "The CSCA's curve brainpoolP256r1 is suspended",
+        ),
+        (
+            "check-other-curve",
+            &[("u1", OK), ("susp-bp256", OK)],
+            "p384",
+            "rsa2048",
+            "A suspension of one curve leaves others",
+        ),
+        (
+            "check-suspended-dsc-curve",
+            &[("u1", OK), ("susp-bp384", OK)],
+            "p384",
+            "bp384",
+            "The document signer's curve brainpoolP384r1 is suspended",
+        ),
+        (
+            "check-suspended-issuer",
+            &[("u1", OK), ("susp-nld", OK)],
+            "p384",
+            "rsa2048",
+            "The issuer NLD is suspended",
+        ),
+        (
+            "check-unsupported-dsc-curve",
+            &[("u1", OK)],
+            "p384",
+            "k1",
+            "The document signer's key is on secp256k1, which is not supported",
+        ),
+    ];
+    for (id, steps, csca, dsc, desc) in check {
+        let mut input = trust_input(steps);
+        input["csca_hex"] = json!(hex(&trust_gen::data(&format!("{csca}.der"))));
+        input["dsc_spki_hex"] = json!(hex(&trust_gen::data(&format!("dsc-{dsc}.spki"))));
+        input["now"] = json!(NOW);
+        vs.push(trust_vector(id, "LP-33-R15", "trust.check", &input, desc));
+    }
+    let mut input = vs[vs.len() - 7]["input"].clone();
+    input["now"] = json!(NOW - 1);
+    vs.push(trust_vector(
+        "check-pending",
+        "LP-33-R16",
+        "trust.check",
+        &input,
+        "One second before the CSCA's addition delay ends",
+    ));
+    vs
+}
+
+#[cfg(test)]
+fn write_trust_vectors() {
+    const OK: &[usize] = &[0, 1];
+    let apply: [(&str, &str, Steps<'_>, &str); 7] = [
+        (
+            "trust-2-of-3",
+            "LP-33-R12",
+            &[("u1", &[0, 2])],
+            "Two of three signers approve",
+        ),
+        (
+            "trust-1-of-3",
+            "LP-33-R12",
+            &[("u1", &[1])],
+            "One of three signers is below the threshold",
+        ),
+        (
+            "trust-same-signer-twice",
+            "LP-33-R12",
+            &[("u1", &[1, 1])],
+            "One signer's approval counts once",
+        ),
+        (
+            "trust-seq-gap",
+            "LP-33-R13",
+            &[("u2-gap", OK)],
+            "Sequence must start at 1",
+        ),
+        (
+            "trust-effective-not-later",
+            "LP-33-R13",
+            &[("u1", OK), ("u2-same-time", OK)],
+            "Effective time must increase",
+        ),
+        (
+            "trust-two-updates",
+            "LP-33-R13",
+            &[("u1", OK), ("u2", &[1, 2])],
+            "Two updates in order",
+        ),
+        (
+            "trust-too-many-approvals",
+            "LP-33-R12",
+            &[("u1", &[0, 1, 2, 0])],
+            "More approvals than signer keys",
+        ),
+    ];
+    let mut vs = csca_vectors();
+    for (id, spec, steps, desc) in apply {
+        vs.push(trust_vector(
+            id,
+            spec,
+            "trust.apply",
+            &trust_input(steps),
+            desc,
+        ));
+    }
+    let mut input = trust_input(&[("u1", OK)]);
+    input["net_hex"] = json!(hex(&[9; 32]));
+    vs.push(trust_vector(
+        "trust-other-network",
+        "LP-33-R12",
+        "trust.apply",
+        &input,
+        "Approvals for another network do not count",
+    ));
+    vs.extend(check_vectors());
+    let file = json!({"format": "love-vector/1", "lp": 33, "vectors": vs});
+    let mut text = serde_json::to_string_pretty(&file).unwrap();
+    text.push('\n');
+    std::fs::write(dir().join("trust.json"), text).unwrap();
 }
 
 #[test]
 fn every_lp33_vector_passes() {
-    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11
+    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write_vectors();
     }
     let (vectors, problems) = load_dir(&dir());
     assert!(problems.is_empty(), "{problems:?}");
-    assert!(vectors.len() >= 20);
+    assert!(vectors.len() >= 35);
     let reg = registry();
     for v in &vectors {
         assert_eq!(run_vector(&reg, v), Verdict::Passed, "{}", v.id);
@@ -112,5 +407,79 @@ fn malformed_inputs_are_invalid() {
     assert_eq!(
         reg.get("name.lists").unwrap()(&json!([])),
         Err("invalid-input".to_owned())
+    );
+}
+
+#[test]
+fn malformed_trust_inputs_are_invalid() {
+    let reg = registry();
+    let invalid = Err("invalid-input".to_owned());
+    assert_eq!(reg.get("csca.class").unwrap()(&json!({})), invalid);
+    assert_eq!(
+        reg.get("csca.class").unwrap()(&json!({"cert_hex": "0"})),
+        invalid
+    );
+    assert_eq!(
+        reg.get("csca.class").unwrap()(&json!({"cert_hex": "zz"})),
+        invalid
+    );
+    let apply = reg.get("trust.apply").unwrap();
+    let signers = hex(&trust_gen::signers(&[trust_gen::signer(1)]));
+    let base = json!({"net_hex": hex(&[7; 32]), "signers_hex": signers, "bundles": []});
+    let with = |key: &str, value: Value| {
+        let mut v = base.clone();
+        if value.is_null() {
+            v.as_object_mut().unwrap().remove(key);
+        } else {
+            v[key] = value;
+        }
+        v
+    };
+    assert_eq!(
+        apply(&base),
+        Ok(json!({"seq": 0, "effective": 0, "cscas": 0}))
+    );
+    assert_eq!(
+        apply(&with("signers_hex", json!("a0"))),
+        Err("bad-encoding".to_owned())
+    );
+    for input in [
+        with("signers_hex", Value::Null),
+        with("bundles", Value::Null),
+        with("bundles", json!([{}])),
+        with("net_hex", Value::Null),
+        with("net_hex", json!("0707")),
+    ] {
+        assert_eq!(apply(&input), invalid, "{input}");
+    }
+    let check = reg.get("trust.check").unwrap();
+    let dsc = hex(&trust_gen::data("dsc-rsa2048.spki"));
+    let csca = hex(&trust_gen::data("p384.der"));
+    let full = |pairs: &[(&str, Value)]| {
+        let mut v = base.clone();
+        for (k, x) in pairs {
+            v[*k] = x.clone();
+        }
+        v
+    };
+    for input in [
+        with("bundles", Value::Null),
+        base.clone(),
+        full(&[("dsc_spki_hex", json!(dsc))]),
+        full(&[("dsc_spki_hex", json!(dsc)), ("now", json!(0))]),
+    ] {
+        assert_eq!(check(&input), invalid, "{input}");
+    }
+    assert_eq!(
+        check(&full(&[("dsc_spki_hex", json!("3000"))])),
+        Err("bad-encoding".to_owned())
+    );
+    assert_eq!(
+        check(&full(&[
+            ("dsc_spki_hex", json!(dsc)),
+            ("now", json!(0)),
+            ("csca_hex", json!(csca))
+        ])),
+        Err("unknown-csca".to_owned())
     );
 }

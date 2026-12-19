@@ -6,10 +6,26 @@
 //!   `{"feminine_hex", "masculine_hex", "neutral_hex", "surnames_hex",
 //!   "blocked_hex"}`.
 //!
-//! Errors: `bad-style`, `invalid-input` (also when `name.lists` gets a
+//! - `csca.class`: input `{"cert_hex"}`, a CSCA certificate; output
+//!   `{"issuer", "class"}`.
+//! - `trust.apply`: input `{"net_hex", "signers_hex", "bundles":
+//!   [{"bundle_hex"}]}`, a network ID, an encoded `trust-signers` and bundles
+//!   applied in order from an empty trust list; output `{"seq",
+//!   "effective", "cscas"}`.
+//! - `trust.check`: as `trust.apply`, plus `csca_hex`, `dsc_spki_hex` (the
+//!   document signer's public key) and `now`; output `{}` if a document on
+//!   that chain may register at `now`.
+//!
+//! Errors: `bad-style`, the codes of [`CscaError::code`] and
+//! [`TrustError::code`], `invalid-input` (also when `name.lists` gets a
 //! non-object input).
 
 use love_identity::name::{self, NameError, Style};
+use love_proto::{Record, records::TrustSigners};
+use love_zk::{
+    csca::{Csca, CscaError, KeyClass},
+    trust::{TrustError, TrustList},
+};
 use serde_json::{Value, json};
 
 use crate::Registry;
@@ -18,6 +34,9 @@ use crate::Registry;
 pub fn register(registry: &mut Registry) {
     registry.register("name.derive", name_derive);
     registry.register("name.lists", name_lists);
+    registry.register("csca.class", csca_class);
+    registry.register("trust.apply", trust_apply);
+    registry.register("trust.check", trust_check);
 }
 
 const INVALID: &str = "invalid-input";
@@ -74,4 +93,62 @@ fn name_lists(input: &Value) -> Result<Value, String> {
         .map(|(k, d)| ((*k).to_owned(), Value::String(to_hex(&d))))
         .collect::<serde_json::Map<_, _>>();
     Ok(Value::Object(out))
+}
+
+fn hex_field(input: &Value, name: &str) -> Result<Vec<u8>, String> {
+    let hex = input
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|h| h.len().is_multiple_of(2))
+        .ok_or_else(|| INVALID.to_owned())?;
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| {
+            hex.get(i..i + 2)
+                .and_then(|b| u8::from_str_radix(b, 16).ok())
+        })
+        .collect::<Option<Vec<u8>>>()
+        .ok_or_else(|| INVALID.to_owned())
+}
+
+fn csca_code(e: CscaError) -> String {
+    e.code().to_owned()
+}
+
+fn csca_class(input: &Value) -> Result<Value, String> {
+    let c = Csca::from_der(&hex_field(input, "cert_hex")?).map_err(csca_code)?;
+    Ok(json!({ "issuer": c.issuer(), "class": c.class().to_string() }))
+}
+
+fn trust_list(input: &Value) -> Result<TrustList, String> {
+    let signers = TrustSigners::decode(&hex_field(input, "signers_hex")?)
+        .map_err(|_| TrustError::Encoding.code().to_owned())?;
+    let bundles = input
+        .get("bundles")
+        .and_then(Value::as_array)
+        .ok_or_else(|| INVALID.to_owned())?;
+    let net = <[u8; 32]>::try_from(hex_field(input, "net_hex")?).map_err(|_| INVALID.to_owned())?;
+    let mut tl = TrustList::new(net);
+    for b in bundles {
+        tl.apply(&signers, &hex_field(b, "bundle_hex")?)
+            .map_err(|e| e.code().to_owned())?;
+    }
+    Ok(tl)
+}
+
+fn trust_apply(input: &Value) -> Result<Value, String> {
+    let tl = trust_list(input)?;
+    Ok(json!({ "seq": tl.seq(), "effective": tl.effective(), "cscas": tl.cscas().len() }))
+}
+
+fn trust_check(input: &Value) -> Result<Value, String> {
+    let tl = trust_list(input)?;
+    let dsc = KeyClass::of_spki(&hex_field(input, "dsc_spki_hex")?).map_err(csca_code)?;
+    let now = input
+        .get("now")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| INVALID.to_owned())?;
+    tl.check_chain(&hex_field(input, "csca_hex")?, &dsc, now)
+        .map(|()| json!({}))
+        .map_err(|e| e.code().to_owned())
 }

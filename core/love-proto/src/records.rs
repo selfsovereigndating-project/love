@@ -1613,6 +1613,236 @@ impl Record for AlgPolicy {
     }
 }
 
+/// Who may approve trust-list updates (genesis). `trust-signers` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrustSigners {
+    /// Approvals needed.
+    pub th: u64,
+    /// The `keys` field.
+    pub keys: Vec<CompositeKey>,
+}
+
+impl FromValue for TrustSigners {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            th: r.req("th"),
+            keys: r.non_empty("keys"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for TrustSigners {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("th", &self.th)
+            .field("keys", &self.keys)
+            .finish()
+    }
+}
+
+impl Record for TrustSigners {
+    const NAME: &'static str = "trust-signers";
+
+    fn sample() -> Self {
+        Self {
+            th: 1,
+            keys: vec![CompositeKey::sample()],
+        }
+    }
+}
+
+/// The `csca-entry` rule. `csca-entry` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CscaEntry {
+    /// CSCA certificate (DER).
+    pub cert: Bytes,
+    /// ISO 3166-1 alpha-3 code of the issuing state.
+    pub issuer: String,
+    /// Key class: "ec:" + curve OID, or "rsa:" + modulus bits.
+    pub class: String,
+    /// Starts the addition delay.
+    pub added: Timestamp,
+}
+
+impl FromValue for CscaEntry {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            cert: r.req("cert"),
+            issuer: r.req("issuer"),
+            class: r.req("class"),
+            added: r.req("added"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for CscaEntry {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("cert", &self.cert)
+            .field("issuer", &self.issuer)
+            .field("class", &self.class)
+            .field("added", &self.added)
+            .finish()
+    }
+}
+
+impl Record for CscaEntry {
+    const NAME: &'static str = "csca-entry";
+
+    fn sample() -> Self {
+        Self {
+            cert: Bytes(vec![1, 2, 3]),
+            issuer: "sample".to_owned(),
+            class: "sample".to_owned(),
+            added: 1,
+        }
+    }
+}
+
+/// Master list and suspensions (LP-33 §7). `trust-list-update` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrustListUpdate {
+    /// The `seq` field.
+    pub seq: u64,
+    /// The `effective` field.
+    pub effective: Timestamp,
+    /// The `cscas` field.
+    pub cscas: Vec<CscaEntry>,
+    /// The `suspended-issuers` field.
+    pub suspended_issuers: Vec<String>,
+    /// The `suspended-classes` field.
+    pub suspended_classes: Vec<String>,
+}
+
+impl FromValue for TrustListUpdate {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            seq: r.req("seq"),
+            effective: r.req("effective"),
+            cscas: r.req("cscas"),
+            suspended_issuers: r.req("suspended-issuers"),
+            suspended_classes: r.req("suspended-classes"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for TrustListUpdate {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("seq", &self.seq)
+            .field("effective", &self.effective)
+            .field("cscas", &self.cscas)
+            .field("suspended-issuers", &self.suspended_issuers)
+            .field("suspended-classes", &self.suspended_classes)
+            .finish()
+    }
+}
+
+impl Record for TrustListUpdate {
+    const NAME: &'static str = "trust-list-update";
+
+    fn sample() -> Self {
+        Self {
+            seq: 1,
+            effective: 1,
+            cscas: vec![CscaEntry::sample()],
+            suspended_issuers: vec!["sample".to_owned()],
+            suspended_classes: vec!["sample".to_owned()],
+        }
+    }
+}
+
+/// One signer's approval, signed as a `COSE_Sign1`. `trust-approval` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrustApproval {
+    /// The network whose trust list this is.
+    pub net: NetworkId,
+    /// BLAKE3 of the encoded trust-list-update.
+    pub update: Digest,
+    /// The `seq` field.
+    pub seq: u64,
+}
+
+impl FromValue for TrustApproval {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            net: r.req("net"),
+            update: r.req("update"),
+            seq: r.req("seq"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for TrustApproval {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("net", &self.net)
+            .field("update", &self.update)
+            .field("seq", &self.seq)
+            .finish()
+    }
+}
+
+impl Record for TrustApproval {
+    const NAME: &'static str = "trust-approval";
+
+    fn sample() -> Self {
+        Self {
+            net: [7; 32],
+            update: [7; 32],
+            seq: 1,
+        }
+    }
+}
+
+/// The `trust-bundle` rule. `trust-bundle` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrustBundle {
+    /// An encoded trust-list-update.
+    pub update: Bytes,
+    /// Trust-approval envelopes.
+    pub approvals: Vec<Signed>,
+}
+
+impl FromValue for TrustBundle {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            update: r.req("update"),
+            approvals: r.non_empty("approvals"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for TrustBundle {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("update", &self.update)
+            .field("approvals", &self.approvals)
+            .finish()
+    }
+}
+
+impl Record for TrustBundle {
+    const NAME: &'static str = "trust-bundle";
+
+    fn sample() -> Self {
+        Self {
+            update: Bytes(vec![1, 2, 3]),
+            approvals: vec![Bytes(vec![1, 2, 3])],
+        }
+    }
+}
+
 /// Synced openly within a shard; exp at most 7 days ahead. `card-stub` (LP-40).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardStub {
@@ -2605,6 +2835,11 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<Budget>(),
         round_trip::<AnchorRules>(),
         round_trip::<AlgPolicy>(),
+        round_trip::<TrustSigners>(),
+        round_trip::<CscaEntry>(),
+        round_trip::<TrustListUpdate>(),
+        round_trip::<TrustApproval>(),
+        round_trip::<TrustBundle>(),
         round_trip::<CardStub>(),
         round_trip::<ShardProvider>(),
         round_trip::<MediaItem>(),
@@ -2668,6 +2903,11 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (Budget::NAME, Budget::sample().encode()),
         (AnchorRules::NAME, AnchorRules::sample().encode()),
         (AlgPolicy::NAME, AlgPolicy::sample().encode()),
+        (TrustSigners::NAME, TrustSigners::sample().encode()),
+        (CscaEntry::NAME, CscaEntry::sample().encode()),
+        (TrustListUpdate::NAME, TrustListUpdate::sample().encode()),
+        (TrustApproval::NAME, TrustApproval::sample().encode()),
+        (TrustBundle::NAME, TrustBundle::sample().encode()),
         (CardStub::NAME, CardStub::sample().encode()),
         (ShardProvider::NAME, ShardProvider::sample().encode()),
         (MediaItem::NAME, MediaItem::sample().encode()),
@@ -2728,6 +2968,11 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         Budget::NAME => Some(re_encode::<Budget>(bytes)),
         AnchorRules::NAME => Some(re_encode::<AnchorRules>(bytes)),
         AlgPolicy::NAME => Some(re_encode::<AlgPolicy>(bytes)),
+        TrustSigners::NAME => Some(re_encode::<TrustSigners>(bytes)),
+        CscaEntry::NAME => Some(re_encode::<CscaEntry>(bytes)),
+        TrustListUpdate::NAME => Some(re_encode::<TrustListUpdate>(bytes)),
+        TrustApproval::NAME => Some(re_encode::<TrustApproval>(bytes)),
+        TrustBundle::NAME => Some(re_encode::<TrustBundle>(bytes)),
         CardStub::NAME => Some(re_encode::<CardStub>(bytes)),
         ShardProvider::NAME => Some(re_encode::<ShardProvider>(bytes)),
         MediaItem::NAME => Some(re_encode::<MediaItem>(bytes)),
@@ -2786,6 +3031,11 @@ pub const RECORD_NAMES: &[&str] = &[
     Budget::NAME,
     AnchorRules::NAME,
     AlgPolicy::NAME,
+    TrustSigners::NAME,
+    CscaEntry::NAME,
+    TrustListUpdate::NAME,
+    TrustApproval::NAME,
+    TrustBundle::NAME,
     CardStub::NAME,
     ShardProvider::NAME,
     MediaItem::NAME,

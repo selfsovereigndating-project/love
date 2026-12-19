@@ -12,6 +12,7 @@ publish.workspace = true
 love-discovery = { path = "../love-discovery" }
 love-identity = { path = "../love-identity" }
 love-proto = { path = "../love-proto" }
+love-zk = { path = "../love-zk" }
 serde_json = "1"
 
 [dev-dependencies]
