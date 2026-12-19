@@ -1,0 +1,1 @@
+Spike P0.SPK.2 hiding mode (`docs/spikes/spk2-zk-proof.md`): Plonky3's zero-knowledge STARK (salted Merkle leaves, randomised FRI) costs 2.3–3.4 times the proving time and about twice the memory of the plain one for SHA-256, with proof size up 2–3 % and verification unchanged; small traces must be padded, since 128 rows at 100 queries are refused as leaking.
