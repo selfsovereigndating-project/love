@@ -1,6 +1,6 @@
 # P0.SPK.2: ZK document proof on phones
 
-**Status:** first lab part done (2026-12-18): hashing and RLN measured on a desktop ARM machine, open circuits surveyed. Not yet done: signature verification inside the proof, zero-knowledge (hiding) mode, recursion, NFC reading and the three reference phones. **Recommendation so far:** keep the transparent hash-based system as the default (ADR-0002 §6). Its hashing cost is negligible, and its proof size is the problem to solve. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
+**Status:** two lab parts done. On 2026-12-18, hashing and RLN were measured on a desktop ARM machine and open circuits were surveyed. On 2026-12-19, signature verification was measured in two STARK zkVMs. Not yet done: hand-written signature AIRs, zero-knowledge (hiding) mode, NFC reading and the three reference phones. **Recommendation so far:** keep the transparent hash-based system as the default (ADR-0002 §6). Its hashing cost is negligible, and its proof size is the problem to solve. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
 
 ## Question and go criterion
 
@@ -72,13 +72,61 @@ Three findings:
 
 None of these circuits is hash-based. ZKPassport and Rarimo's Noir circuits are the closest reusable logic: the ASN.1 parsing, the DG and eContent offsets, and the per-country signature-scheme coverage. Porting that logic to a STARK backend is the main cost of the hash-based path.
 
+## Signature verification in STARK zkVMs
+
+The same guest program runs in two STARK zkVMs: SP1 6.10 (built on Plonky3) and RISC Zero 3.2. Both are transparent, with no pairing in the core proof. The program checks:
+- RSA PKCS#1 v1.5 signatures (2048 and 4096 bits);
+- ECDSA signatures over P-256, P-384 and brainpoolP384r1;
+- three passport-shaped combinations. Each has a 3 kB eContent hash, a document signer signature over 104 bytes of signed attributes and a CSCA signature over a 1 kB TBS:
+  - **RSA:** RSA-2048 document signer, RSA-4096 CSCA;
+  - **EC:** P-256 document signer, P-384 CSCA;
+  - **brainpool:** brainpoolP384r1 for both.
+
+Both use their projects' accelerated crate forks: SP1 for `sha2`, `rsa` and `p256`; RISC Zero also for `crypto-bigint`. Neither accelerates P-384 or brainpool, so those run as plain RISC-V code.
+
+SP1 proving ran natively on the M2 Pro (16 GB). RISC Zero proving ran in a Linux container on the same machine, using its 12 cores and 8 GB. RISC Zero has no ARM64 Linux toolchain, and its macOS prover needs Metal.
+
+**Cycles** (millions of RISC-V cycles; the same everywhere, unlike time):
+
+| Workload | SP1 | RISC Zero |
+|---|---|---|
+| RSA-2048 | 0.27 | 0.16 |
+| RSA-4096 | 0.69 | 0.26 |
+| ECDSA P-256 | 0.12 | 0.25 |
+| ECDSA P-384 (not accelerated) | 15.9 | 62.2 |
+| ECDSA brainpoolP384r1 (not accelerated) | 11.2 | 57.1 |
+| Passport, RSA path | 1.0 | 1.0 |
+| Passport, EC path | 16.1 | 63.2 |
+| Passport, brainpool path | 22.5 | 114.7 |
+
+The SHA-256 of 4 kB takes 0.08 M cycles in SP1 but 0.62 M in RISC Zero. That suggests RISC Zero's `sha2` accelerator was not active in this build. It hardly matters next to the signatures.
+
+**Proving the RSA passport path** (about 1 M cycles):
+
+| System | Proof kind | Time | Peak RAM | Proof |
+|---|---|---|---|---|
+| SP1, CPU | core (one STARK per shard) | 27 s | 5.3 GB | 2.9 MB |
+| SP1, CPU | compressed (recursive) | 70 s | 6.0 GB | 1.3 MB |
+| RISC Zero, CPU, 2^18-cycle segments | composite | 136 s | 2.4 GB | 1.3 MB |
+| RISC Zero, CPU, 2^18-cycle segments | succinct (recursive) | 223 s | 2.4 GB | 223 kB |
+
+**The EC and brainpool paths did not prove** on this machine:
+- SP1 was killed after 10 minutes of a P-384 proof, with a peak memory footprint of 39 GB.
+- RISC Zero ran out of memory with its default 2^20-cycle segments. Smaller segments would fit, but at its measured rate of about 7.5 k cycles/s, the 63 M-cycle EC path would take about 2.3 hours.
+
+Four findings:
+- **Generic zkVMs miss the phone budget even in the best case.** The cheapest document, RSA with accelerators, takes 27 s on a desktop with 5 GB of RAM. A mid-range phone is roughly 3–5 times slower and has 6–8 GB shared with the OS. That projects to 1.5–2.5 minutes, against a budget of 30 s.
+- **Curves without an accelerator are out of reach.** P-384 and brainpool cost 15–60 times the RSA path in cycles. German documents use brainpool curves, and a large share of other issuers use ECDSA. These curves cannot be left out.
+- **The cost is in non-native field arithmetic,** not in hashing or RSA. An accelerated curve costs about 0.1–0.25 M cycles; the same arithmetic as plain RISC-V costs 11–62 M. So the hash-based path needs dedicated big-integer and elliptic-curve AIRs: hand-written, or as zkVM precompiles for each curve in use (P-384, brainpoolP256/384/512r1).
+- **Recursion gets the proof down to about 220 kB,** in RISC Zero's succinct receipt. That matches the 100–300 kB estimate from the first part. The stub conclusion stands: anchors keep π_reg, and stubs carry only a commitment.
+
 ## Open before the go decision
 
-1. **Signature verification in a STARK.** Measure RSA-2048/4096 and ECDSA (P-256, brainpoolP384r1/P512r1) verification: either as Plonky3 AIRs with lookup-based big-integer arithmetic, or in a STARK zkVM with precompiles (OpenVM, SP1). Measure the worst curve on the €150 phone class.
+1. **Dedicated signature circuits.** Build or adopt non-native big-integer and elliptic-curve AIRs for the curves in use, either in Plonky3 directly or as zkVM precompiles. Measure them against the published Noir/UltraHonk numbers (Rarimo: about 60 s for brainpoolP512r1 on Android). If no transparent option gets the worst curve near 60 s on the €150 phone, take the fallback below.
 2. **Hiding mode.** Plonky3's uni-stark as measured is not zero-knowledge. Rerun with the hiding FRI PCS and random trace padding, and record the overhead.
-3. **Recursion.** Measure the proof size and phone time after one recursive compression step, and record the anchor's verification cost.
+3. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
 4. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
 5. **Devices.** Read NFC on Dutch and German ID cards and passports, and run on the three reference phones. This needs the device lab (P0.QA.3).
 6. **App size.** Build the prover as a mobile library and measure what it adds to the binary.
 
-**Fallback:** unchanged from the plan. Use another proof system, or split proving across onboarding: hash and per-signature sub-proofs at scan time, aggregated later on Wi-Fi and power. A pairing-based system is used only if the hash-based one misses the budgets, with a planned migration (ADR-0002 §6).
+**Fallback:** unchanged from the plan, but now more likely to be needed. Use another proof system, or split proving across onboarding: hash and per-signature sub-proofs at scan time, aggregated later on Wi-Fi and power. Per-signature proofs bound memory, and the CSCA proof can be shared by every holder of the same document signer certificate. A pairing-based system is used only if the hash-based one misses the budgets, with a planned migration (ADR-0002 §6).

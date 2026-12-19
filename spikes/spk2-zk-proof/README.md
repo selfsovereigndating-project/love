@@ -11,3 +11,7 @@ BLOWUP=4 QUERIES=25 ./target/release/stark 128 # FRI parameters
 ```
 
 Each run prints one JSON line. Raw results from an Apple M2 Pro are in `results/desktop.jsonl`. Thread count: `RAYON_NUM_THREADS`.
+
+## Signature verification in a STARK zkVM
+
+`sigcase/` holds the shared workloads: RSA-2048/4096 PKCS#1 v1.5, ECDSA P-256, P-384 and brainpoolP384r1, and passport-shaped combinations. `sp1/` and `r0/` run them in SP1 6.10 and RISC Zero 3.2; see the README in each. Raw results: `results/sp1-*.jsonl` and `results/r0-*.jsonl`.

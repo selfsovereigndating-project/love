@@ -1,0 +1,9 @@
+{"system":"sp1-6.10","case":"sha256-4k","cycles":79750}
+{"system":"sp1-6.10","case":"rsa2048","cycles":266615}
+{"system":"sp1-6.10","case":"rsa4096","cycles":683858}
+{"system":"sp1-6.10","case":"p256","cycles":125907}
+{"system":"sp1-6.10","case":"p384","cycles":15876823}
+{"system":"sp1-6.10","case":"bp384","cycles":11219494}
+{"system":"sp1-6.10","case":"passport-rsa","cycles":1023874}
+{"system":"sp1-6.10","case":"passport-ec","cycles":16111755}
+{"system":"sp1-6.10","case":"passport-bp","cycles":22508606}

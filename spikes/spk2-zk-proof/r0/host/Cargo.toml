@@ -1,0 +1,10 @@
+[package]
+name = "host"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+risc0-zkvm = { version = "^3.2.0", features = ["prove"] }
+sigcase = { path = "../../sigcase", features = ["gen", "brainpool"] }
+bincode = "1"
