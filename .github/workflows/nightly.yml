@@ -12,8 +12,8 @@ jobs:
     name: External links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: lycheeverse/lychee-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
         with:
           args: --no-progress --max-retries 3 './**/*.md' --exclude-path design/mockups --exclude-path target
           fail: true
@@ -30,8 +30,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo test --workspace --all-features
       - if: failure()
         env:
@@ -46,10 +46,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: "3.50.1", channel: stable, cache: true }
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with: { workspaces: app/rust }
       - run: cd app && flutter test integration_test -d macos
       - run: |
@@ -69,9 +69,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build -p love-ffi --target aarch64-apple-ios-sim
       - run: cargo build -p love-ffi --target aarch64-apple-ios
       - if: failure()
@@ -82,14 +82,37 @@ jobs:
             --title "Nightly: iOS build failed ($(date -u +%F))" \
             --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
+  # A job that never gets a runner ends "cancelled", not "failed", so the
+  # `if: failure()` steps above never run. This job reports that case, on one
+  # open issue kept current, so missing Apple coverage is never silent.
+  apple-no-runner:
+    name: Report Apple jobs cancelled or timed out
+    needs: [test-macos, app-apple, build-ios-sim]
+    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: "test-macos=${{ needs.test-macos.result }}, app-apple=${{ needs.app-apple.result }}, build-ios-sim=${{ needs.build-ios-sim.result }}"
+        run: |
+          body="Nightly $(date -u +%F): Apple jobs were cancelled or timed out ($RESULTS). Usually no macOS runner was free and nothing on macOS or iOS ran; a timeout means a job started and hung, so check the run. Run: $RUN"
+          title="Nightly: Apple jobs cancelled or timed out"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label quality --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --label quality --title "$title" --body "$body"
+          fi
+
   mutants-all:
     name: Full mutation run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
-        with: { tool: "just,cargo-mutants" }
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with: { tool: "just@1.59.0,cargo-mutants@27.1.0" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: just mutants-all
       # Survivors go to one open issue, listed by name: a new issue the
       # first night, a comment on it every night after, until it is closed.

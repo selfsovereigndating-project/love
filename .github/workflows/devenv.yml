@@ -32,10 +32,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 }
-      - uses: cachix/install-nix-action@v32
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
       - run: nix develop --command just check
 
   devcontainer:
@@ -43,9 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 }
-      - uses: devcontainers/ci@v0.3
+      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3
         with:
           push: never
           runCmd: nix develop --command just check
@@ -53,12 +53,13 @@ jobs:
   report:
     name: Open an issue on a failed scheduled run
     needs: [nix, devcontainer]
-    if: failure() && github.event_name == 'schedule'
+    # cancelled too: a macOS job that never gets a runner ends cancelled, not failed.
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue create -R "$GITHUB_REPOSITORY" --label quality \
-            --title "Weekly: dev environment check failed ($(date -u +%F))" \
+            --title "Weekly: dev environment check failed or got no runner ($(date -u +%F))" \
             --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
