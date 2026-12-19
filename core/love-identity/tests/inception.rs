@@ -146,7 +146,7 @@ fn error_codes() {
 
 #[test]
 fn validation_rules() {
-    // spec: LP-30-R2, LP-30-R3, LP-30-R4, LP-30-R5, LP-30-R6
+    // spec: LP-30-R2, LP-30-R3, LP-30-R4, LP-30-R5, LP-30-R6, LP-30-R9
     let s = signer(CompositeAlg::MlDsa65P384);
     let base = event_for(&s.public_key());
     assert_eq!(inception::validate(&base), Ok(()));

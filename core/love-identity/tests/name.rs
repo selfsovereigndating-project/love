@@ -104,9 +104,31 @@ fn known_answers() {
     // spec: LP-33-R9, LP-33-R11
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("names");
     let files = ["feminine", "masculine", "neutral", "surnames", "blocked"];
-    for (f, d) in files.iter().zip(name::list_digests()) {
+    let hex = |d: [u8; 32]| {
+        use std::fmt::Write as _;
+        d.iter().fold(String::new(), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+    };
+    for ((f, d), pinned) in files.iter().zip(name::list_digests()).zip(name::V1_DIGESTS) {
         let bytes = std::fs::read(dir.join(format!("{f}.txt"))).unwrap();
         assert_eq!(d, love_crypto::hash::blake3(&bytes), "{f}");
+        assert_eq!(
+            hex(d),
+            pinned,
+            "{f} changed: a new list version needs new digests"
+        );
+        // Code point order, no duplicates, one name per line ending in LF:
+        // the block-list lookup is a binary search (LP-33-R11).
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(text.ends_with('\n'), "{f}");
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(
+            lines.windows(2).all(|w| w[0] < w[1]),
+            "{f} is not strictly sorted"
+        );
+        assert!(lines.iter().all(|l| !l.is_empty() && l.trim() == *l), "{f}");
     }
     let aid = love_crypto::hash::blake3(&[0]);
     let n = name::derive(&aid, Style::Feminine);

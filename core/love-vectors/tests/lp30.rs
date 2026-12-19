@@ -109,7 +109,7 @@ use support::*;
 
 #[test]
 fn every_lp30_vector_passes() {
-    // spec: LP-30-R1, LP-30-R2, LP-30-R3, LP-30-R4, LP-30-R5, LP-30-R6, LP-30-R7, LP-30-R8
+    // spec: LP-30-R1, LP-30-R2, LP-30-R3, LP-30-R4, LP-30-R5, LP-30-R6, LP-30-R7, LP-30-R8, LP-30-R9
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write_vectors();
     }
@@ -201,6 +201,12 @@ fn invalid_vectors() -> Vec<Value> {
     let mut e = base();
     e.next.keys.push(e.next.keys[0].clone());
     vs.push(aid_vec("next-duplicate", &["LP-30-R5"], &e));
+    let mut e = base();
+    e.style = Some(3);
+    vs.push(aid_vec("style-out-of-range", &["LP-30-R9"], &e));
+    let mut e = base();
+    e.style = Some(2);
+    vs.push(aid_vec("style-neutral", &["LP-30-R9"], &e));
     let mut e = base();
     e.wit.th = 2;
     vs.push(aid_vec("witness-threshold", &["LP-30-R6"], &e));

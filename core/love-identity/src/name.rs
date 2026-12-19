@@ -23,8 +23,18 @@ const NEUTRAL: &str = include_str!("../names/neutral.txt");
 const SURNAMES: &str = include_str!("../names/surnames.txt");
 const BLOCKED: &str = include_str!("../names/blocked.txt");
 
-/// BLAKE3 digests of the lists, in the order feminine, masculine, neutral,
-/// surnames, blocked (LP-33-R11).
+/// The pinned BLAKE3 digests of name lists v1, in the order feminine,
+/// masculine, neutral, surnames, blocked (LP-33-R11), as hex. A test
+/// checks that the embedded lists match.
+pub const V1_DIGESTS: [&str; 5] = [
+    "1ef013f5c0faed8b7feadcfebb504df2024e29dd9c45bd3065068b6d442d2f6a",
+    "424ace1b884de084c07bf0bb0124647d967c4ec8a8e17f3d389ba2672a78099a",
+    "67223626effd7114795a368fbd5414957c78391bd76a42cc7ccbe2da346ade94",
+    "b4ce5f6b0bad84fbd4c2418dca5ce6a9a3b40ff15b00dad9668f2961fb0f3626",
+    "814a5177fd26c4fd7dd9878138e6670c9ddfab094f744e2e09ef4804263e2aac",
+];
+
+/// BLAKE3 digests of the embedded lists, in the order of [`V1_DIGESTS`].
 #[must_use]
 pub fn list_digests() -> [[u8; 32]; 5] {
     [FEMININE, MASCULINE, NEUTRAL, SURNAMES, BLOCKED].map(|l| blake3(l.as_bytes()))
