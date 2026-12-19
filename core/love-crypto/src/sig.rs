@@ -16,6 +16,7 @@
 
 use ml_dsa::{EncodedVerifyingKey, ExpandedSigningKey, MlDsa65, MlDsa87, MlDsaParams};
 use p256::ecdsa::signature::{Signer as _, Verifier as _};
+use p256::elliptic_curve::Generate as _;
 use sha2::{Digest as _, Sha512};
 use zeroize::Zeroizing;
 
@@ -140,7 +141,7 @@ impl CompositeAlg {
 /// An ML-DSA signing key, held as its seed and zeroized on drop.
 pub struct MlDsaSigningKey {
     level: MlDsaLevel,
-    seed: Zeroizing<[u8; SEED_LEN]>,
+    seed: Zeroizing<ml_dsa::Seed>,
 }
 
 impl core::fmt::Debug for MlDsaSigningKey {
@@ -157,7 +158,7 @@ impl MlDsaSigningKey {
     pub fn from_seed(level: MlDsaLevel, seed: &[u8; SEED_LEN]) -> Self {
         Self {
             level,
-            seed: Zeroizing::new(*seed),
+            seed: Zeroizing::new(ml_dsa::Seed::from(*seed)),
         }
     }
 
@@ -166,9 +167,10 @@ impl MlDsaSigningKey {
     /// # Errors
     /// [`Error::Operation`] if the system RNG fails.
     pub fn generate(level: MlDsaLevel) -> Result<Self, Error> {
-        let mut seed = Zeroizing::new([0u8; SEED_LEN]);
-        getrandom::fill(seed.as_mut()).map_err(|_| Error::Operation)?;
-        Ok(Self { level, seed })
+        let mut seed = Zeroizing::new(ml_dsa::Seed::default());
+        getrandom::fill(seed.as_mut())
+            .or(Err(Error::Operation))
+            .map(|()| Self { level, seed })
     }
 
     /// The parameter set.
@@ -180,7 +182,7 @@ impl MlDsaSigningKey {
     /// The seed (secret).
     #[must_use]
     pub fn seed(&self) -> &[u8; SEED_LEN] {
-        &self.seed
+        &self.seed.0
     }
 
     /// Encoded public key.
@@ -205,20 +207,20 @@ impl MlDsaSigningKey {
     }
 }
 
-fn mldsa_public<P: MlDsaParams>(seed: &[u8; SEED_LEN]) -> Vec<u8> {
-    let kp = ExpandedSigningKey::<P>::from_seed(&Zeroizing::new(ml_dsa::Seed::from(*seed)));
+fn mldsa_public<P: MlDsaParams>(seed: &ml_dsa::Seed) -> Vec<u8> {
+    let kp = ExpandedSigningKey::<P>::from_seed(seed);
     kp.verifying_key().encode().to_vec()
 }
 
 fn mldsa_sign<P: MlDsaParams>(
-    seed: &[u8; SEED_LEN],
+    seed: &ml_dsa::Seed,
     msg: &[u8],
     ctx: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    let kp = ExpandedSigningKey::<P>::from_seed(&Zeroizing::new(ml_dsa::Seed::from(*seed)));
+    let kp = ExpandedSigningKey::<P>::from_seed(seed);
     kp.sign_randomized(msg, ctx, &mut getrandom::SysRng)
         .map(|s| s.encode().to_vec())
-        .map_err(|_| Error::Operation)
+        .or(Err(Error::Operation))
 }
 
 /// Verifies an ML-DSA signature with context `ctx`.
@@ -264,7 +266,8 @@ pub trait ClassicalSigner {
     fn public_key(&self) -> Vec<u8>;
 
     /// ECDSA signature over `msg`, hashed with SHA-384 on P-384 and SHA-256
-    /// on P-256, DER-encoded (RFC 3279 `Ecdsa-Sig-Value`).
+    /// on P-256, DER-encoded (RFC 3279 `Ecdsa-Sig-Value`). Composite signing
+    /// canonicalizes the result to low-S, so hardware need not.
     ///
     /// # Errors
     /// [`Error::Operation`] if the key or hardware refuses.
@@ -304,19 +307,12 @@ impl SoftwareEcdsa {
     /// # Errors
     /// [`Error::Operation`] if the RNG fails.
     pub fn generate(curve: Curve) -> Result<Self, Error> {
-        // Rejection-sample a scalar; out-of-range values are vanishingly rare.
-        let mut buf = Zeroizing::new([0u8; 48]);
-        let len = match curve {
-            Curve::P384 => 48,
-            Curve::P256 => 32,
-        };
-        for _ in 0..16 {
-            getrandom::fill(&mut buf[..len]).map_err(|_| Error::Operation)?;
-            if let Ok(k) = Self::from_scalar(curve, &buf[..len]) {
-                return Ok(k);
-            }
+        let mut rng = getrandom::SysRng;
+        match curve {
+            Curve::P384 => p384::ecdsa::SigningKey::try_generate_from_rng(&mut rng).map(Self::P384),
+            Curve::P256 => p256::ecdsa::SigningKey::try_generate_from_rng(&mut rng).map(Self::P256),
         }
-        Err(Error::Operation)
+        .or(Err(Error::Operation))
     }
 }
 
@@ -338,12 +334,12 @@ impl ClassicalSigner for SoftwareEcdsa {
     fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, Error> {
         Ok(match self {
             Self::P384(k) => {
-                let s: p384::ecdsa::Signature = k.try_sign(msg).map_err(|_| Error::Operation)?;
-                s.to_der().as_bytes().to_vec()
+                let s: p384::ecdsa::Signature = k.sign(msg);
+                s.normalize_s().to_der().as_bytes().to_vec()
             }
             Self::P256(k) => {
-                let s: p256::ecdsa::Signature = k.try_sign(msg).map_err(|_| Error::Operation)?;
-                s.to_der().as_bytes().to_vec()
+                let s: p256::ecdsa::Signature = k.sign(msg);
+                s.normalize_s().to_der().as_bytes().to_vec()
             }
         })
     }
@@ -351,8 +347,8 @@ impl ClassicalSigner for SoftwareEcdsa {
 
 /// Verifies a DER ECDSA signature against an uncompressed SEC1 point.
 ///
-/// Only the canonical form is accepted: low-S and the exact DER encoding the
-/// library produces. Otherwise anyone could derive a second valid byte
+/// Only the canonical form is accepted: low-S, in strict DER (the decoder
+/// refuses trailing bytes and non-minimal lengths). Otherwise anyone could derive a second valid byte
 /// string, `(r, n - s)`, and records that hash their signature would lose
 /// their single byte form (LP-10).
 ///
@@ -373,7 +369,7 @@ pub fn ecdsa_verify(
             let vk = p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
                 .map_err(|_| Error::Encoding)?;
             let sig = p384::ecdsa::Signature::from_der(der_sig).map_err(|_| Error::Encoding)?;
-            if sig.normalize_s() != sig || sig.to_der().as_bytes() != der_sig {
+            if sig.normalize_s() != sig {
                 return Err(Error::Encoding);
             }
             vk.verify(msg, &sig)
@@ -382,7 +378,7 @@ pub fn ecdsa_verify(
             let vk = p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
                 .map_err(|_| Error::Encoding)?;
             let sig = p256::ecdsa::Signature::from_der(der_sig).map_err(|_| Error::Encoding)?;
-            if sig.normalize_s() != sig || sig.to_der().as_bytes() != der_sig {
+            if sig.normalize_s() != sig {
                 return Err(Error::Encoding);
             }
             vk.verify(msg, &sig)
@@ -483,10 +479,7 @@ impl<C: ClassicalSigner> CompositeSigningKey<C> {
     /// # Errors
     /// [`Error::Encoding`] if a half does not match `alg`.
     pub fn new(alg: CompositeAlg, mldsa: MlDsaSigningKey, classical: C) -> Result<Self, Error> {
-        if mldsa.level() != alg.level() || classical.curve() != alg.curve() {
-            return Err(Error::Encoding);
-        }
-        Ok(Self {
+        halves_match(alg, mldsa.level(), classical.curve()).map(|()| Self {
             alg,
             mldsa,
             classical,
@@ -515,12 +508,31 @@ impl<C: ClassicalSigner> CompositeSigningKey<C> {
     /// # Errors
     /// [`Error::Operation`] if either half fails.
     pub fn sign(&self, msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, Error> {
-        let m = self.alg.message_representative(msg, ctx)?;
-        let mut s = self.mldsa.sign(&m, self.alg.label())?;
-        s.extend_from_slice(&ecdsa_canonicalize(
-            self.alg.curve(),
-            &self.classical.sign(&m)?,
-        )?);
-        Ok(s)
+        composite_sign(self.alg, &self.mldsa, &self.classical, msg, ctx)
     }
+}
+
+/// Checks that a composite's halves are the ones `alg` names.
+fn halves_match(alg: CompositeAlg, level: MlDsaLevel, curve: Curve) -> Result<(), Error> {
+    if level == alg.level() && curve == alg.curve() {
+        Ok(())
+    } else {
+        Err(Error::Encoding)
+    }
+}
+
+/// Composite signing, kept out of the generic type so there is one copy.
+fn composite_sign(
+    alg: CompositeAlg,
+    mldsa: &MlDsaSigningKey,
+    classical: &dyn ClassicalSigner,
+    msg: &[u8],
+    ctx: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let m = alg.message_representative(msg, ctx)?;
+    let classical = ecdsa_canonicalize(alg.curve(), &classical.sign(&m)?)?;
+    mldsa.sign(&m, alg.label()).map(|mut s| {
+        s.extend_from_slice(&classical);
+        s
+    })
 }

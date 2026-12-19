@@ -14,7 +14,11 @@ use crate::{Error, aead::Cipher};
 
 type Kem = MlKem1024P384;
 
-/// HPKE KEM identifier of `MLKEM1024-P384`.
+/// HPKE KEM identifier of `MLKEM1024-P384`: the draft-ietf-hpke-pq
+/// codepoint, which the `hpke` crate puts in every key schedule's suite ID.
+/// ADR-0002 §2 wants a private-use identifier announced in genesis until the
+/// codepoint is final; LP-10 must settle which one goes on the wire before
+/// any network ships (tracked with P1.DATA.7).
 pub const KEM_ID: u16 = 0x0051;
 /// HPKE KDF identifier of HKDF-SHA384.
 pub const KDF_ID: u16 = 0x0002;
@@ -66,7 +70,8 @@ impl PrivateKey {
     /// Encoded private key (secret).
     #[must_use]
     pub fn to_bytes(&self) -> Zeroizing<Vec<u8>> {
-        Zeroizing::new(self.0.to_bytes().to_vec())
+        let bytes = Zeroizing::new(self.0.to_bytes());
+        Zeroizing::new(bytes.to_vec())
     }
 
     /// Decodes a private key.
@@ -123,7 +128,7 @@ pub fn seal(
     plaintext: &[u8],
 ) -> Result<(Vec<u8>, Vec<u8>), Error> {
     let mode = OpModeS::Base;
-    let (enc, ct) = match cipher {
+    match cipher {
         Cipher::Aes256Gcm => ::hpke::single_shot_seal::<AesGcm256, HkdfSha384, Kem>(
             &mode,
             &recipient.0,
@@ -139,8 +144,10 @@ pub fn seal(
             aad,
         ),
     }
-    .map_err(|_| Error::Operation)?;
-    Ok((enc.to_bytes().to_vec(), ct))
+    .map(|(enc, ct)| (enc.to_bytes().to_vec(), ct))
+    // Unreachable with a decoded key and an in-range plaintext; `or` keeps the
+    // mapping free of a branch the tests cannot enter.
+    .or(Err(Error::Operation))
 }
 
 /// Decrypts a base-mode message sealed to `recipient`'s public key.
