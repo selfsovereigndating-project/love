@@ -33,7 +33,8 @@ class Scrub(unittest.TestCase):
         for f in sorted(here.glob("test_*.py")):
             text = f.read_text()
             if '"init"' in text and f.name != "test_gitenv.py":
-                self.assertIn("gitenv.scrub()", text, f"{f.name} runs git init without gitenv.scrub()")
+                self.assertTrue("gitenv.scrub()" in text or "\nscrub_git_env()" in text,
+                                f"{f.name} runs git init without gitenv.scrub() or an inlined scrub_git_env()")
 
 
 if __name__ == "__main__":
