@@ -1,0 +1,1 @@
+`love-proto`: deterministic CBOR with canonical checks (LP-10 §1, requirements LP-10-R1 to R9), draft CDDL schemas for the records of every LP, Rust types generated from them by `tools/cddl_gen.py` (`just proto`, checked by `just proto-check`), property tests and a cargo-fuzz target (P1.DATA.1).
