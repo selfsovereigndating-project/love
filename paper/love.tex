@@ -197,6 +197,10 @@ chooses, and distances are shown only in buckets (``$<$10\,km'',
 trilateration is ruled out by construction rather than by policy. This matters
 because adding random noise to reported distances, even with query rate
 limits, does not stop an attacker from locating a victim~\cite{wu2016}.
+Coarse cells and buckets are a form of generalization in the sense of
+$k$-anonymity~\cite{samarati1998}, though generalization alone does not prevent
+re-identification from other attributes~\cite{ohm2010}, which is why media
+stay locked.
 
 \paragraph{Private-by-download stub sync.} Each profile publishes a small
 signed \emph{stub} that expires after at most 7 days. Anchors replicate stubs
@@ -401,7 +405,10 @@ the opposite defaults: private discovery, locked media and personhood.
 zero-knowledge proof-of-identity from ePassports and national ID cards to make
 permissionless blockchains Sybil-resistant~\cite{cerezo2019}, and Collins and
 Ford argued for proof of personhood against social-media
-risks~\cite{collins2021}. Passport-based ZK identity has since been
+risks~\cite{collins2021}. Surveys compare proof-of-personhood approaches
+for inclusion, equality, security and privacy~\cite{ford2020} and review
+subjective, social Sybil defences~\cite{siddarth2020}. Boog combines
+ePassports with pseudonym parties for geographic voting~\cite{boog2025}. Passport-based ZK identity has since been
 implemented by projects such as ZKPassport~\cite{zkpassport},
 Rarimo~\cite{rarimo} and Self~\cite{self}, whose circuits
 inform ours and which already derive scoped nullifiers. World
@@ -418,7 +425,15 @@ service, not as a limit on what each person can see.
 \paragraph{Privacy-preserving matchmaking.} Cryptographic matchmaking
 protocols hide wishes from the server and from non-matching
 users~\cite{shin2008,gasti2015}. They protect the match decision but not the
-discovery step, where scraping and trilateration happen. Norcie et al.
+discovery step, where scraping and trilateration happen. Pudding provides
+private user discovery in anonymity networks~\cite{pudding2024}, but
+looks up known contacts by name rather than browsing strangers in an area.
+The closest dating-specific work is Ly's aura-gated mate selection, a
+defensive publication in which a proof-of-humanity layer keeps verified
+participants anonymous until a mutual reveal, and discovery is gated on
+reputation from prosocial acts~\cite{ly2026}. It is operator-mediated,
+states linkability to the operator as a limit, and has no per-action budgets
+or decentralized discovery. Norcie et al.
 verified dating profiles through social connections~\cite{norcie2013}, and
 Nymble showed how to block misbehaving anonymous users without
 deanonymizing them~\cite{nymble2007}. A recent study of closeted users of
@@ -468,7 +483,11 @@ incumbents could adopt a ``verified'' badge without the privacy properties,
 blunting the most visible difference.
 
 \section{Limitations and Future Work}
-The design has several limits. Its many interacting parts raise the
+The design has several limits. Love hides content and social graph from
+anchors, but not network addresses. Anonymity overlays such as
+Crowds~\cite{crowds1999} and Tor with bridges~\cite{torbridges2006} could hide
+them, and peer-to-peer anonymity systems have been deanonymized in
+practice~\cite{bissias2015}, so we do not claim network-level anonymity. Its many interacting parts raise the
 cost of implementation and audit, and the schedule risk.
 The project is run by volunteers and funded by grants and donations, with no
 revenue, so it will move more slowly than a company, and long-term operation
@@ -611,5 +630,35 @@ doi:10.1007/978-3-540-75551-7\_8.
 ``Exploring the privacy experiences of closeted users of online dating
 services in the US,'' \emph{Proc. Privacy Enhancing Technologies (PoPETs)},
 2024, doi:10.56553/popets-2024-0046.
+\bibitem{samarati1998} P.~Samarati and L.~Sweeney, ``Protecting privacy when
+disclosing information: $k$-anonymity and its enforcement through
+generalization and suppression,'' SRI International, Tech. Rep.
+SRI-CSL-98-04, 1998.
+\bibitem{ohm2010} P.~Ohm, ``Broken promises of privacy: Responding to the
+surprising failure of anonymization,'' \emph{UCLA Law Review}, 57:1701, 2010.
+\bibitem{ford2020} B.~Ford, ``Identity and personhood in digital democracy:
+Evaluating inclusion, equality, security, and privacy in pseudonym parties
+and other proofs of personhood,'' arXiv:2011.02412, 2020.
+\bibitem{siddarth2020} D.~Siddarth, S.~Ivliev, S.~Siri and P.~Berman, ``Who
+watches the watchmen? A review of subjective approaches for sybil-resistance
+in proof of personhood protocols,'' \emph{Frontiers in Blockchain}, 3:590171,
+2020.
+\bibitem{boog2025} J.~Boog, ``Scaleable proof-of-personhood: Exploring the
+potential of PoP combinations,'' Bachelor's thesis, ETH Z\"urich, 2025.
+\bibitem{pudding2024} C.~Kocao\u{g}ullar, D.~Hugenroth, M.~Kleppmann and
+A.~R.~Beresford, ``Pudding: Private user discovery in anonymity networks,''
+in \emph{Proc. IEEE S\&P}, 2024, doi:10.1109/SP54263.2024.00167.
+\bibitem{ly2026} T.~Ly, ``Aura-gated anonymous mate-selection: Online dating
+matching gated on a verified record of prosocial giving, with mutual
+anonymous opt-in,'' Technical Disclosure Commons, Defensive Publications
+Series, 2026.
+\bibitem{crowds1999} M.~K.~Reiter and A.~D.~Rubin, ``Anonymous web
+transactions with Crowds,'' \emph{Commun. ACM}, 42(2):32--48, 1999.
+\bibitem{torbridges2006} R.~Dingledine and N.~Mathewson, ``Design of a
+blocking-resistant anonymity system,'' The Tor Project, Tech. Rep.
+2006-11-001, 2006.
+\bibitem{bissias2015} G.~Bissias, B.~N.~Levine, M.~Liberatore and S.~Prusty,
+``Forensic identification of anonymous sources in OneSwarm,'' \emph{IEEE
+Trans. Dependable Secure Comput.}, 2015, doi:10.1109/TDSC.2015.2497706.
 \end{thebibliography}
 \end{document}
