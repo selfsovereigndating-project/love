@@ -1,0 +1,5 @@
+{"system":"sp1-6.10","case":"passport-rsa","mode":"core","cycles":1027181,"prove_ms":27243,"verify_ms":91,"proof_bytes":2897923,"max_rss_bytes":5258952704}
+{"system":"sp1-6.10","case":"passport-rsa","mode":"compressed","cycles":1030505,"prove_ms":69753,"verify_ms":38,"proof_bytes":1272570,"max_rss_bytes":6038061056}
+{"system":"sp1-6.10","case":"p384","mode":"core","cycles":15876355,"result":"killed after 617 s, peak memory footprint 39 GB on a 16 GB machine"}
+{"system":"sp1-6.10","case":"passport-ec","mode":"core","result":"killed, no proof"}
+{"system":"sp1-6.10","case":"passport-bp","mode":"core","result":"killed, no proof"}

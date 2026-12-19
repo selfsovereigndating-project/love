@@ -1,0 +1,4 @@
+{"system":"risc0-3.2","case":"passport-rsa","mode":"composite","segment_po2":20,"result":"out of memory at the 7 GB container limit"}
+{"system":"risc0-3.2","case":"p384","mode":"composite","segment_po2":20,"result":"out of memory at the 7 GB container limit"}
+{"system":"risc0-3.2","case":"passport-rsa","mode":"composite","cycles":1019163,"segments":5,"segment_po2":18,"prove_ms":135511,"verify_ms":69,"proof_bytes":1279598,"max_rss_bytes":2475728896}
+{"system":"risc0-3.2","case":"passport-rsa","mode":"succinct","cycles":1019163,"segments":5,"segment_po2":18,"prove_ms":223287,"verify_ms":13,"proof_bytes":223234,"max_rss_bytes":2476478464}
