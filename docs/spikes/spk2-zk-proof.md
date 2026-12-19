@@ -180,7 +180,7 @@ Three findings:
 3. **Hiding mode.** Measured for the SHA-256 AIR (above): 2.3–3.4× proving time and about 2× memory. Still open: the overhead on the signature circuits once they exist, the minimum padded height for RLN at the chosen query count, and a security review of the hiding parameters (salt size, number of random codewords).
 4. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
 5. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
-6. **Devices.** Read NFC on ID cards and passports of at least two EU member states, and run on the three reference phones. This needs the device lab (P0.QA.3).
+6. **Devices.** Read NFC on ID cards and passports of at least two EU member states, covering at least one issuer that signs with brainpool curves, one with RSA and one with NIST curves, so the worst-case signature path is measured, and run on the three reference phones. This needs the device lab (P0.QA.3).
 7. **App size.** Build the prover as a mobile library and measure what it adds to the binary.
 
 **Current direction:** ZKPassport's circuits on UltraHonk, with the DSC registry, as the 1.0 registration proof under the ADR-0002 §6 exception. The hash-based system remains the migration target once dedicated curve circuits make it fast enough. The decision ADR follows the phone runs.
