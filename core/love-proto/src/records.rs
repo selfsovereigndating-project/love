@@ -1761,6 +1761,8 @@ impl Record for TrustListUpdate {
 /// One signer's approval, signed as a `COSE_Sign1`. `trust-approval` (LP-33).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrustApproval {
+    /// The network whose trust list this is.
+    pub net: NetworkId,
     /// BLAKE3 of the encoded trust-list-update.
     pub update: Digest,
     /// The `seq` field.
@@ -1771,6 +1773,7 @@ impl FromValue for TrustApproval {
     fn from_value(v: &Value) -> Result<Self, SchemaError> {
         let mut r = MapReader::new(v);
         let s = Self {
+            net: r.req("net"),
             update: r.req("update"),
             seq: r.req("seq"),
         };
@@ -1781,6 +1784,7 @@ impl FromValue for TrustApproval {
 impl ToValue for TrustApproval {
     fn to_value(&self) -> Value {
         MapWriter::new()
+            .field("net", &self.net)
             .field("update", &self.update)
             .field("seq", &self.seq)
             .finish()
@@ -1792,6 +1796,7 @@ impl Record for TrustApproval {
 
     fn sample() -> Self {
         Self {
+            net: [7; 32],
             update: [7; 32],
             seq: 1,
         }

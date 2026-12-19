@@ -8,12 +8,13 @@
 //!
 //! - `csca.class`: input `{"cert_hex"}`, a CSCA certificate; output
 //!   `{"issuer", "class"}`.
-//! - `trust.apply`: input `{"signers_hex", "bundles": [{"bundle_hex"}]}`, an
-//!   encoded `trust-signers` and bundles applied in order from an empty
-//!   trust list; output `{"seq", "effective", "cscas"}`.
-//! - `trust.check`: as `trust.apply`, plus `csca_hex` and `dsc_spki_hex`
-//!   (the document signer's public key); output `{}` if a document on that
-//!   chain may register.
+//! - `trust.apply`: input `{"net_hex", "signers_hex", "bundles":
+//!   [{"bundle_hex"}]}`, a network ID, an encoded `trust-signers` and bundles
+//!   applied in order from an empty trust list; output `{"seq",
+//!   "effective", "cscas"}`.
+//! - `trust.check`: as `trust.apply`, plus `csca_hex`, `dsc_spki_hex` (the
+//!   document signer's public key) and `now`; output `{}` if a document on
+//!   that chain may register at `now`.
 //!
 //! Errors: `bad-style`, the codes of [`CscaError::code`] and
 //! [`TrustError::code`], `invalid-input` (also when `name.lists` gets a
@@ -126,7 +127,8 @@ fn trust_list(input: &Value) -> Result<TrustList, String> {
         .get("bundles")
         .and_then(Value::as_array)
         .ok_or_else(|| INVALID.to_owned())?;
-    let mut tl = TrustList::default();
+    let net = <[u8; 32]>::try_from(hex_field(input, "net_hex")?).map_err(|_| INVALID.to_owned())?;
+    let mut tl = TrustList::new(net);
     for b in bundles {
         tl.apply(&signers, &hex_field(b, "bundle_hex")?)
             .map_err(|e| e.code().to_owned())?;
@@ -142,7 +144,11 @@ fn trust_apply(input: &Value) -> Result<Value, String> {
 fn trust_check(input: &Value) -> Result<Value, String> {
     let tl = trust_list(input)?;
     let dsc = KeyClass::of_spki(&hex_field(input, "dsc_spki_hex")?).map_err(csca_code)?;
-    tl.check_chain(&hex_field(input, "csca_hex")?, &dsc)
+    let now = input
+        .get("now")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| INVALID.to_owned())?;
+    tl.check_chain(&hex_field(input, "csca_hex")?, &dsc, now)
         .map(|()| json!({}))
         .map_err(|e| e.code().to_owned())
 }

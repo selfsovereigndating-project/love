@@ -130,12 +130,17 @@ mod trust_gen {
         .encode()
     }
 
+    pub const NET: [u8; 32] = [7; 32];
+
+    /// The test CSCAs are added by the first update, at its effective time.
+    pub const ADDED: u64 = 2_000;
+
     pub fn update(seq: u64, effective: u64, classes: &[&str], issuers: &[&str]) -> Vec<u8> {
         TrustListUpdate {
             seq,
             effective,
             cscas: ["bp256x.der", "p384.der", "rsa3072.der"]
-                .map(|f| trust::entry(&Csca::from_der(&data(f)).unwrap(), 1_000))
+                .map(|f| trust::entry(&Csca::from_der(&data(f)).unwrap(), ADDED))
                 .to_vec(),
             suspended_issuers: issuers.iter().map(|s| (*s).to_owned()).collect(),
             suspended_classes: classes.iter().map(|s| (*s).to_owned()).collect(),
@@ -146,7 +151,9 @@ mod trust_gen {
     pub fn bundle(u: &[u8], by: &[&Signer]) -> Vec<u8> {
         trust::bundle(
             u,
-            by.iter().map(|s| trust::approve(*s, u).unwrap()).collect(),
+            by.iter()
+                .map(|s| trust::approve(*s, &NET, u).unwrap())
+                .collect(),
         )
     }
 }
@@ -219,12 +226,13 @@ fn trust_input(steps: Steps<'_>) -> Value {
     use trust_gen::{signer, signers};
     let set = signers(&[signer(1), signer(2), signer(3)]);
     let bundles: Vec<_> = steps.iter().map(|(n, by)| trust_bundle(n, by)).collect();
-    json!({"signers_hex": hex(&set), "bundles": bundles})
+    json!({"net_hex": hex(&trust_gen::NET), "signers_hex": hex(&set), "bundles": bundles})
 }
 
 #[cfg(test)]
 fn check_vectors() -> Vec<Value> {
     const OK: &[usize] = &[0, 1];
+    const NOW: u64 = trust_gen::ADDED + love_zk::trust::ADDITION_DELAY;
     let mut vs = Vec::new();
     let check: [(&str, Steps<'_>, &str, &str, &str); 7] = [
         (
@@ -281,15 +289,25 @@ fn check_vectors() -> Vec<Value> {
         let mut input = trust_input(steps);
         input["csca_hex"] = json!(hex(&trust_gen::data(&format!("{csca}.der"))));
         input["dsc_spki_hex"] = json!(hex(&trust_gen::data(&format!("dsc-{dsc}.spki"))));
+        input["now"] = json!(NOW);
         vs.push(trust_vector(id, "LP-33-R15", "trust.check", &input, desc));
     }
+    let mut input = vs[vs.len() - 7]["input"].clone();
+    input["now"] = json!(NOW - 1);
+    vs.push(trust_vector(
+        "check-pending",
+        "LP-33-R16",
+        "trust.check",
+        &input,
+        "One second before the CSCA's addition delay ends",
+    ));
     vs
 }
 
 #[cfg(test)]
 fn write_trust_vectors() {
     const OK: &[usize] = &[0, 1];
-    let apply: [(&str, &str, Steps<'_>, &str); 6] = [
+    let apply: [(&str, &str, Steps<'_>, &str); 7] = [
         (
             "trust-2-of-3",
             "LP-33-R12",
@@ -326,6 +344,12 @@ fn write_trust_vectors() {
             &[("u1", OK), ("u2", &[1, 2])],
             "Two updates in order",
         ),
+        (
+            "trust-too-many-approvals",
+            "LP-33-R12",
+            &[("u1", &[0, 1, 2, 0])],
+            "More approvals than signer keys",
+        ),
     ];
     let mut vs = csca_vectors();
     for (id, spec, steps, desc) in apply {
@@ -337,6 +361,15 @@ fn write_trust_vectors() {
             desc,
         ));
     }
+    let mut input = trust_input(&[("u1", OK)]);
+    input["net_hex"] = json!(hex(&[9; 32]));
+    vs.push(trust_vector(
+        "trust-other-network",
+        "LP-33-R12",
+        "trust.apply",
+        &input,
+        "Approvals for another network do not count",
+    ));
     vs.extend(check_vectors());
     let file = json!({"format": "love-vector/1", "lp": 33, "vectors": vs});
     let mut text = serde_json::to_string_pretty(&file).unwrap();
@@ -346,7 +379,7 @@ fn write_trust_vectors() {
 
 #[test]
 fn every_lp33_vector_passes() {
-    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15
+    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write_vectors();
     }
@@ -391,36 +424,62 @@ fn malformed_trust_inputs_are_invalid() {
         invalid
     );
     let apply = reg.get("trust.apply").unwrap();
-    assert_eq!(
-        apply(&json!({"signers_hex": "a0", "bundles": []})),
-        Err("bad-encoding".to_owned())
-    );
     let signers = hex(&trust_gen::signers(&[trust_gen::signer(1)]));
-    assert_eq!(apply(&json!({"signers_hex": signers})), invalid);
+    let base = json!({"net_hex": hex(&[7; 32]), "signers_hex": signers, "bundles": []});
+    let with = |key: &str, value: Value| {
+        let mut v = base.clone();
+        if value.is_null() {
+            v.as_object_mut().unwrap().remove(key);
+        } else {
+            v[key] = value;
+        }
+        v
+    };
     assert_eq!(
-        apply(&json!({"signers_hex": signers, "bundles": [{}]})),
-        invalid
+        apply(&base),
+        Ok(json!({"seq": 0, "effective": 0, "cscas": 0}))
     );
-    assert_eq!(apply(&json!({"bundles": []})), invalid);
+    assert_eq!(
+        apply(&with("signers_hex", json!("a0"))),
+        Err("bad-encoding".to_owned())
+    );
+    for input in [
+        with("signers_hex", Value::Null),
+        with("bundles", Value::Null),
+        with("bundles", json!([{}])),
+        with("net_hex", Value::Null),
+        with("net_hex", json!("0707")),
+    ] {
+        assert_eq!(apply(&input), invalid, "{input}");
+    }
     let check = reg.get("trust.check").unwrap();
-    assert_eq!(check(&json!({"bundles": []})), invalid);
-    assert_eq!(
-        check(&json!({"signers_hex": signers, "bundles": []})),
-        invalid
-    );
-    assert_eq!(
-        check(&json!({"signers_hex": signers, "bundles": [], "dsc_spki_hex": "3000"})),
-        Err("bad-encoding".to_owned())
-    );
     let dsc = hex(&trust_gen::data("dsc-rsa2048.spki"));
+    let csca = hex(&trust_gen::data("p384.der"));
+    let full = |pairs: &[(&str, Value)]| {
+        let mut v = base.clone();
+        for (k, x) in pairs {
+            v[*k] = x.clone();
+        }
+        v
+    };
+    for input in [
+        with("bundles", Value::Null),
+        base.clone(),
+        full(&[("dsc_spki_hex", json!(dsc))]),
+        full(&[("dsc_spki_hex", json!(dsc)), ("now", json!(0))]),
+    ] {
+        assert_eq!(check(&input), invalid, "{input}");
+    }
     assert_eq!(
-        check(&json!({"signers_hex": signers, "bundles": [], "dsc_spki_hex": dsc})),
-        invalid
+        check(&full(&[("dsc_spki_hex", json!("3000"))])),
+        Err("bad-encoding".to_owned())
     );
     assert_eq!(
-        check(
-            &json!({"signers_hex": signers, "bundles": [], "csca_hex": "", "dsc_spki_hex": "3000"})
-        ),
-        Err("bad-encoding".to_owned())
+        check(&full(&[
+            ("dsc_spki_hex", json!(dsc)),
+            ("now", json!(0)),
+            ("csca_hex", json!(csca))
+        ])),
+        Err("unknown-csca".to_owned())
     );
 }

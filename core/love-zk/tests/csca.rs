@@ -234,6 +234,13 @@ fn key_classes_from_spki() {
     let mut b = base(&odd);
     b.pop();
     odd[3] = octets(&b);
+    // The same bytes with two zero bytes in front: a different split into
+    // x and y, so a different base point.
+    let mut padded = reference();
+    let b = base(&padded);
+    let mut p = vec![4, 0, 0];
+    p.extend(&b[1..]);
+    padded[3] = octets(&p);
     let mut char_two = reference();
     char_two[1] = seq(&[oid("1.2.840.10045.1.2"), uint(&[7])]);
     let mut other_order = reference();
@@ -243,6 +250,7 @@ fn key_classes_from_spki() {
         ("compressed base", compressed),
         ("empty base", empty),
         ("odd base", odd),
+        ("padded base", padded),
         ("characteristic two", char_two),
         ("other order", other_order),
     ] {

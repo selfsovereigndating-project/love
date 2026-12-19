@@ -15,6 +15,13 @@ use love_zk::{
 
 type Signer = CompositeSigningKey<SoftwareEcdsa>;
 
+const NET: [u8; 32] = [7; 32];
+/// When the test CSCAs are added: at the first update's earliest effective
+/// time used here.
+const ADDED: u64 = 10;
+/// Late enough that every test CSCA is past its addition delay.
+const NOW: u64 = ADDED + trust::ADDITION_DELAY;
+
 #[cfg(test)]
 fn data(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -59,7 +66,7 @@ fn setup() -> ([Signer; 3], TrustSigners) {
 #[cfg(test)]
 fn update(seq: u64, effective: u64, suspended_classes: Vec<String>) -> Vec<u8> {
     let cscas = ["bp256x.der", "p384.der", "rsa3072.der"]
-        .map(|f| trust::entry(&Csca::from_der(&data(f)).unwrap(), 1_000))
+        .map(|f| trust::entry(&Csca::from_der(&data(f)).unwrap(), ADDED))
         .to_vec();
     TrustListUpdate {
         seq,
@@ -75,16 +82,16 @@ fn update(seq: u64, effective: u64, suspended_classes: Vec<String>) -> Vec<u8> {
 fn two_of_three_accepted_one_of_three_refused() {
     // spec: LP-33-R12
     let (s, set) = setup();
-    let u = update(1, 2_000, vec![]);
-    let one = trust::bundle(&u, vec![trust::approve(&s[0], &u).unwrap()]);
-    let mut tl = TrustList::default();
+    let u = update(1, 10, vec![]);
+    let one = trust::bundle(&u, vec![trust::approve(&s[0], &NET, &u).unwrap()]);
+    let mut tl = TrustList::new(NET);
     assert_eq!(tl.apply(&set, &one), Err(TrustError::Threshold));
     // The same signer twice still counts once.
     let twice = trust::bundle(
         &u,
         vec![
-            trust::approve(&s[0], &u).unwrap(),
-            trust::approve(&s[0], &u).unwrap(),
+            trust::approve(&s[0], &NET, &u).unwrap(),
+            trust::approve(&s[0], &NET, &u).unwrap(),
         ],
     );
     assert_eq!(tl.apply(&set, &twice), Err(TrustError::Threshold));
@@ -92,28 +99,28 @@ fn two_of_three_accepted_one_of_three_refused() {
     let outsider = trust::bundle(
         &u,
         vec![
-            trust::approve(&s[0], &u).unwrap(),
-            trust::approve(&signer(9), &u).unwrap(),
+            trust::approve(&s[0], &NET, &u).unwrap(),
+            trust::approve(&signer(9), &NET, &u).unwrap(),
         ],
     );
     assert_eq!(tl.apply(&set, &outsider), Err(TrustError::Threshold));
     // An approval of another update does not count.
-    let other = update(1, 2_001, vec![]);
+    let other = update(1, 11, vec![]);
     let mixed = trust::bundle(
         &u,
         vec![
-            trust::approve(&s[0], &u).unwrap(),
-            trust::approve(&s[1], &other).unwrap(),
+            trust::approve(&s[0], &NET, &u).unwrap(),
+            trust::approve(&s[1], &NET, &other).unwrap(),
         ],
     );
     assert_eq!(tl.apply(&set, &mixed), Err(TrustError::Threshold));
-    assert_eq!(tl, TrustList::default());
+    assert_eq!(tl, TrustList::new(NET));
 
     let two = trust::bundle(
         &u,
         vec![
-            trust::approve(&s[0], &u).unwrap(),
-            trust::approve(&s[2], &u).unwrap(),
+            trust::approve(&s[0], &NET, &u).unwrap(),
+            trust::approve(&s[2], &NET, &u).unwrap(),
         ],
     );
     tl.apply(&set, &two).unwrap();
@@ -124,41 +131,43 @@ fn two_of_three_accepted_one_of_three_refused() {
     };
     let three = trust::bundle(
         &u,
-        s.iter().map(|k| trust::approve(k, &u).unwrap()).collect(),
+        s.iter()
+            .map(|k| trust::approve(k, &NET, &u).unwrap())
+            .collect(),
     );
-    TrustList::default().apply(&all, &three).unwrap();
-    assert_eq!((tl.seq(), tl.effective(), tl.cscas().len()), (1, 2_000, 3));
-    assert_eq!(tl.cscas()[0].added, 1_000);
+    TrustList::new(NET).apply(&all, &three).unwrap();
+    assert_eq!((tl.seq(), tl.effective(), tl.cscas().len()), (1, 10, 3));
+    assert_eq!(tl.cscas()[0].added, ADDED);
 }
 
 #[test]
 fn sequence_and_effective_time() {
     // spec: LP-33-R13
     let (s, set) = setup();
-    let mut tl = TrustList::default();
+    let mut tl = TrustList::new(NET);
     let sign = |u: &[u8]| {
         trust::bundle(
             u,
             vec![
-                trust::approve(&s[0], u).unwrap(),
-                trust::approve(&s[1], u).unwrap(),
+                trust::approve(&s[0], &NET, u).unwrap(),
+                trust::approve(&s[1], &NET, u).unwrap(),
             ],
         )
     };
     assert_eq!(
-        tl.apply(&set, &sign(&update(2, 2_000, vec![]))),
+        tl.apply(&set, &sign(&update(2, 10, vec![]))),
         Err(TrustError::Seq)
     );
-    tl.apply(&set, &sign(&update(1, 2_000, vec![]))).unwrap();
+    tl.apply(&set, &sign(&update(1, 10, vec![]))).unwrap();
     assert_eq!(
-        tl.apply(&set, &sign(&update(1, 3_000, vec![]))),
+        tl.apply(&set, &sign(&update(1, 30, vec![]))),
         Err(TrustError::Seq)
     );
     assert_eq!(
-        tl.apply(&set, &sign(&update(2, 2_000, vec![]))),
+        tl.apply(&set, &sign(&update(2, 10, vec![]))),
         Err(TrustError::Effective)
     );
-    tl.apply(&set, &sign(&update(2, 2_001, vec![]))).unwrap();
+    tl.apply(&set, &sign(&update(2, 11, vec![]))).unwrap();
     assert_eq!(tl.seq(), 2);
 }
 
@@ -169,20 +178,20 @@ fn documents_on_a_suspended_curve_fail() {
     let bp256 = Csca::from_der(&data("bp256x.der")).unwrap();
     let p384 = data("p384.der");
     let dsc = KeyClass::Rsa(2048);
-    let mut tl = TrustList::default();
+    let mut tl = TrustList::new(NET);
     let sign = |u: &[u8]| {
         trust::bundle(
             u,
             vec![
-                trust::approve(&s[1], u).unwrap(),
-                trust::approve(&s[2], u).unwrap(),
+                trust::approve(&s[1], &NET, u).unwrap(),
+                trust::approve(&s[2], &NET, u).unwrap(),
             ],
         )
     };
     tl.apply(&set, &sign(&update(1, 10, vec![]))).unwrap();
-    assert_eq!(tl.check_chain(bp256.der(), &dsc), Ok(()));
+    assert_eq!(tl.check_chain(bp256.der(), &dsc, NOW), Ok(()));
     assert_eq!(
-        tl.check_chain(&data("bp384.der"), &dsc),
+        tl.check_chain(&data("bp384.der"), &dsc, NOW),
         Err(TrustError::UnknownCsca)
     );
 
@@ -191,13 +200,13 @@ fn documents_on_a_suspended_curve_fail() {
         .unwrap();
     assert!(tl.class_suspended(bp256.class()));
     assert_eq!(
-        tl.check_chain(bp256.der(), &dsc),
+        tl.check_chain(bp256.der(), &dsc, NOW),
         Err(TrustError::Suspended)
     );
-    assert_eq!(tl.check_chain(&p384, &dsc), Ok(()));
+    assert_eq!(tl.check_chain(&p384, &dsc, NOW), Ok(()));
     // A document signer on the suspended curve fails too.
     assert_eq!(
-        tl.check_chain(&p384, bp256.class()),
+        tl.check_chain(&p384, bp256.class(), NOW),
         Err(TrustError::Suspended)
     );
 
@@ -206,8 +215,8 @@ fn documents_on_a_suspended_curve_fail() {
     u.suspended_issuers = vec!["NLD".to_owned()];
     tl.apply(&set, &sign(&u.encode())).unwrap();
     assert!(tl.issuer_suspended("NLD"));
-    assert_eq!(tl.check_chain(&p384, &dsc), Err(TrustError::Suspended));
-    assert_eq!(tl.check_chain(bp256.der(), &dsc), Ok(()));
+    assert_eq!(tl.check_chain(&p384, &dsc, NOW), Err(TrustError::Suspended));
+    assert_eq!(tl.check_chain(bp256.der(), &dsc, NOW), Ok(()));
 }
 
 #[test]
@@ -218,16 +227,19 @@ fn malformed_updates_and_signers() {
         trust::bundle(
             u,
             vec![
-                trust::approve(&s[0], u).unwrap(),
-                trust::approve(&s[1], u).unwrap(),
+                trust::approve(&s[0], &NET, u).unwrap(),
+                trust::approve(&s[1], &NET, u).unwrap(),
             ],
         )
     };
-    let mut tl = TrustList::default();
+    let mut tl = TrustList::new(NET);
     assert_eq!(tl.apply(&set, &[0xa0]), Err(TrustError::Encoding));
     let not_update = trust::bundle(&[0xa0], vec![vec![0xa0]]);
     assert_eq!(tl.apply(&set, &not_update), Err(TrustError::Encoding));
-    assert_eq!(trust::approve(&s[0], &[0xa0]), Err(TrustError::Encoding));
+    assert_eq!(
+        trust::approve(&s[0], &NET, &[0xa0]),
+        Err(TrustError::Encoding)
+    );
 
     let mut u = TrustListUpdate::decode(&update(1, 10, vec![])).unwrap();
     u.cscas[0].issuer = "FRA".to_owned();
@@ -280,7 +292,100 @@ fn malformed_updates_and_signers() {
     ] {
         assert_eq!(tl.apply(&bad, &good), Err(TrustError::Signers));
     }
-    assert_eq!(tl, TrustList::default());
+    assert_eq!(tl, TrustList::new(NET));
+}
+
+#[test]
+fn approvals_are_bound_to_the_network() {
+    // spec: LP-33-R12
+    let (s, set) = setup();
+    let u = update(1, 10, vec![]);
+    let other = [9; 32];
+    let b = trust::bundle(
+        &u,
+        vec![
+            trust::approve(&s[0], &other, &u).unwrap(),
+            trust::approve(&s[1], &other, &u).unwrap(),
+        ],
+    );
+    assert_eq!(
+        TrustList::new(NET).apply(&set, &b),
+        Err(TrustError::Threshold)
+    );
+    TrustList::new(other).apply(&set, &b).unwrap();
+}
+
+#[test]
+fn cheap_checks_come_first() {
+    // spec: LP-33-R12, LP-33-R13
+    let (s, set) = setup();
+    let u = update(1, 10, vec![]);
+    let a = trust::approve(&s[0], &NET, &u).unwrap();
+    let four = trust::bundle(&u, vec![a.clone(), a.clone(), a.clone(), a]);
+    let mut tl = TrustList::new(NET);
+    assert_eq!(tl.apply(&set, &four), Err(TrustError::TooManyApprovals));
+    // A wrong sequence number is refused before any approval is checked.
+    let stale = trust::bundle(&update(5, 10, vec![]), vec![vec![0xa0]]);
+    assert_eq!(tl.apply(&set, &stale), Err(TrustError::Seq));
+}
+
+#[test]
+fn addition_delay() {
+    // spec: LP-33-R16
+    let (s, set) = setup();
+    let sign = |u: &[u8]| {
+        trust::bundle(
+            u,
+            vec![
+                trust::approve(&s[0], &NET, u).unwrap(),
+                trust::approve(&s[1], &NET, u).unwrap(),
+            ],
+        )
+    };
+    let bp = data("bp256x.der");
+    let dsc = KeyClass::Rsa(2048);
+    let mut tl = TrustList::new(NET);
+    tl.apply(&set, &sign(&update(1, 10, vec![]))).unwrap();
+    assert_eq!(tl.check_chain(&bp, &dsc, NOW - 1), Err(TrustError::Pending));
+    assert_eq!(tl.check_chain(&bp, &dsc, NOW), Ok(()));
+
+    // A new CSCA cannot be dated before the update that adds it.
+    let backdated = |seq, effective, added| {
+        let mut u = TrustListUpdate::decode(&update(seq, effective, vec![])).unwrap();
+        u.cscas[0].added = added;
+        u.encode()
+    };
+    let mut fresh = TrustList::new(NET);
+    assert_eq!(
+        fresh.apply(&set, &sign(&backdated(1, 10, 9))),
+        Err(TrustError::Entry)
+    );
+    fresh.apply(&set, &sign(&backdated(1, 10, 50))).unwrap();
+    // A listed CSCA keeps its addition time.
+    assert_eq!(
+        tl.apply(&set, &sign(&backdated(2, 20, 0))),
+        Err(TrustError::Entry)
+    );
+    assert_eq!(
+        tl.apply(&set, &sign(&backdated(2, 20, 20))),
+        Err(TrustError::Entry)
+    );
+    tl.apply(&set, &sign(&backdated(2, 20, ADDED))).unwrap();
+
+    // A CSCA added later waits from its own addition time.
+    let mut u = TrustListUpdate::decode(&update(3, 30, vec![])).unwrap();
+    let bp384 = Csca::from_der(&data("bp384.der")).unwrap();
+    u.cscas.push(trust::entry(&bp384, 30));
+    tl.apply(&set, &sign(&u.encode())).unwrap();
+    let later = 30 + trust::ADDITION_DELAY;
+    assert_eq!(
+        tl.check_chain(bp384.der(), &dsc, later - 1),
+        Err(TrustError::Pending)
+    );
+    assert_eq!(tl.check_chain(bp384.der(), &dsc, later), Ok(()));
+    assert_eq!(tl.check_chain(&bp, &dsc, NOW), Ok(()));
+    // Seven days (LP-33-R16).
+    assert_eq!(trust::ADDITION_DELAY, 604_800);
 }
 
 #[test]
@@ -295,6 +400,8 @@ fn error_codes() {
         (TrustError::Entry, "bad-entry"),
         (TrustError::UnknownCsca, "unknown-csca"),
         (TrustError::Suspended, "suspended"),
+        (TrustError::Pending, "csca-pending"),
+        (TrustError::TooManyApprovals, "too-many-approvals"),
     ] {
         assert_eq!(e.to_string(), c);
     }

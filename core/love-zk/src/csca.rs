@@ -241,27 +241,27 @@ fn strip(b: &[u8]) -> &[u8] {
     &b[first..]
 }
 
-/// The parameters that identify a curve: prime, a, b, base point
-/// (uncompressed x ‖ y), order and cofactor, as minimal big-endian
-/// integers. A compressed base point is not supported.
+/// The parameters that identify a curve: prime, a, b, order and cofactor
+/// as minimal big-endian integers, and the uncompressed base point x ‖ y
+/// with each coordinate exactly as wide as the prime. A compressed base
+/// point is not supported.
 fn canonical(p: &EcParameters) -> Option<[Vec<u8>; 6]> {
+    let field_len = strip(p.field_id.prime.as_bytes()).len();
     let base = p.base.as_bytes();
     let (tag, xy) = base.split_first()?;
-    if *tag != 4 || xy.len() % 2 != 0 || p.version != 1 {
+    if *tag != 4 || xy.len() != 2 * field_len || p.version != 1 {
         return None;
     }
     let cofactor = p.cofactor.as_ref().map_or(&[1u8][..], Uint::as_bytes);
-    Some(
-        [
-            p.field_id.prime.as_bytes(),
-            p.curve.a.as_bytes(),
-            p.curve.b.as_bytes(),
-            xy,
-            p.order.as_bytes(),
-            cofactor,
-        ]
-        .map(|v| strip(v).to_vec()),
-    )
+    let [prime, a, b, order, cofactor] = [
+        p.field_id.prime.as_bytes(),
+        p.curve.a.as_bytes(),
+        p.curve.b.as_bytes(),
+        p.order.as_bytes(),
+        cofactor,
+    ]
+    .map(|v| strip(v).to_vec());
+    Some([prime, a, b, xy.to_vec(), order, cofactor])
 }
 
 const PRIME_FIELD: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.1.1");
