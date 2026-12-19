@@ -129,7 +129,7 @@ love/
 | P0.QA.8 | Spec traceability and docs: requirement IDs in the LP template, tool matching IDs to tests, mdBook for `docs/` with link check, `missing_docs` deny, changelog-entry check | QA.1, P0.SPEC.1 | M | report lists every MUST with its tests; a MUST without a test fails CI |
 | P0.QA.9 | Debt controls: marker lint (TODO, FIXME, allows, skipped tests need an issue link), `debt` label with a cap of 10 and a PR bot, weekly dependency update PRs, flaky-test quarantine with visible list | QA.6 | S | an unlinked TODO fails CI; the debt count shows on every PR |
 
-### P0.SPK: the eight spikes (throwaway code, real numbers)
+### P0.SPK: the nine spikes (throwaway code, real numbers)
 Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others, and ends with a two-page report: method, numbers, recommendation, fallback. Reports go to `docs/spikes/`.
 
 | ID | Question | Method | Go criterion | Fallback |
@@ -142,6 +142,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.SPK.6 | **Content-free push** | Prototype gateway; APNs + FCM + UnifiedPush; wake → fetch → local notification | p95 < 5 s from mailbox write to visible notification | longer polling windows on Android without push |
 | P0.SPK.7 | **Video date** | WebRTC call between two phones on mobile networks, TURN on a self-hosted anchor; CallKit + PushKit on iOS, ConnectionService on Android; pick the core's Rust WebRTC stack (str0m or webrtc-rs) | ringing < 3 s p95; ≥ 95 % calls connect; Apple's VoIP rules satisfied | audio-first calls; call only when both apps are open |
 | P0.SPK.8 | **Blind matching** (moved into 1.0 by the threat-model review) | Write a proof sketch for mutual-only like detection; prototype both designs from PLAN §9.3, a threshold committee of anchors running a plaintext-equality test on pair pseudonyms and a two-party computation between the pair, naming every primitive used; measure on the NAT lab and 3 reference phones | proof sketch reviewed by a cryptographer other than its author; a modified client learns nothing about a non-mutual like; ≤ 2 s added to a match p95; every primitive is in ADR-0002's inventory or accepted in a new ADR (threshold or homomorphic encryption and oblivious transfer are not there yet), preferring post-quantum constructions; what the committee or the parties learn is stated and bounded (threat model BLM) | sealed likes with local mutual detection (P1.MSG.3) ship in 1.0, and the app states that a modified client can see pending likes |
+| P0.SPK.9 | **Browser to an anchor on an Umbrel node** (web testnet MVP, §7) | Run `loved` as an Umbrel app on amd64 and Raspberry Pi arm64; connect a browser over WebTransport with certificate hashes and over WebRTC; check the QUIC/UDP host port, Umbrel's `app_proxy` and home-router port forwarding | a browser on another network syncs from the Umbrel anchor without any domain or CA; reachability measured over ≥ 10 home networks | anchors on hosted machines serve browsers, and Umbrel nodes act as home nodes only |
 
 ### P0.UX: research
 | ID | Task | Needs | Size | Done when |
@@ -255,12 +256,14 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
 | P1.MSG.11 | Blind matching from SPK.8: likes as encrypted values that open only on a mutual match; committee or two-party flow behind a flag until audited; falls back to P1.MSG.3 if SPK.8 named its fallback | SPK.8, MSG.3, ZK.6 | L | an instrumented modified client cannot tell whether a non-mutual like exists (test); match forms in either order; ≤ 2 s added p95 |
 
-### P1.OPS and P1.SDK
+### P1.OPS, P1.APP and P1.SDK
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.OPS.1 | Push gateway service (stateless, APNs incl. VoIP, FCM, UnifiedPush), batching and cover pushes | P0.SPK.6 | M | deployed by 2 independent operators |
 | P1.OPS.2 | `loved` daemon: home-node and anchor modes, config file, metrics endpoint (local only), systemd/rc.d/launchd units | NET.6 | M | runs on Linux, macOS, Windows, FreeBSD, OpenBSD, Raspberry Pi |
 | P1.OPS.3 | `lovectl`: identity, verify (phone-assisted NFC or a USB PC/SC reader), stubs, likes, chat, call, anchor admin | OPS.2, ZK.7 | M | Phase 1 demo runs fully on `lovectl` |
+| P1.OPS.5 | OCI image of `loved` and an Umbrel community app for testnet anchors (the minimal part of P3.OPS.4 and P3.OPS.5, moved up for the web testnet MVP): multi-arch image pinned by digest; anchor opt-in, caps from NET.6, an explicit QUIC/UDP port; serves the web testnet client | OPS.2, P0.SPK.9 | M | installs on a clean Umbrel (amd64 and arm64) and joins the public testnet as an anchor |
+| P1.APP.1 | Web testnet client (the MVP form of P2.APP.17 and P2.APP.18, browser only): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys; synthetic onboarding through SPEC.2; deck, like, match and chat; TEST stamps on every screen; UI stack per P0.SPK.5 | SPEC.2, NET.9, NET.11, ZK.11, DISC.5, MSG.5 | L | two fresh browsers on the public testnet reach a match and chat in ≤ 3 min with Umbrel anchors only |
 | P1.OPS.4 | Public testnet with synthetic identities (PLAN §3.11): ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors), registration throttling per IP and epoch, a new genesis every 90 days announced 7 days ahead; status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
 | P1.SDK.1 | `love-node` public API (async, event streams, errors as typed enums) and API review; drafts start at M6 so the app can mock it | DISC.5, MSG.5, ZK.7 | M | API freeze for alpha |
 | P1.SDK.2 | Bindings Tier 1 (PLAN §10.2): Rust (native), Swift, Kotlin, Dart (flutter_rust_bridge), TypeScript (wasm + napi-rs), Python (UniFFI/PyO3), C/C++ (cbindgen) | SDK.1 | L | the same sample app (create → verify → like → chat) runs in all 7 languages |
@@ -275,6 +278,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.QA.3 | Fuzz targets for every decoder and state machine (KEL, registry, RLN, MLS envelope, stubs) | — | M | ≥ 30 targets, corpus shared |
 | P1.QA.4 | End-to-end tests on throwaway devnets with synthetic identities: create → register → publish → like → match → chat → call, on every PR | NET.11, ZK.11 | M | suite green in CI on every Tier 1 platform; no test needs a real document |
 | P1.SPEC.1 | Bring LP-10…53, 60, 70 to "draft" with vectors | per workstream | L | all drafts merged; vectors run in CI |
+| P1.SPEC.2 | Testnet-only browser sign-up: on a network whose genesis sets `registration: mock`, a browser may create an identity with a synthetic document instead of joining as a device linked from a phone (P2.APP.17); LP-33 gains the genesis flag and the threat model the residual risk | NET.10, ZK.11 | S | vectors in LP-33; a mainnet genesis rejects browser sign-up (negative test); threat model updated |
 
 ### Phase 1 exit gate
 - [ ] Phase 1 demo recorded and reproducible by an outside contributor from the docs.
@@ -317,7 +321,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P2.APP.13 | Under the hood: node map, identity and KEL view, proof details, budgets, ranking weights, labeler subscriptions, export, Help-the-network toggle with caps and stats | P1.NET.6, P1.SDK.1 | M | values match `lovectl` output |
 | P2.APP.14 | Home-node mode in desktop builds (one toggle: "Keep me reachable when my phone sleeps"), pairing with the phone by QR | P1.OPS.2, P1.ID.5 | M | phone asleep, desktop serves media keys and mailbox |
 | P2.APP.15 | Settings and data: export everything (CBOR/JSON), delete identity (revocation + tombstones), languages, notifications | P1.ID.2 | S | export re-imports cleanly |
-| P2.APP.17 | Web client (PLAN §10.5): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
+| P2.APP.17 | Web client (PLAN §10.5), building on P1.APP.1: WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys and passkeys, attach to your own home node or local `loved` (the GUI path for BSD desktops), signed reproducible bundle with published hashes. Browsers cannot read ID chips, so a browser joins as a device linked from a verified phone | APP.1, P1.NET.9, P1.ID.5 | M | full flow in the PWA after QR linking; BSD desktop uses the app through its local daemon |
 | P2.APP.16 | Performance work against PLAN §3.9 budgets on reference devices | most APP | M | all budgets met in device-lab report |
 | P2.APP.18 | **Testnet mode** (PLAN §3.11): switch in Under the hood with restart into a separate store; synthetic onboarding (name style, then a generated read-only name and last name); editable birth date (18+ enforced), map or city location, all other profile fields; generated avatars and sample films; TEST band, card and chat stamps, icon badge, "Love Test" notifications; first-run notice; *start over as someone new*; private test network by QR; reset warning | APP.1, APP.3, APP.4, P1.ZK.11, P1.ID.9, P1.NET.11 | M | two fresh installs reach a match, chat and video call in ≤ 3 min with no ID; UI tests prove name fields are read-only; screenshot test finds no testnet screen without the TEST band |
 
@@ -458,6 +462,8 @@ flowchart LR
 
 **Longest chain:** spikes → records → identity → registry + RLN → locked media + mailboxes → SDK → app deck and chat → alpha → audits → beta. The ZK registration circuit (P1.ZK.3, and with Groth16 the ceremony P3.SEC.7 between audit #1 and beta) and the call stack (P1.MSG.9 → P2.APP.8) are the items most likely to slip. Start both as early as their Needs allow, with a dedicated pair of contributors each.
 
+**Web testnet MVP (milestone "Web testnet MVP", target M12).** A browser client on the public testnet with Umbrel anchors comes before the native app: SPK.1, SPK.5, SPK.9 → DATA.1–3, 6 → ID.1, 2, 9 and SPEC.2 → NET.1, 2, 4–6, 9–11 → ZK.4, 5, 11 (mock proofs) with ZK.9 signed budgets instead of RLN → DISC.1–5, 9 → MSG.1–5 → OPS.2, OPS.5, APP.1 → OPS.4 and QA.4. NFC, the registration circuit, RLN, locked media, push, calls and the native apps follow it and keep their phases.
+
 **Parallel from day one:** GOV, UX research, NAT lab, design system, scam copilot, nudity shield, docs.
 
 **Testnet takes the ID path off the app's critical path.** With synthetic identities on devnets (P1.ID.9, P1.NET.10–11, P1.ZK.11 with `registration: mock`), the app and its tests can run end to end long before NFC reading and the registration circuit are finished.
@@ -532,3 +538,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
 - 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
 - 2026-12-16 · v0.6 · cryptography after the NSA advisory ([ADR-0002](adr/0002-crypto-agility-and-post-quantum.md), PLAN v0.7): P0.SEC.4 settles the ADR; SPK.2 adds a transparent hash-based candidate and post-quantum soundness; composite signatures and hybrid key exchange in DATA.2, ID.1, ID.3, ID.4, ID.8, NET.1, MSG.4; issuer disclosure, finality and delayed binding in ZK.2–ZK.5; SFrame and RLN TURN credentials in MSG.9; new padding buckets (MSG.1) and stub-sync ceiling (DISC.5); new tasks DATA.7 (algorithm registry), ZK.12 (periodic re-proof) and DISC.11 (stub-size measurement).
+- 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path.
