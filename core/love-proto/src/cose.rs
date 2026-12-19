@@ -210,6 +210,29 @@ pub fn verify_payload(
         .map_err(CoseError::Crypto)
 }
 
+/// The composite algorithm with COSE identifier `id` (LP-10 §6).
+#[must_use]
+pub const fn sig_alg_from_id(id: i64) -> Option<CompositeAlg> {
+    match id {
+        -65_537 => Some(CompositeAlg::MlDsa65P384),
+        -65_538 => Some(CompositeAlg::MlDsa87P384),
+        -65_539 => Some(CompositeAlg::MlDsa65P256),
+        _ => None,
+    }
+}
+
+/// The payload of a `COSE_Sign1` envelope, NOT verified. Only for records
+/// that name their own signing key, such as an inception event: decode the
+/// payload, take the key from it, then call [`verify`] with that key.
+///
+/// # Errors
+/// [`CoseError::Structure`] or [`CoseError::Decode`] for a malformed
+/// envelope.
+pub fn unverified_payload(envelope: &[u8]) -> Result<Vec<u8>, CoseError> {
+    let p = parts(envelope, 4)?;
+    bytes_of(&p[2]).map(<[u8]>::to_vec)
+}
+
 /// Signs a record.
 ///
 /// # Errors

@@ -1,0 +1,16 @@
+[package]
+name = "love-identity"
+description = "Love identity (LP-30): inception events, AIDs and pre-rotation commitments."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+love-crypto = { path = "../love-crypto" }
+love-proto = { path = "../love-proto" }
+
+[lints]
+workspace = true
