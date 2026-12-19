@@ -19,6 +19,8 @@ Each run prints one JSON line.
 
 The NAT types are `public`, `full-cone`, `restricted-cone`, `port-restricted` and `symmetric`. Each NAT's uplink adds 10 ms of delay one way. Every run rebuilds the topology, so each one starts with fresh NAT state and fresh keys.
 
+First run `./vendor.sh`: it downloads iroh and iroh-relay 1.7.0 into `vendor/` and applies `patches/iroh-idle.patch`, which turns two iroh idle timers into settings (`SPK1_IROH_PING_S`, `SPK1_IROH_RESTUN_S`); unset, iroh behaves as shipped.
+
 On macOS, build the Linux binaries in a container, then run the lab in a privileged one:
 
 ```bash
@@ -33,7 +35,7 @@ docker run --rm --privileged -v "$PWD:/spk:ro" -v spk1-target:/spk/target:ro deb
 python3 analyze.py results/matrix.jsonl results/idle.jsonl
 ```
 
-`lab.sh run <p2p|iroh> <nat-a> <nat-b> [runs] [timeout]` runs one pair. `lab.sh idle <p2p|iroh> <nat> <seconds>` measures the traffic of a listener that has joined its relay and is waiting. For idle tuning, `NAT_UDP_S` sets the NAT's UDP mapping timeout and `SPK1_KA_S` / `SPK1_PING_S` set the `p2p` QUIC keep-alive and ping intervals; after the window a public peer dials the listener once and the line records whether it was reachable.
+`lab.sh run <p2p|iroh> <nat-a> <nat-b> [runs] [timeout]` runs one pair. `lab.sh idle <p2p|iroh> <nat> <seconds>` measures the traffic of a listener that has joined its relay and is waiting. For idle tuning, `NAT_UDP_S` and `NAT_TCP_S` set the NAT's UDP and TCP mapping timeouts and `SPK1_KA_S` / `SPK1_PING_S` set the `p2p` QUIC keep-alive and ping intervals; after the window a public peer dials the listener once and the line records whether it was reachable.
 
 ## On real networks
 

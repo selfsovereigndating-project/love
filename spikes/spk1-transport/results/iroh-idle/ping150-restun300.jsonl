@@ -1,0 +1,1 @@
+{"stack":"iroh","idle_s":300,"nat":"symmetric","nat_udp_s":"30","nat_tcp_s":"120","iroh_ping_s":"150","iroh_restun_s":"300","ka_s":"default","ping_s":"default","reachable":true,"tx_bytes":21906,"rx_bytes":21646,"tx_packets":83,"rx_packets":74}

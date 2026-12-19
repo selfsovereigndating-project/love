@@ -16,7 +16,7 @@ Spike P0.SPK.1 built the same app on rust-libp2p 0.57 and iroh 1.7 and ran it in
 - **Time to first byte:** iroh 54 / 66 ms (p50 / p95), rust-libp2p 120 / 124 ms. rust-libp2p runs a second TLS handshake and yamux inside the relayed circuit.
 - **LP-20 fit:** iroh restricts key exchange to SecP384r1MLKEM1024 on every connection, relay included, and authenticates by raw public key. rust-libp2p hard-codes X25519MLKEM768 first in its own TLS provider, keeps its QUIC TLS configs private, and uses self-signed X.509 with a P-256 certificate key; meeting LP-20 would need a fork.
 - **Node keys:** neither stack accepts a composite ML-DSA + P-384 identity. iroh endpoint ids are Ed25519 throughout; libp2p identities are Ed25519, secp256k1, ECDSA P-256 or RSA.
-- **Idle:** with default timers both send about 62–66 packets a minute while waiting. rust-libp2p's timers are public settings: a 25 s keep-alive holds a 30 s NAT mapping at 22 packets a minute. iroh's idle timers are compile-time constants.
+- **Idle:** with default timers both send about 52–66 packets a minute while waiting. rust-libp2p's timers are public settings: a 25 s keep-alive holds a 30 s NAT mapping at 22 packets a minute. iroh's idle timers are compile-time constants; patched to a 60–100 s relay ping and a 300 s address re-probe, it stays reachable at about 25 packets a minute.
 - **Ecosystem:** rust-libp2p has a Kademlia DHT, implementations in several languages and written specs. iroh has none of these, is 1.x, and has one main maintainer.
 
 ## Decision
@@ -26,7 +26,7 @@ Spike P0.SPK.1 built the same app on rust-libp2p 0.57 and iroh 1.7 and ran it in
 - **Key exchange** is restricted to SecP384r1MLKEM1024 through iroh's crypto provider on every endpoint, relay connections included, as the spike ran.
 - **LP-20 records this as a stated deviation**: raw public keys are Ed25519 transport keys, not node keys, until the stack changes. The binding above is specified normatively in LP-20 with test vectors, so another implementation can interoperate.
 - **LP-20 and LP-21 specify the wire format in full**, including the relay protocol and discovery, rather than pointing at iroh's code.
-- **Idle timers:** we will ask upstream for settings for the relay ping and address re-probe intervals, and carry a small patch setting the relay ping to about 25 s if upstream does not take it before Phase 2.
+- **Idle timers:** we will ask upstream for settings for the relay ping and the address re-probe interval, and carry the spike's small patch (relay ping 60 s, re-probe 300 s) if upstream does not take it before Phase 2.
 
 ## Alternatives considered
 
@@ -45,6 +45,6 @@ Spike P0.SPK.1 built the same app on rust-libp2p 0.57 and iroh 1.7 and ran it in
 ## Revisit when
 
 - The real networks show under 70 % direct connections for iroh, or a clearly better rate for rust-libp2p.
-- The battery test misses 1 % an hour with the patched relay ping.
+- The battery test misses 1 % an hour with the patched idle timers, or the slower re-probe measurably lowers the direct rate on real networks.
 - iroh can take a composite or ML-DSA endpoint key, which ends the interim identity; or rust-libp2p gains raw public keys and a configurable key-exchange group.
 - iroh's maintainer steps back or its releases stall for six months.
