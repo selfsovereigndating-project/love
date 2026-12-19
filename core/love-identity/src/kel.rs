@@ -39,7 +39,8 @@ pub enum KelError {
     Deleted,
     /// The rotation's keys do not satisfy the previous commitment.
     Unsatisfied,
-    /// The device is already delegated, or is the current key.
+    /// The device is already delegated or is the current key, or a
+    /// rotation's key is a delegated device.
     DeviceExists,
     /// The device to revoke is not delegated.
     UnknownDevice,
@@ -242,6 +243,13 @@ impl Kel {
         ev.wit.as_ref().map_or(Ok(()), inception::check_witnesses)?;
         if !inception::satisfies(&self.next, &ev.keys) {
             return Err(KelError::Unsatisfied);
+        }
+        if ev
+            .keys
+            .iter()
+            .any(|k| self.devices.contains_key(&inception::key_digest(k)))
+        {
+            return Err(KelError::DeviceExists);
         }
         Self::signed_by::<RotationEvent>(&ev.keys[0], envelope)?;
         self.keys = ev.keys;

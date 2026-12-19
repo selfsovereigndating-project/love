@@ -191,7 +191,8 @@ fn model_step(m: &mut Model, op: Op, fault: Fault) -> bool {
         return false;
     }
     let ok = match op {
-        Op::Rotate | Op::Delete => fault == Fault::None,
+        Op::Rotate => fault == Fault::None && !m.devices.contains(&m.committed),
+        Op::Delete => fault == Fault::None,
         Op::Delegate(d) => {
             let d = d % POOL;
             fault == Fault::None && !m.devices.contains(&d) && d != m.current
@@ -422,7 +423,42 @@ fn malformed_events() {
     kel.apply(&rot(vec![key(1)], 1, commit_to(2), Some(wit.clone())))
         .unwrap();
     assert_eq!(kel.witnesses(), &wit);
+}
 
+#[test]
+fn rotation_onto_a_device_key_is_refused() {
+    // spec: LP-30-R11
+    let mut kel2 = Kel::replay([incept().0.as_slice()]).unwrap();
+    let m0 = Model {
+        current: 0,
+        committed: 1,
+        devices: vec![],
+        deleted: false,
+    };
+    kel2.apply(&build(&kel2, &m0, Op::Delegate(1), Fault::None))
+        .unwrap();
+    assert_eq!(
+        kel2.apply(&build(&kel2, &m0, Op::Rotate, Fault::None)),
+        Err(KelError::DeviceExists)
+    );
+}
+
+#[test]
+fn revocation_by_a_wrong_key_is_refused() {
+    // spec: LP-30-R13
+    let (_, mut kel) = incept();
+    let hdr = next_header(&kel);
+    let (aid, prior) = (*kel.aid(), *kel.last());
+    let ev = RotationEvent {
+        hdr,
+        aid,
+        prior,
+        keys: vec![key(1)],
+        th: 1,
+        next: commit_to(2),
+        wit: None,
+    };
+    kel.apply(&cose::sign(&pool()[1], &ev).unwrap()).unwrap();
     // A revocation signed by a device-less, wrong key.
     let m = Model {
         current: 1,
