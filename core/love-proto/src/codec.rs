@@ -100,9 +100,15 @@ fn write(out: &mut Vec<u8>, value: &Value) {
             }
         }
         Value::Map(entries) => {
+            // Sorted here as well, so a hand-built map still encodes
+            // canonically (LP-10-R1). Duplicate keys are the caller's bug:
+            // build maps with `Value::map` to rule them out.
+            let mut encoded: Vec<(Vec<u8>, &Value)> =
+                entries.iter().map(|(k, v)| (encode(k), v)).collect();
+            encoded.sort_by(|a, b| a.0.cmp(&b.0));
             head(out, 5, len_arg(entries.len()));
-            for (k, v) in entries {
-                write(out, k);
+            for (k, v) in encoded {
+                out.extend_from_slice(&k);
                 write(out, v);
             }
         }

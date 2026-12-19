@@ -194,7 +194,7 @@ impl<const N: usize> ToValue for [u8; N] {
 ///
 /// The [`Value`] built while encoding, and the decoded input, are ordinary
 /// memory; callers that hold encodings of secrets wipe those themselves.
-#[derive(Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, Default, Zeroize, ZeroizeOnDrop)]
 pub struct SecretKey(pub [u8; 32]);
 
 impl SecretKey {
@@ -204,6 +204,28 @@ impl SecretKey {
         Self([7; 32])
     }
 }
+
+/// Compares in time that depends only on the lengths, never on the bytes.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    let diff = a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y));
+    a.len() == b.len() && diff == 0
+}
+
+impl PartialEq for SecretKey {
+    fn eq(&self, other: &Self) -> bool {
+        ct_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for SecretKey {}
+
+impl PartialEq for Secret {
+    fn eq(&self, other: &Self) -> bool {
+        ct_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Secret {}
 
 impl core::fmt::Debug for SecretKey {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -225,7 +247,7 @@ impl ToValue for SecretKey {
 
 /// Secret bytes of any length (`secret`): zeroized on drop, redacted in
 /// `Debug`.
-#[derive(Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
+#[derive(Clone, Default, Zeroize, ZeroizeOnDrop)]
 pub struct Secret(pub Vec<u8>);
 
 impl Secret {

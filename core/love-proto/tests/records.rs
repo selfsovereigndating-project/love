@@ -234,4 +234,8 @@ fn secrets_are_redacted_and_checked() {
         Secret::from_value(&Secret::sample().to_value()),
         Ok(Secret::sample())
     );
+    assert_ne!(Secret(vec![9, 9]), Secret::sample());
+    assert_ne!(Secret(vec![9, 9, 8]), Secret::sample());
+    assert_ne!(SecretKey([8; 32]), SecretKey::sample());
+    assert_eq!(SecretKey::sample(), SecretKey::sample());
 }

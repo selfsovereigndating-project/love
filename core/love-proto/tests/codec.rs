@@ -49,6 +49,13 @@ fn encoder_writes_rfc8949_canonical_form() {
     ])
     .unwrap();
     assert_eq!(encode(&m), hex("a3 0a03 616102 62626201"));
+    // A map built out of order by hand still encodes canonically.
+    let unsorted = Value::Map(vec![
+        (Value::Text("bb".into()), Value::Uint(1)),
+        (Value::Uint(10), Value::Uint(3)),
+        (Value::Text("a".into()), Value::Uint(2)),
+    ]);
+    assert_eq!(encode(&unsorted), encode(&m));
     assert_eq!(
         Value::map(vec![
             (Value::Uint(1), Value::Null),
