@@ -72,7 +72,7 @@ problems together, because each one alone opens an attack the others close:
   safety team, bots and scammers must be excluded structurally. Yet a
   naive document nullifier lets the issuer link a citizen to their profile.
 \item \textbf{Discovery without a stalker's index.} A permissionless profile
-  index invites scraping and location trilateration.
+  index invites scraping and location trilateration~\cite{hoang2016,dhondt2024}.
 \item \textbf{Private, asynchronous messaging} with multi-device support and
   verifiable abuse reports.
 \end{enumerate}
@@ -135,21 +135,21 @@ and otherwise to 3--5 anchors chosen by the client. Because anchors only ever
 hold ciphertext and are chosen per identity, any of them can be replaced
 without losing anything but availability.
 
-\paragraph{Transport.} Nodes speak QUIC with a connectivity ladder: LAN, then
+\paragraph{Transport.} Nodes speak QUIC~\cite{rfc9000} with a connectivity ladder: LAN, then
 direct IPv6, then UDP hole punching, then relay through an anchor. Every pair
 can connect without configuration, and a direct path replaces the relay once
-one is found. We compared rust-libp2p and iroh for this layer
+one is found. We compared rust-libp2p~\cite{libp2p} and iroh~\cite{iroh} for this layer
 (\S\ref{sec:eval}).
 
-\paragraph{Wire format.} All records are CBOR, signed or encrypted with COSE
-and described in CDDL, so that independent implementations can pass a shared
+\paragraph{Wire format.} All records are CBOR~\cite{rfc8949}, signed or encrypted with
+COSE~\cite{rfc9052} and described in CDDL~\cite{rfc8610}, so that independent implementations can pass a shared
 conformance suite. Envelopes are padded to fixed buckets (2, 8, 32 and
 128\,KB) so that the size of post-quantum ciphertexts does not leak content
 type.
 
 \paragraph{Cryptographic agility.} Following recent guidance against relying
 on classical primitives alone, every long-term signature is a composite of a
-classical and a post-quantum scheme, and every key exchange is hybrid. Each
+classical and a post-quantum scheme~\cite{compositesigs}, and every key exchange is hybrid. Each
 algorithm choice carries an identifier, so suites can be migrated without a
 flag day.
 
@@ -258,7 +258,7 @@ and batching. On iOS the notification extension fetches and decrypts the
 message on the device itself.
 
 \paragraph{Video dates.} WebRTC calls are signaled over the MLS channel and run
-peer to peer, or through an anchor TURN relay whose credentials are
+peer to peer, or through an anchor TURN~\cite{rfc8656} relay whose credentials are
 themselves budgeted. A short video date before meeting in person is one of
 the strongest filters against catfishing.
 
@@ -316,12 +316,12 @@ became unreachable. The keep-alive must therefore follow the shortest mapping
 timeout measured on real networks.
 
 \paragraph{Proving.} Table~\ref{tab:zk} compares a transparent hash-based STARK
-(Plonky3) with Groth16 on the hashing part of $\pi_{reg}$ and on RLN. Hashing
+(Plonky3~\cite{plonky3}) with Groth16~\cite{groth16} on the hashing part of $\pi_{reg}$ and on RLN. Hashing
 is cheap in the STARK (128 SHA-256 compressions in 38\,ms on one core), but
 raw proofs are 0.9--3.3\,MB and need recursion. Groth16 proofs are 128 bytes,
 but proving keys of up to 555\,MB break a 25\,MB app budget. RLN at tree depth
 20 proves in 70\,ms, well below its 1.5\,s budget. The signature-verification
-part dominates $\pi_{reg}$. Published open circuits (ZKPassport, Noir with
+part dominates $\pi_{reg}$. Published open circuits (ZKPassport~\cite{zkpassport}, Noir with
 UltraHonk) prove sub-circuits of 74--205\,k gates in 1.0--6.4\,s on a laptop.
 Our worst-case estimate for an unknown document signer is about 1.04\,M gates,
 about 5\,s on the desktop and an estimated 15--25\,s on a mid-range phone,
@@ -396,7 +396,8 @@ adopt. These systems are built for public speech, whereas dating needs
 the opposite defaults: private discovery, locked media and personhood.
 
 \paragraph{Personhood and rate limiting.} Passport-based ZK identity has been
-explored by projects such as ZKPassport, Rarimo and Self, whose circuits
+explored by projects such as ZKPassport~\cite{zkpassport},
+Rarimo~\cite{rarimo} and Self~\cite{self}, whose circuits
 inform ours. RLN~\cite{rln} originated in anonymous spam prevention for
 peer-to-peer messaging. To our knowledge, Love is the first to combine an
 issuer-unlinkable personhood binding with per-action RLN budgets to make
@@ -409,8 +410,8 @@ dating~\cite{pizzato2010} informs our on-device ranker and its explanations.
 \paragraph{Opportunities.} Distrust of mainstream dating platforms is
 growing, driven by bots, scams and AI-generated profiles, and verified
 personhood answers this directly. European rules help: the Digital Markets
-Act requires alternative app distribution on large platforms, and the
-forthcoming EU Digital Identity Wallet would give a second, standardized
+Act~\cite{dma} requires alternative app distribution on large platforms, and the
+forthcoming EU Digital Identity Wallet~\cite{eudi} would give a second, standardized
 source of age and uniqueness credentials beside document chips. Groups who are
 poorly served today, such as LGBTQ+ people in hostile jurisdictions, people
 looking for friends, and ethically non-monogamous people, are the ones the
@@ -421,7 +422,7 @@ them.
 \paragraph{Risks.} A dating network is worthless until it is dense, and a
 launch led by technical early adopters risks a gender imbalance that drives
 everyone away. App stores reject dating apps in ``saturated'' categories
-unless they are clearly distinct (Apple guideline 4.3(b)), so alternative
+unless they are clearly distinct (Apple guideline 4.3(b)~\cite{appleguidelines}), so alternative
 distribution channels are needed from the start. The design depends on novel
 constructions (the binding scheme, RLN budgets, blind matching), so a flaw
 found in audit, or a break in an underlying primitive, would force a fallback
@@ -501,5 +502,45 @@ Usable decentralized social media,'' in \emph{Proc. ACM CoNEXT Workshop on
 the Decentralization of the Internet (DIN)}, 2024, arXiv:2402.03239.
 \bibitem{pizzato2010} L.~Pizzato et al., ``RECON: A reciprocal recommender for
 online dating,'' in \emph{Proc. ACM RecSys}, 2010, pp.~207--214.
+\bibitem{hoang2016} N.~P.~Hoang, Y.~Asano and M.~Yoshikawa, ``Your neighbors
+are my spies: Location and other privacy concerns in GLBT-focused
+location-based dating applications,'' \emph{ICACT Trans. Adv. Commun.
+Technol.}, 5(3), 2016.
+\bibitem{dhondt2024} K.~Dhondt, V.~Le~Pochat, Y.~Dimova, W.~Joosen and
+S.~Volckaert, ``Swipe left for identity theft: An analysis of user data
+privacy risks on location-based dating apps,'' in \emph{Proc. USENIX
+Security}, 2024, pp.~5053--5070.
+\bibitem{rfc9000} J.~Iyengar and M.~Thomson, ``QUIC: A UDP-based multiplexed
+and secure transport,'' RFC~9000, 2021.
+\bibitem{rfc8949} C.~Bormann and P.~Hoffman, ``Concise Binary Object
+Representation (CBOR),'' RFC~8949, 2020.
+\bibitem{rfc9052} J.~Schaad, ``CBOR Object Signing and Encryption (COSE):
+Structures and process,'' RFC~9052, 2022.
+\bibitem{rfc8610} H.~Birkholz, C.~Vigano and C.~Bormann, ``Concise Data
+Definition Language (CDDL),'' RFC~8610, 2019.
+\bibitem{rfc8656} T.~Reddy, A.~Johnston, P.~Matthews and J.~Rosenberg,
+``Traversal Using Relays around NAT (TURN),'' RFC~8656, 2020.
+\bibitem{compositesigs} M.~Ounsworth et al., ``Composite ML-DSA for use in
+X.509 public key infrastructure,'' IETF Internet-Draft
+draft-ietf-lamps-pq-composite-sigs, 2026.
+\bibitem{libp2p} Protocol Labs, ``rust-libp2p,''
+\url{https://github.com/libp2p/rust-libp2p}.
+\bibitem{iroh} n0, ``iroh,'' \url{https://github.com/n0-computer/iroh}.
+\bibitem{plonky3} Polygon, ``Plonky3,''
+\url{https://github.com/Plonky3/Plonky3}.
+\bibitem{groth16} J.~Groth, ``On the size of pairing-based non-interactive
+arguments,'' in \emph{Proc. EUROCRYPT}, LNCS 9666, 2016, pp.~305--326.
+\bibitem{zkpassport} ZKPassport, ``ZKPassport circuits,''
+\url{https://github.com/zkpassport/circuits}.
+\bibitem{rarimo} Rarimo, ``Passport ZK circuits,''
+\url{https://github.com/rarimo/passport-zk-circuits}.
+\bibitem{self} Self, ``Self protocol,'' \url{https://github.com/selfxyz/self}.
+\bibitem{dma} European Union, ``Regulation (EU) 2022/1925 (Digital Markets
+Act),'' \emph{Official Journal of the EU}, L~265, 2022.
+\bibitem{eudi} European Union, ``Regulation (EU) 2024/1183 amending
+Regulation (EU) No 910/2014 as regards establishing the European Digital
+Identity Framework,'' \emph{Official Journal of the EU}, 2024.
+\bibitem{appleguidelines} Apple, ``App Store Review Guidelines,''
+\url{https://developer.apple.com/app-store/review/guidelines/}.
 \end{thebibliography}
 \end{document}
