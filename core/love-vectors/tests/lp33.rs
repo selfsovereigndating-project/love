@@ -173,6 +173,9 @@ fn csca_vectors() -> Vec<Value> {
         ("not-ca", "Not a CA certificate"),
         ("bad-country", "Unknown country code"),
         ("k1-explicit", "Explicit parameters of an unsupported curve"),
+        ("k1-named", "Named curve secp256k1 is not supported"),
+        ("two-countries", "Two country attributes"),
+        ("utf8-country", "Country encoded as UTF8String"),
     ]
     .iter()
     .map(|(file, desc)| {
@@ -223,7 +226,7 @@ fn trust_input(steps: Steps<'_>) -> Value {
 fn check_vectors() -> Vec<Value> {
     const OK: &[usize] = &[0, 1];
     let mut vs = Vec::new();
-    let check: [(&str, Steps<'_>, &str, &str, &str); 6] = [
+    let check: [(&str, Steps<'_>, &str, &str, &str); 7] = [
         (
             "check-listed",
             &[("u1", OK)],
@@ -265,6 +268,13 @@ fn check_vectors() -> Vec<Value> {
             "p384",
             "rsa2048",
             "The issuer NLD is suspended",
+        ),
+        (
+            "check-unsupported-dsc-curve",
+            &[("u1", OK)],
+            "p384",
+            "k1",
+            "The document signer's key is on secp256k1, which is not supported",
         ),
     ];
     for (id, steps, csca, dsc, desc) in check {

@@ -57,6 +57,10 @@ fn refusals() {
         ("no-country.der", CscaError::Country),
         ("ed25519.der", CscaError::KeyType),
         ("k1-explicit.der", CscaError::KeyType),
+        ("k1-named.der", CscaError::KeyType),
+        ("two-countries.der", CscaError::Country),
+        ("lowercase-country.der", CscaError::Country),
+        ("utf8-country.der", CscaError::Country),
         ("masterlist.der", CscaError::Encoding),
     ] {
         assert_eq!(Csca::from_der(&data(file)), Err(want), "{file}");

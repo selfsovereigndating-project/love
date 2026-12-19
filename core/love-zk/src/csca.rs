@@ -154,13 +154,19 @@ const SIGNED_DATA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.1135
 const CSCA_MASTER_LIST: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.23.136.1.1.2");
 
 fn country(name: &x509_cert::name::Name) -> Option<&'static str> {
-    let code = name
+    let found: Vec<_> = name
         .iter_rdn()
         .flat_map(x509_cert::name::RelativeDistinguishedName::iter)
-        .find(|atv| atv.oid == COUNTRY_NAME)
-        .map(|atv| atv.value.value().to_ascii_uppercase())?;
+        .filter(|atv| atv.oid == COUNTRY_NAME)
+        .collect();
+    // Exactly one countryName, a PrintableString (RFC 5280 appendix A);
+    // the table holds upper-case codes only.
+    let code = match found.as_slice() {
+        [atv] if der::Tagged::tag(&atv.value) == der::Tag::PrintableString => atv.value.value(),
+        _ => return None,
+    };
     COUNTRIES
-        .binary_search_by(|(a2, _)| a2.as_bytes().cmp(code.as_slice()))
+        .binary_search_by(|(a2, _)| a2.as_bytes().cmp(code))
         .ok()
         .map(|i| COUNTRIES[i].1)
 }
@@ -179,7 +185,11 @@ fn key_class(
     }
     let params = params.ok_or(CscaError::Encoding)?;
     if let Ok(oid) = params.decode_as::<ObjectIdentifier>() {
-        return Ok(KeyClass::Ec(oid));
+        return CURVES
+            .iter()
+            .find(|(c, _)| *c == oid)
+            .map(|(c, _)| KeyClass::Ec(*c))
+            .ok_or(CscaError::KeyType);
     }
     let explicit: EcParameters = params.decode_as().or(Err(CscaError::Encoding))?;
     named_curve(&explicit)
@@ -256,27 +266,34 @@ fn canonical(p: &EcParameters) -> Option<[Vec<u8>; 6]> {
 
 const PRIME_FIELD: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.1.1");
 
-/// Named curves Love recognises in explicit form, with their reference
-/// parameters (from `openssl ecparam -param_enc explicit`).
-const CURVES: [(&str, &[u8]); 6] = [
+/// The named curves Love supports, with their reference explicit
+/// parameters (from `openssl ecparam -param_enc explicit`). Keys on any
+/// other curve are refused (LP-33-R14).
+const CURVES: [(ObjectIdentifier, &[u8]); 6] = [
     (
-        "1.3.36.3.3.2.8.1.1.7",
+        ObjectIdentifier::new_unwrap("1.3.36.3.3.2.8.1.1.7"),
         include_bytes!("curves/brainpoolP256r1.der"),
     ),
     (
-        "1.3.36.3.3.2.8.1.1.11",
+        ObjectIdentifier::new_unwrap("1.3.36.3.3.2.8.1.1.11"),
         include_bytes!("curves/brainpoolP384r1.der"),
     ),
     (
-        "1.3.36.3.3.2.8.1.1.13",
+        ObjectIdentifier::new_unwrap("1.3.36.3.3.2.8.1.1.13"),
         include_bytes!("curves/brainpoolP512r1.der"),
     ),
     (
-        "1.2.840.10045.3.1.7",
+        ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7"),
         include_bytes!("curves/prime256v1.der"),
     ),
-    ("1.3.132.0.34", include_bytes!("curves/secp384r1.der")),
-    ("1.3.132.0.35", include_bytes!("curves/secp521r1.der")),
+    (
+        ObjectIdentifier::new_unwrap("1.3.132.0.34"),
+        include_bytes!("curves/secp384r1.der"),
+    ),
+    (
+        ObjectIdentifier::new_unwrap("1.3.132.0.35"),
+        include_bytes!("curves/secp521r1.der"),
+    ),
 ];
 
 fn named_curve(p: &EcParameters) -> Option<ObjectIdentifier> {
@@ -293,7 +310,7 @@ fn named_curve(p: &EcParameters) -> Option<ObjectIdentifier> {
                 .as_ref()
                 == Some(&want)
         })
-        .map(|(oid, _)| ObjectIdentifier::new_unwrap(oid))
+        .map(|(oid, _)| *oid)
 }
 
 #[derive(Sequence)]
