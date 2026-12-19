@@ -1,0 +1,1 @@
+COSE envelopes in `love-proto`: signed records as `COSE_Sign1` and sealed records as HPKE `COSE_Encrypt0`, with the record type in the protected header so a signature never verifies as another record type (LP-10 §2, §3, provisional algorithm identifiers in §6; P1.DATA.3).
