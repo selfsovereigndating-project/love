@@ -19,6 +19,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 
 - Website: <https://selfsovereigndating.com>
 - Plan: [docs/PLAN.md](docs/PLAN.md) · implementation plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+- Preprint: [Love: A Sovereign, Sybil-Resistant Peer-to-Peer Protocol for Online Dating](paper/love.pdf) ([LaTeX source](paper/love.tex)).
 
 ## Getting started
 

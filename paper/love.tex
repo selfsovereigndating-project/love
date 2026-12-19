@@ -1,0 +1,684 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\title{Love: A Sovereign, Sybil-Resistant Peer-to-Peer\\Protocol for Online Dating}
+\author{The Love Protocol contributors\\
+\small\texttt{selfsovereigndating@protonmail.com}\\
+\small\url{https://selfsovereigndating.com}}
+\date{Preprint, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Online dating platforms hold some of the most sensitive data people
+share: faces, sexual orientation, relationship style and approximate
+location. They are also run by businesses whose subscription model loses
+a customer whenever a match succeeds. Earlier work on decentralized dating
+moved single functions, such as stable matching or offline message
+storage, away from the central server. A cloud database still held
+matching state, signaling and profiles. We present \emph{Love}, a protocol
+and reference implementation that removes the operator entirely. Each
+person is a self-certifying, multi-device identity with key pre-rotation.
+Personhood comes from a zero-knowledge proof over the chip of an
+ICAO~9303 travel or identity document. The proof is bound to the profile
+in a way that keeps even the issuing state from linking the two.
+Discovery uses coarse hexagonal cells, private-by-download stub sync and
+media unlocks budgeted with rate-limiting nullifiers (RLN). Likes are
+sealed envelopes whose mutual detection happens on the device. Chat runs
+on MLS with a post-quantum hybrid ciphersuite, delivered through
+capability-protected mailboxes on volunteer \emph{anchor} nodes that hold
+only ciphertext. Phones are treated as leaves, never as servers. We
+describe the architecture and its threat model, and report preliminary
+lab measurements: NAT traversal over QUIC (88\% direct paths in an evenly
+mixed NAT matrix, first byte 66\,ms at p95) and proving costs for the
+personhood and RLN proofs (70\,ms for a depth-20 RLN proof on a desktop).
+Measurements on phones and real networks are ongoing.
+\end{abstract}
+
+\section{Introduction}
+Dating apps have become one of the main ways couples meet~\cite{rosenfeld2012}.
+Their architecture is almost always client--server. The operator sees every
+profile, swipe and message, can censor or rank people opaquely, and is a
+single point of failure (SPoF) for both availability and privacy. Its
+incentives are also misaligned: a subscription business is paid for
+continued use, not for successful matches.
+
+Kuwabara and Fujita's DODA~\cite{doda2023} is, to our knowledge, the first
+academic proposal for a decentralized dating application. It decentralizes
+two functions. Matchmaking runs as a distributed Gale--Shapley
+algorithm~\cite{galeshapley1962} whose preference lists never leave the
+phones, and messages to offline users are stored on IPFS/IPNS~\cite{ipfs}
+instead of a server. In the DODA prototype, however, the matching state,
+WebRTC signaling and offline mail all live in Firebase, and profiles sit on
+a web server. Identity, Sybil resistance, abuse handling and scraping are
+out of scope.
+
+We argue that a dating network without an operator must solve a wider set of
+problems together, because each one alone opens an attack the others close:
+\begin{enumerate}
+\item \textbf{Availability without servers.} A phone cannot be a 24/7 node:
+  mobile operating systems suspend apps and block inbound connections, and
+  carrier-grade NAT is common. Skype's supernode network illustrates the
+  failure mode~\cite{baset2006}.
+\item \textbf{Sybil resistance without surveillance.} Without a trust and
+  safety team, bots and scammers must be excluded structurally. Yet a
+  naive document nullifier lets the issuer link a citizen to their profile.
+\item \textbf{Discovery without a stalker's index.} A permissionless profile
+  index invites scraping and location trilateration~\cite{hoang2016,dhondt2024}.
+\item \textbf{Private, asynchronous messaging} with multi-device support and
+  verifiable abuse reports.
+\end{enumerate}
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item An architecture that separates \emph{identity} (keys only on the
+  user's devices) from \emph{availability} (optional home nodes and
+  swappable anchors that hold only ciphertext) (\S\ref{sec:arch}).
+\item An unlinkable personhood scheme: an on-device ZK proof over the
+  document chip registers an anonymous commitment, and each profile proves
+  membership with its own nullifier (\S\ref{sec:identity}).
+\item A discovery and like pipeline in which locations are coarse, media
+  unlocks and likes are budgeted anonymously with RLN, and mutual interest
+  is detected only on the phones (\S\ref{sec:discovery}).
+\item Messaging on MLS~\cite{rfc9420} with post-quantum hybrid key exchange
+  and composite signatures, delivered through capability-protected mailboxes
+  and push that carries no content (\S\ref{sec:chat}).
+\item Preliminary measurements of the transport and proving layers
+  (\S\ref{sec:eval}) and a comparison with DODA (\S\ref{sec:related}).
+\end{itemize}
+The specification (17 ``LP'' documents in CDDL) is public domain (CC0), and
+the Rust reference core is 0BSD. Bindings reach Swift, Kotlin, Dart,
+TypeScript, Python and C, and a Flutter app targets iOS, Android, the three
+desktop systems and the web. Every pull request must pass formatting, lint,
+test, fuzzing, mutation-testing and supply-chain gates, and a written threat
+model is kept next to the specification.
+
+\section{System Model and Goals}\label{sec:model}
+\paragraph{Participants.} \emph{Persons}, each with one or more
+\emph{devices} (phones, desktops); optional \emph{home nodes} (an always-on
+machine the person controls); \emph{anchors}, volunteer nodes promoted
+automatically by uptime and reachability that replicate and relay
+ciphertext; stateless \emph{push gateways}, required because waking an iOS
+device needs APNs; and \emph{labelers}, moderation services users subscribe
+to.
+
+\paragraph{Adversary.} We consider (i) a network adversary who controls some
+anchors and observes traffic; (ii) scrapers and stalkers who run modified
+clients; (iii) Sybil operators (bots, scam farms); (iv) a state that issues
+identity documents and wants to learn which profile belongs to a given
+citizen; and (v) a future quantum adversary who records traffic today
+(``harvest now, decrypt later''). Anchors are honest-but-curious up to a
+threshold. Push gateways and app stores are acknowledged centralization
+points, and we publish them in an audit table instead of hiding them.
+
+\paragraph{Goals.} G1: no party other than the person can sign as them or read
+their messages. G2: one verified adult has at most one active profile, and
+no party, including the issuer, can link document and profile. G3: locations
+are revealed no finer than about 6\,km. G4: scraping costs grow linearly with
+verified humans, not with machines. G5: messages reach sleeping phones.
+G6: any person can export everything, delete themselves, and be forgotten by
+the network within 7 days.
+
+\section{Architecture}\label{sec:arch}
+\paragraph{Leaves, home nodes and anchors.} Phones never act as supernodes.
+Always-on work (holding mailboxes, seeding encrypted media, answering
+discovery syncs) is delegated to the person's home node if they have one,
+and otherwise to 3--5 anchors chosen by the client. Because anchors only ever
+hold ciphertext and are chosen per identity, any of them can be replaced
+without losing anything but availability.
+
+\paragraph{Transport.} Nodes speak QUIC~\cite{rfc9000} with a connectivity ladder: LAN, then
+direct IPv6, then UDP hole punching, then relay through an anchor. Every pair
+can connect without configuration, and a direct path replaces the relay once
+one is found. We compared rust-libp2p~\cite{libp2p} and iroh~\cite{iroh} for this layer
+(\S\ref{sec:eval}).
+
+\paragraph{Wire format.} All records are CBOR~\cite{rfc8949}, signed or encrypted with
+COSE~\cite{rfc9052} and described in CDDL~\cite{rfc8610}, so that independent implementations can pass a shared
+conformance suite. Envelopes are padded to fixed buckets (2, 8, 32 and
+128\,KB) so that the size of post-quantum ciphertexts does not leak content
+type.
+
+\paragraph{Cryptographic agility.} Following recent guidance against relying
+on classical primitives alone, every long-term signature is a composite of a
+classical and a post-quantum scheme~\cite{compositesigs}, and every key exchange is hybrid. Each
+algorithm choice carries an identifier, so suites can be migrated without a
+flag day.
+
+\section{Identity and Personhood}\label{sec:identity}
+\paragraph{Self-certifying identities.} A person's autonomic identifier (AID)
+is derived from their inception key event, in the style of
+KERI~\cite{keri}. The key event log (KEL) supports \emph{pre-rotation}: each
+event commits to the digest of the next key, so a stolen current key cannot
+be used to take over the identity. Devices are added by QR code as delegated
+keys. Backups are encrypted under a passkey or biometric-gated platform key,
+or a printed recovery card.
+
+\paragraph{Registration proof $\pi_{reg}$.} On the phone, the app reads the
+document over NFC (PACE or BAC, then the SOD and data groups DG1 and
+DG2~\cite{icao9303}). It then proves in zero knowledge that: the SOD
+signature chains to a country signing CA (CSCA) on a public master list;
+the holder is at least 18; the document has not expired; and it outputs a
+document nullifier $N_{doc}$ and a commitment $C = H(s)$ to a fresh secret
+$s$. The registry (a CRDT set replicated by anchors, with sparse Merkle roots
+finalized per hourly epoch) accepts at most one active $C$ per $N_{doc}$, with
+a 90-day cooldown on re-registration. CSCA master lists are shipped with
+releases and changed only by threshold-signed updates, with a delay on new
+additions so that an added key cannot be used to mint identities unnoticed.
+
+\paragraph{Unlinkable binding $\pi_{bind}$.} A profile never shows $N_{doc}$.
+Instead it proves, in zero knowledge, knowledge of $s$ for \emph{some}
+$C$ in a recent registry root, and outputs a binding nullifier
+$N_{bind} = H(s, \text{``bind''})$ tied to the profile's AID. Anchors reject
+two live profiles with the same $N_{bind}$. An issuing state can compute
+$N_{doc}$ for its own citizens and so learn \emph{that} a citizen registered,
+but not \emph{which} profile is theirs. The cost is that a ban survives
+re-registration only for the cooldown period, not forever. We accept this
+trade-off for users in hostile jurisdictions.
+
+\paragraph{Test networks.} A separate genesis allows synthetic identities that
+the app creates locally, so that developers can run multi-party end-to-end
+tests without identity documents. Such identities are rejected on the
+production network.
+
+\section{Discovery, Likes and Matching}\label{sec:discovery}
+\paragraph{Coarse cells.} Locations are quantized on the phone to H3
+cells~\cite{h3} at resolution~6 (about 36\,km$^2$), or coarser if the person
+chooses, and distances are shown only in buckets (``$<$10\,km'',
+``$<$25\,km''). Since the protocol never carries finer coordinates,
+trilateration is ruled out by construction rather than by policy. This matters
+because adding random noise to reported distances, even with query rate
+limits, does not stop an attacker from locating a victim~\cite{wu2016}.
+Coarse cells and buckets are a form of generalization in the sense of
+$k$-anonymity~\cite{samarati1998}, though generalization alone does not prevent
+re-identification from other attributes~\cite{ohm2010}, which is why media
+stay locked.
+
+\paragraph{Private-by-download stub sync.} Each profile publishes a small
+signed \emph{stub} that expires after at most 7 days. Anchors replicate stubs
+per regional shard (H3 resolution~4) by gossip and range-based set
+reconciliation~\cite{meyer2023}. A phone downloads \emph{every} stub in its
+area from at least two anchors, compares set fingerprints, and filters and
+ranks locally. Anchors therefore never learn a person's preferences, the
+property DODA achieves for preference lists, extended here to all filtering
+and ranking.
+
+\paragraph{Locked media.} Photos and short films (at most 15\,s) are encrypted
+per item and seeded as ciphertext by the owner and five anchors. The media key
+is released by the owner's device or home node, or by 3-of-7 keyholder
+anchors holding HPKE-encrypted~\cite{rfc9180} Shamir shares~\cite{shamir1979},
+in exchange for a valid RLN unlock proof. \emph{Discreet mode} keeps a second
+manifest whose key is given only to matches.
+
+\paragraph{Rate-limiting nullifiers.} Every budgeted action (40 unlocks, 12
+likes and 10 reports per day; one ``rose'' per week) carries an RLN
+proof~\cite{rln} stating only ``a registered person, action $i$ of $N$ in
+this scope and epoch''. Overspending reveals the person's RLN secret by
+Shamir interpolation, and anchors suspend the commitment for 30 days.
+Scraping thus costs one verified human per 40 unlocks a day. Verified people
+can change the limits by an anonymous approval vote with membership proofs.
+
+\paragraph{Sealed likes.} A like is HPKE-encrypted to its target and carries
+the liker's AID, a stub reference and an MLS KeyPackage, with the RLN proof
+outside. It lands in the target's intro inbox, which accepts nothing without a
+valid proof. When the target also likes, mutual interest is detected on the
+device, and the MLS Welcome message sets up the chat. Anchors never learn who
+liked whom. A \emph{blind matching} variant, which reveals only a mutual
+match even to a modified client, is being specified, with sealed likes as the
+fallback.
+
+\paragraph{Ranking, not stable matching.} DODA computes a global stable
+matching. We do not, for three reasons. First, research on initial attraction
+finds that partner-specific compatibility is largely unpredictable from
+self-reported traits~\cite{joel2017}, so complete preference lists of length
+$n$ cannot be elicited meaningfully. Second, Love supports friendship, ethical
+non-monogamy and polyamory, which break the one-to-one assumption. Third,
+the distributed Gale--Shapley protocol depends on every participant
+responding, and a ranking can be spoofed by Sybils, a concern our personhood
+layer addresses but which the stability guarantee does not. Love instead
+ranks a finite daily deck on the device, explains each card, lets the person
+tune or replace the ranker, and learns locally from their own outcomes.
+
+\section{Messaging and Calls}\label{sec:chat}
+\paragraph{MLS with hybrid ciphersuites.} Each match is an MLS~\cite{rfc9420}
+group of the two persons' devices, giving forward secrecy, post-compromise
+security and native multi-device support. Because MLS signs every message, a
+recipient can submit a verifiable abuse report to a labeler without exposing
+the rest of the conversation.
+
+\paragraph{Mailboxes and push.} Each identity has an intro inbox and per-match
+conversation inboxes on its anchors and home node. Conversation addresses
+rotate, derived from the MLS exporter secret, and write capabilities are held
+only by the match. Messages are kept for at most 30 days and deleted after
+acknowledgement. To wake a sleeping phone, the anchor sends a content-free
+wake-up through any of several stateless push gateways, with cover pushes
+and batching. On iOS the notification extension fetches and decrypts the
+message on the device itself.
+
+\paragraph{Video dates.} WebRTC calls are signaled over the MLS channel and run
+peer to peer, or through an anchor TURN~\cite{rfc8656} relay whose credentials are
+themselves budgeted. A short video date before meeting in person is one of
+the strongest filters against catfishing.
+
+\section{Safety and Governance}\label{sec:safety}
+With no company, safety has to be structural. Only verified adults can
+publish, unlock, like or chat. Visitors can browse blurred previews but can
+never act or be seen. Moderation is pluggable: labelers attach signed labels
+with reason, expiry and appeal path, and each person chooses which labelers
+to trust. An on-device classifier warns about scam patterns (money and crypto
+requests, manufactured urgency) and blurs unsolicited nudity, without sending
+data anywhere. A non-profit foundation stewards the specification,
+threshold-signs reproducible releases and runs one of several push
+gateways. Its statutes forbid ads, data sales, tokens and paid visibility.
+The network's north-star metric is relationships both people confirm,
+followed by \emph{happy exits}, measured through private, anonymous beacons.
+
+\section{Preliminary Evaluation}\label{sec:eval}
+All numbers below are lab measurements from our spikes, run on an Apple M2
+Pro (ARM64, 16\,GB). Phone and real-network measurements are in progress, and
+we report none here.
+
+\paragraph{Transport.} We built a NAT lab from Linux network namespaces with
+five NAT behaviours (full-cone to symmetric) on each side, 10~ms of one-way
+delay per uplink, and a relay. We connected 250 peer pairs per stack
+(Table~\ref{tab:transport}). Both stacks connected every pair. Direct paths
+formed in 220 of 250 cases. The 30 failures were exactly the pairings in
+which both sides would have to predict a symmetric mapping, and all of them
+fell back to the relay without errors. The 88\% figure reflects the lab's
+even mix of NAT types and not real networks. iroh's first byte arrived in
+half the time of rust-libp2p's, because libp2p runs a second TLS handshake
+and stream multiplexer inside the relayed circuit.
+
+\begin{table}[t]
+\centering\small
+\caption{NAT-matrix results, 250 pairs per stack (lab).}
+\label{tab:transport}
+\begin{tabular}{lcc}
+\toprule
+ & iroh & rust-libp2p \\
+\midrule
+Connected & 250/250 & 250/250 \\
+Direct path & 220 (88\%) & 220 (88\%) \\
+First byte p50/p95 (ms) & 54 / 66 & 120 / 124 \\
+Direct path after p50/p95 (ms) & 101 / 123 & 183 / 195 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Idle cost matters more on phones than bandwidth, because every packet wakes
+the radio. With default timers a reachable listener sent about 62--66 packets
+a minute on both stacks. In libp2p, a 25\,s keep-alive (just below the lab's
+30\,s NAT mapping timeout) cut this to 22 packets a minute and kept the node
+reachable. A 60\,s keep-alive let the mapping expire and the node silently
+became unreachable. The keep-alive must therefore follow the shortest mapping
+timeout measured on real networks.
+
+\paragraph{Proving.} Table~\ref{tab:zk} compares a transparent hash-based STARK
+(Plonky3~\cite{plonky3}) with Groth16~\cite{groth16} on the hashing part of $\pi_{reg}$ and on RLN. Hashing
+is cheap in the STARK (128 SHA-256 compressions in 38\,ms on one core), but
+raw proofs are 0.9--3.3\,MB and need recursion. Groth16 proofs are 128 bytes,
+but proving keys of up to 555\,MB break a 25\,MB app budget. RLN at tree depth
+20 proves in 70\,ms, well below its 1.5\,s budget. The signature-verification
+part dominates $\pi_{reg}$. Published open circuits (ZKPassport~\cite{zkpassport}, Noir with
+UltraHonk) prove sub-circuits of 74--205\,k gates in 1.0--6.4\,s on a laptop.
+Our worst-case estimate for an unknown document signer is about 1.04\,M gates,
+about 5\,s on the desktop and an estimated 15--25\,s on a mid-range phone,
+within a 30\,s budget. Because UltraHonk relies on pairings and is not
+post-quantum sound, it is used for registration only. Proofs carry system
+identifiers so that registrations can migrate to a hash-based system once
+dedicated curve circuits make it fast enough. A future quantum attacker could
+forge registrations but could not de-anonymize existing ones, since the proofs
+are zero-knowledge regardless of the pairing assumption.
+
+\begin{table}[t]
+\centering\small
+\caption{Proving costs (desktop, lab).}
+\label{tab:zk}
+\begin{tabular}{llrr}
+\toprule
+System & Circuit & Prove & Proof \\
+\midrule
+Plonky3, blowup 2 & SHA-256$\times$128 & 38 ms & 3.25 MB \\
+Plonky3, blowup 16 & SHA-256$\times$128 & 105 ms & 0.92 MB \\
+Groth16 BN254 & SHA-256$\times$16 & 1.4 s & 128 B \\
+Groth16 BN254 & SHA-256$\times$64 & 8.5 s & 128 B \\
+Groth16 BN254 & RLN, depth 20 & 70 ms & 128 B \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related Work}\label{sec:related}
+\paragraph{Decentralized dating.} DODA~\cite{doda2023} is the closest work.
+Table~\ref{tab:doda} summarizes the differences. DODA's central contribution,
+keeping preference lists on the device, is preserved in Love and generalized
+to all filtering and ranking. DODA's reliance on a cloud database for
+matching state, signaling and offline mail is replaced by ciphertext-only
+anchors, and identity, Sybil resistance, discovery privacy and safety are
+added. Three further points separate the designs. First, DODA treats a
+proposal that gets no answer within 10\,s as a rejection, so a proposer
+can skip a partner who was merely offline, and the result is no longer
+guaranteed to be stable. Second, the shared matching state reveals who
+proposed to whom, which Love's sealed likes hide. Third, DODA's evaluation
+uses random preference lists in simulation and measures about 4\,s per
+peer-to-peer message, or 20--40\,s to find a partner. Its proposal counts
+(about $18N$ in total) are nonetheless a useful baseline for any future
+stable-matching variant of Love. A Sybil operator who joins a stable matching
+can also change everyone's outcome by submitting crafted preference lists,
+which is one more reason a matching layer needs a personhood layer
+beneath it.
+
+\begin{table}[t]
+\centering\small
+\caption{DODA and Love compared.}
+\label{tab:doda}
+\begin{tabular}{p{0.24\columnwidth}p{0.30\columnwidth}p{0.32\columnwidth}}
+\toprule
+ & DODA & Love \\
+\midrule
+Matching & Distributed G--S; state in Firebase & On-device ranking; sealed likes \\
+Profiles & Web server & Signed stubs on anchors \\
+Offline mail & Firebase (IPNS planned) & MLS via capability mailboxes \\
+Identity & Platform account & KERI-style AID, multi-device \\
+Personhood & None & Unlinkable ZK chip proof \\
+Abuse limits & None & RLN budgets, labelers \\
+Location & Not addressed & H3 cells, distance buckets \\
+Post-quantum & No & Hybrid KEM, composite sigs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Decentralized social networks.} Diaspora and Solid~\cite{solid}
+federate or pod-host data. The AT Protocol~\cite{bluesky2024} separates
+identity from hosting and introduced subscribable labelers, which we
+adopt. These systems are built for public speech, whereas dating needs
+the opposite defaults: private discovery, locked media and personhood.
+
+\paragraph{Personhood and rate limiting.} Cerezo S\'anchez proposed
+zero-knowledge proof-of-identity from ePassports and national ID cards to make
+permissionless blockchains Sybil-resistant~\cite{cerezo2019}, and Collins and
+Ford argued for proof of personhood against social-media
+risks~\cite{collins2021}. Surveys compare proof-of-personhood approaches
+for inclusion, equality, security and privacy~\cite{ford2020} and review
+subjective, social Sybil defences~\cite{siddarth2020}. Boog combines
+ePassports with pseudonym parties for geographic voting~\cite{boog2025}. Passport-based ZK identity has since been
+implemented by projects such as ZKPassport~\cite{zkpassport},
+Rarimo~\cite{rarimo} and Self~\cite{self}, whose circuits
+inform ours and which already derive scoped nullifiers. World
+ID~\cite{worldid} gives unlinkable per-application and per-action
+nullifiers from a Semaphore membership proof, with biometric enrollment.
+Anonymous rate limiting has a long history: periodic $n$-times anonymous
+authentication~\cite{camenisch2006}, RLN~\cite{rln} for spam in anonymous
+peer-to-peer messaging, Privacy Pass ARC tokens~\cite{arc}, and Scrappy's
+hardware-backed rate-assuring proofs~\cite{scrappy}. Mainstream dating has
+begun to adopt personhood checks: Tinder piloted World ID in 2025 and
+extended it in 2026~\cite{tinderworld}, but as a badge within a centralized
+service, not as a limit on what each person can see.
+
+\paragraph{Privacy-preserving matchmaking.} Cryptographic matchmaking
+protocols hide wishes from the server and from non-matching
+users~\cite{shin2008,gasti2015}. They protect the match decision but not the
+discovery step, where scraping and trilateration happen. Pudding provides
+private user discovery in anonymity networks~\cite{pudding2024}, but
+looks up known contacts by name rather than browsing strangers in an area.
+The closest dating-specific work is Ly's aura-gated mate selection, an
+unbuilt design published defensively~\cite{ly2026}. Verified humans stay
+anonymous until a two-stage mutual reveal; a match fires only when two people
+have each given time to the other in radio proximity, so non-reciprocation is
+silent; discovery is gated on an aggregate reputation built from anonymous
+thanks; and revenue may never depend on retention. Love shares the silent
+mutual opt-in, discreet faces, and a success-aligned, anti-retention funding
+model, which Ly in turn traces to earlier dating products. The architectures
+differ: in Ly's design a central verifying party accumulates every pair's
+signals, and the paper states that anonymity holds against the counterparty
+but not against the operator. Its personhood layer uses passkeys and
+biometrics rather than identity documents, collusion against the reputation
+signal is left open, and there are no per-action budgets and no
+decentralized discovery. Norcie et al.
+verified dating profiles through social connections~\cite{norcie2013}, and
+Nymble showed how to block misbehaving anonymous users without
+deanonymizing them~\cite{nymble2007}. A recent study of closeted users of
+dating services documents how much of their safety depends on hiding
+location and identity~\cite{boumasims2024}, the users Love's discreet mode
+and coarse cells are designed for.
+
+\paragraph{Novelty.} Each building block above exists. We found no prior
+system, academic or deployed, that combines (i) document-based personhood
+whose binding to the profile is unlinkable even by the issuing state, (ii)
+per-action anonymous budgets on media unlocks, likes and reports, and
+(iii) a decentralized people-discovery index whose filtering and ranking
+happen only on the device, so that scraping costs verified humans rather
+than machines. We claim the combination, and its application to dating, as
+new, not its parts.
+
+\paragraph{Reciprocal recommendation.} Work on reciprocal recommenders for
+dating~\cite{pizzato2010} informs our on-device ranker and its explanations.
+
+\section{Discussion: Opportunities and Risks}
+\paragraph{Opportunities.} Distrust of mainstream dating platforms is
+growing, driven by bots, scams and AI-generated profiles, and verified
+personhood answers this directly. European rules help: the Digital Markets
+Act~\cite{dma} requires alternative app distribution on large platforms, and the
+forthcoming EU Digital Identity Wallet~\cite{eudi} would give a second, standardized
+source of age and uniqueness credentials beside document chips. Groups who are
+poorly served today, such as LGBTQ+ people in hostile jurisdictions, people
+looking for friends, and ethically non-monogamous people, are the ones the
+design centers. The personhood, budget and mailbox layers are not specific to
+dating: any network that needs ``one verified human, unlinkable'' could reuse
+them.
+
+\paragraph{Risks.} A dating network is worthless until it is dense, and a
+launch led by technical early adopters risks a gender imbalance that drives
+everyone away. App stores reject dating apps in ``saturated'' categories
+unless they are clearly distinct (Apple guideline 4.3(b)~\cite{appleguidelines}), so alternative
+distribution channels are needed from the start. The design depends on novel
+constructions (the binding scheme, RLN budgets, blind matching), so a flaw
+found in audit, or a break in an underlying primitive, would force a fallback
+or a migration. Proofs over identity documents and age assurance are also
+subject to changing regulation. Without a company, abuse that the structural
+defenses miss has no trust-and-safety team to fall back on, and the stewarding
+foundation may still face liability questions. Because the name is a generic
+word with no trademark, malicious clones must be countered by reproducible,
+threshold-signed releases and an in-app authenticity check. Finally,
+incumbents could adopt a ``verified'' badge without the privacy properties,
+blunting the most visible difference.
+
+\section{Limitations and Future Work}
+The design has several limits. Love hides content and social graph from
+anchors, but not network addresses. Anonymity overlays such as
+Crowds~\cite{crowds1999} and Tor with bridges~\cite{torbridges2006} could hide
+them, and peer-to-peer anonymity systems have been deanonymized in
+practice~\cite{bissias2015}, so we do not claim network-level anonymity. Its many interacting parts raise the
+cost of implementation and audit, and the schedule risk.
+The project is run by volunteers and funded by grants and donations, with no
+revenue, so it will move more slowly than a company, and long-term operation
+of anchors and push gateways depends on volunteers and donors. Usability for
+non-technical and older users has not yet been tested. Push on iOS needs a gateway holding an Apple
+key, which we mitigate with content-free, multi-operator gateways but cannot
+remove. Block-hiding cannot be enforced against a modified client. Chip-based
+verification excludes people without NFC phones or chip documents, and the
+exclusion is not evenly spread: refugees, stateless and undocumented people,
+people whose documents have expired or were never issued with a chip, and
+people who cannot afford a recent phone are left out of a network that also
+serves some of the people with most need for discretion. Daily budgets are the
+same for everyone, which is fair in number but weighs more on people in sparse
+regions, where a small deck may already be the whole area. Ranking that learns
+from outcomes may favour people who are already popular, and the controls
+that keep the deck finite and explainable reduce that effect without removing
+it. Our copy describes only what the protocol checks (``every account is a
+verified adult with one profile''), never a verdict on people or outcomes,
+following Ly's copy rule~\cite{ly2026}, because a claim of safety invites people
+to drop caution that no protocol can replace. A network
+of this kind is useless until it is dense, so launch proceeds region by
+region. Most LP documents are still being written. Blind matching, the
+recursive proof that would hide which registration path a user took, and all
+phone and real-network measurements remain future work. We will report
+them, together with a formal model of the binding scheme and the results of
+an external audit, in a full version.
+
+\section{Conclusion}
+DODA showed that parts of a dating app can be decentralized. Love argues that
+an operator-free dating network is viable only if availability, personhood,
+discovery privacy and messaging are designed together. We separate identity
+from availability, bind verified personhood to profiles without letting
+issuers link them, make scraping cost verified humans, and keep every
+preference and match decision on the device. Early lab results suggest that
+the transport and proving costs fit mobile budgets. Measurements on phones
+and real networks will show whether they hold in practice.
+
+\begin{thebibliography}{99}\small
+\bibitem{doda2023} N.~Kuwabara and S.~Fujita, ``DODA: A decentralized online
+dating application,'' in \emph{Proc. CANDARW}, IEEE, 2023, pp.~323--327,
+doi:10.1109/CANDARW60564.2023.00061.
+\bibitem{galeshapley1962} D.~Gale and L.~S.~Shapley, ``College admissions and
+the stability of marriage,'' \emph{Amer. Math. Monthly}, 69(1):9--15, 1962.
+\bibitem{rosenfeld2012} M.~J.~Rosenfeld and R.~J.~Thomas, ``Searching for a
+mate: The rise of the Internet as a social intermediary,'' \emph{Amer. Sociol.
+Rev.}, 77(4):523--547, 2012.
+\bibitem{ipfs} J.~Benet, ``IPFS -- content addressed, versioned, P2P file
+system,'' arXiv:1407.3561, 2014.
+\bibitem{baset2006} S.~A.~Baset and H.~Schulzrinne, ``An analysis of the Skype
+peer-to-peer Internet telephony protocol,'' in \emph{Proc. IEEE INFOCOM}, 2006,
+doi:10.1109/INFOCOM.2006.312.
+\bibitem{rfc9420} R.~Barnes et al., ``The Messaging Layer Security (MLS)
+protocol,'' RFC~9420, 2023.
+\bibitem{rfc9180} R.~Barnes et al., ``Hybrid Public Key Encryption,''
+RFC~9180, 2022.
+\bibitem{keri} S.~M.~Smith, ``Key Event Receipt Infrastructure (KERI),''
+arXiv:1907.02143, 2019.
+\bibitem{icao9303} ICAO, \emph{Doc 9303: Machine Readable Travel Documents},
+8th ed., 2021.
+\bibitem{h3} Uber Technologies, ``H3: A hexagonal hierarchical geospatial
+indexing system,'' \url{https://h3geo.org}.
+\bibitem{meyer2023} A.~Meyer, ``Range-based set reconciliation,''
+arXiv:2212.13567, 2023.
+\bibitem{shamir1979} A.~Shamir, ``How to share a secret,'' \emph{Commun. ACM},
+22(11):612--613, 1979.
+\bibitem{rln} Privacy \& Scaling Explorations, ``Rate-Limiting Nullifier
+(RLN),'' \url{https://rate-limiting-nullifier.github.io/rln-docs/}.
+\bibitem{joel2017} S.~Joel, P.~W.~Eastwick and E.~J.~Finkel, ``Is romantic
+desire predictable? Machine learning applied to initial romantic
+attraction,'' \emph{Psychol. Sci.}, 28(10):1478--1489, 2017.
+\bibitem{solid} A.~V.~Sambra et al., ``Solid: A platform for decentralized
+social applications based on linked data,'' MIT CSAIL Tech. Rep., 2016.
+\bibitem{bluesky2024} M.~Kleppmann et al., ``Bluesky and the AT Protocol:
+Usable decentralized social media,'' in \emph{Proc. ACM CoNEXT Workshop on
+the Decentralization of the Internet (DIN)}, 2024, arXiv:2402.03239.
+\bibitem{pizzato2010} L.~Pizzato et al., ``RECON: A reciprocal recommender for
+online dating,'' in \emph{Proc. ACM RecSys}, 2010, pp.~207--214.
+\bibitem{hoang2016} N.~P.~Hoang, Y.~Asano and M.~Yoshikawa, ``Your neighbors
+are my spies: Location and other privacy concerns in GLBT-focused
+location-based dating applications,'' \emph{ICACT Trans. Adv. Commun.
+Technol.}, 5(3), 2016.
+\bibitem{dhondt2024} K.~Dhondt, V.~Le~Pochat, Y.~Dimova, W.~Joosen and
+S.~Volckaert, ``Swipe left for identity theft: An analysis of user data
+privacy risks on location-based dating apps,'' in \emph{Proc. USENIX
+Security}, 2024, pp.~5053--5070.
+\bibitem{rfc9000} J.~Iyengar and M.~Thomson, ``QUIC: A UDP-based multiplexed
+and secure transport,'' RFC~9000, 2021.
+\bibitem{rfc8949} C.~Bormann and P.~Hoffman, ``Concise Binary Object
+Representation (CBOR),'' RFC~8949, 2020.
+\bibitem{rfc9052} J.~Schaad, ``CBOR Object Signing and Encryption (COSE):
+Structures and process,'' RFC~9052, 2022.
+\bibitem{rfc8610} H.~Birkholz, C.~Vigano and C.~Bormann, ``Concise Data
+Definition Language (CDDL),'' RFC~8610, 2019.
+\bibitem{rfc8656} T.~Reddy, A.~Johnston, P.~Matthews and J.~Rosenberg,
+``Traversal Using Relays around NAT (TURN),'' RFC~8656, 2020.
+\bibitem{compositesigs} M.~Ounsworth et al., ``Composite ML-DSA for use in
+X.509 public key infrastructure,'' IETF Internet-Draft
+draft-ietf-lamps-pq-composite-sigs, 2026.
+\bibitem{libp2p} Protocol Labs, ``rust-libp2p,''
+\url{https://github.com/libp2p/rust-libp2p}.
+\bibitem{iroh} n0, ``iroh,'' \url{https://github.com/n0-computer/iroh}.
+\bibitem{plonky3} Polygon, ``Plonky3,''
+\url{https://github.com/Plonky3/Plonky3}.
+\bibitem{groth16} J.~Groth, ``On the size of pairing-based non-interactive
+arguments,'' in \emph{Proc. EUROCRYPT}, LNCS 9666, 2016, pp.~305--326.
+\bibitem{zkpassport} ZKPassport, ``ZKPassport circuits,''
+\url{https://github.com/zkpassport/circuits}.
+\bibitem{rarimo} Rarimo, ``Passport ZK circuits,''
+\url{https://github.com/rarimo/passport-zk-circuits}.
+\bibitem{self} Self, ``Self protocol,'' \url{https://github.com/selfxyz/self}.
+\bibitem{dma} European Union, ``Regulation (EU) 2022/1925 (Digital Markets
+Act),'' \emph{Official Journal of the EU}, L~265, 2022.
+\bibitem{eudi} European Union, ``Regulation (EU) 2024/1183 amending
+Regulation (EU) No 910/2014 as regards establishing the European Digital
+Identity Framework,'' \emph{Official Journal of the EU}, 2024.
+\bibitem{appleguidelines} Apple, ``App Store Review Guidelines,''
+\url{https://developer.apple.com/app-store/review/guidelines/}.
+\bibitem{worldid} World Foundation, ``World ID documentation,''
+\url{https://docs.world.org}.
+\bibitem{camenisch2006} J.~Camenisch, S.~Hohenberger, M.~Kohlweiss,
+A.~Lysyanskaya and M.~Meyerovich, ``How to win the clone wars: Efficient
+periodic $n$-times anonymous authentication,'' in \emph{Proc. ACM CCS}, 2006.
+\bibitem{arc} C.~Yun, C.~A.~Wood and A.~Faz-Hern\'andez, ``Privacy Pass
+issuance protocol for anonymous rate-limited credentials (ARC),'' IETF
+Internet-Draft draft-ietf-privacypass-arc-protocol, 2026.
+\bibitem{scrappy} K.~Akama, Y.~Nakatsuka, M.~Sato and K.~Uehara, ``Scrappy:
+SeCure rate assuring protocol with PrivacY,'' in \emph{Proc. NDSS}, 2024.
+\bibitem{tinderworld} TechCrunch, ``Sam Altman's project World looks to scale
+its human verification empire. First stop: Tinder,'' 17 April 2026.
+\bibitem{shin2008} J.~S.~Shin and V.~D.~Gligor, ``A new privacy-enhanced
+matchmaking protocol,'' in \emph{Proc. NDSS}, 2008.
+\bibitem{gasti2015} P.~Gasti and K.~B.~Rasmussen, ``Privacy-preserving user
+matching,'' in \emph{Proc. ACM WPES}, 2015.
+\bibitem{wu2016} H.~Wu and Y.-C.~Hu, ``Location privacy with randomness
+consistency,'' \emph{Proc. Privacy Enhancing Technologies (PoPETs)},
+2016(4):62--82.
+\bibitem{cerezo2019} D.~Cerezo S\'anchez, ``Zero-knowledge proof-of-identity:
+Sybil-resistant, anonymous authentication on permissionless blockchains and
+incentive compatible, strictly dominant cryptocurrencies,'' arXiv:1905.09093,
+2019.
+\bibitem{collins2021} A.~Collins and B.~Ford, ``Using `proof of personhood'
+to tackle social media risks,'' EPFL International Risk Governance Center,
+2021, doi:10.5075/epfl-irgc-283872.
+\bibitem{norcie2013} G.~Norcie, E.~De~Cristofaro and V.~Bellotti,
+``Bootstrapping trust in online dating: Social verification of online dating
+profiles,'' in \emph{Financial Cryptography Workshops}, LNCS, 2013,
+doi:10.1007/978-3-642-41320-9\_10.
+\bibitem{nymble2007} P.~C.~Johnson, A.~Kapadia, P.~P.~Tsang and S.~W.~Smith,
+``Nymble: Anonymous IP-address blocking,'' in \emph{Proc. PET}, 2007,
+doi:10.1007/978-3-540-75551-7\_8.
+\bibitem{boumasims2024} E.~Bouma-Sims, S.~A.~Kumar and L.~F.~Cranor,
+``Exploring the privacy experiences of closeted users of online dating
+services in the US,'' \emph{Proc. Privacy Enhancing Technologies (PoPETs)},
+2024, doi:10.56553/popets-2024-0046.
+\bibitem{samarati1998} P.~Samarati and L.~Sweeney, ``Protecting privacy when
+disclosing information: $k$-anonymity and its enforcement through
+generalization and suppression,'' SRI International, Tech. Rep.
+SRI-CSL-98-04, 1998.
+\bibitem{ohm2010} P.~Ohm, ``Broken promises of privacy: Responding to the
+surprising failure of anonymization,'' \emph{UCLA Law Review}, 57:1701, 2010.
+\bibitem{ford2020} B.~Ford, ``Identity and personhood in digital democracy:
+Evaluating inclusion, equality, security, and privacy in pseudonym parties
+and other proofs of personhood,'' arXiv:2011.02412, 2020.
+\bibitem{siddarth2020} D.~Siddarth, S.~Ivliev, S.~Siri and P.~Berman, ``Who
+watches the watchmen? A review of subjective approaches for sybil-resistance
+in proof of personhood protocols,'' \emph{Frontiers in Blockchain}, 3:590171,
+2020.
+\bibitem{boog2025} J.~Boog, ``Scaleable proof-of-personhood: Exploring the
+potential of PoP combinations,'' Bachelor's thesis, ETH Z\"urich, 2025.
+\bibitem{pudding2024} C.~Kocao\u{g}ullar, D.~Hugenroth, M.~Kleppmann and
+A.~R.~Beresford, ``Pudding: Private user discovery in anonymity networks,''
+in \emph{Proc. IEEE S\&P}, 2024, doi:10.1109/SP54263.2024.00167.
+\bibitem{ly2026} T.~Ly, ``Aura-gated anonymous mate-selection: Online dating
+matching gated on a verified record of prosocial giving, with mutual
+anonymous opt-in,'' Technical Disclosure Commons, Defensive Publications
+Series, 2026; rev.\ 2026-11-04, doi:10.5281/zenodo.21947275.
+\bibitem{crowds1999} M.~K.~Reiter and A.~D.~Rubin, ``Anonymous web
+transactions with Crowds,'' \emph{Commun. ACM}, 42(2):32--48, 1999.
+\bibitem{torbridges2006} R.~Dingledine and N.~Mathewson, ``Design of a
+blocking-resistant anonymity system,'' The Tor Project, Tech. Rep.
+2006-11-001, 2006.
+\bibitem{bissias2015} G.~Bissias, B.~N.~Levine, M.~Liberatore and S.~Prusty,
+``Forensic identification of anonymous sources in OneSwarm,'' \emph{IEEE
+Trans. Dependable Secure Comput.}, 2015, doi:10.1109/TDSC.2015.2497706.
+\end{thebibliography}
+\end{document}

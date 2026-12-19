@@ -43,6 +43,7 @@ Mainstream dating apps run on subscriptions and engagement. Whether or not anyon
 4. **Your algorithm is yours.** Ranking runs locally, explains itself ("why this card?"), and can be tuned or replaced.
 5. **Credible exit.** You can export everything, move to another client, or delete yourself, and the network forgets you within 7 days.
 6. **Boring in the core, bold at the edges.** Version 1.0 uses audited, standard building blocks. Novel cryptography goes behind spikes, audits and fallbacks, and the most ambitious swarm computation is v2 research (§16.3).
+7. **Describe the mechanism, never the person.** Copy states what the protocol checks, never a verdict on people or outcomes. "Every account is a verified adult with one profile" is a mechanism; "everyone here is real", "no one here is a catfish" and "you are safe here" are claims about people and outcomes that the protocol cannot make. Overstated trust makes people drop caution they should keep, and in a product where strangers meet that is how people get hurt. Adapted from the copy rule in Ly's *Aura-Gated Anonymous Mate-Selection* (2026, §8.1).
 
 ### 1.3 The anti-engagement charter (binding, written into the foundation bylaws)
 - North star: **confirmed relationships** (both people tap "We're together" or "We're friends"), with **happy exits** as the headline for everyone who then leaves. Anti-metrics we never optimize: DAU, session length, swipes per day.
