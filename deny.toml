@@ -15,6 +15,8 @@ confidence-threshold = 0.9
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
+# syn 2 and 3 coexist until the proc-macro crates move to syn 3 (#280).
+skip = [{ crate = "syn@2.0.119", reason = "proc-macro deps still on syn 2 (#280)" }]
 
 [sources]
 unknown-registry = "deny"

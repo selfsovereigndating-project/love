@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+love-discovery = { path = "../love-discovery" }
 love-proto = { path = "../love-proto" }
 serde_json = "1"
 

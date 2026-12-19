@@ -7,6 +7,7 @@
 //! the registry as they implement LPs; until then those vectors are skipped.
 
 pub mod lp10;
+pub mod lp40;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -44,11 +45,12 @@ impl Registry {
     }
 
     /// The reference registry: the built-ins and every operation this
-    /// repository implements (LP-10).
+    /// repository implements (LP-10, LP-40).
     #[must_use]
     pub fn reference() -> Self {
         let mut registry = Self::with_builtins();
         lp10::register(&mut registry);
+        lp40::register(&mut registry);
         registry
     }
 
