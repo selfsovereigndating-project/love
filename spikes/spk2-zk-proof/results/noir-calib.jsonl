@@ -1,0 +1,12 @@
+{"gates":81420,"threads":"all","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":1190,"max_rss_bytes":276070400,"proof_bytes":14656}
+{"gates":81420,"threads":"4","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":497,"max_rss_bytes":258588672,"proof_bytes":14656}
+{"gates":81420,"threads":"1","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":521,"max_rss_bytes":259850240,"proof_bytes":14656}
+{"gates":162820,"threads":"all","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":1944,"max_rss_bytes":397918208,"proof_bytes":14656}
+{"gates":162820,"threads":"4","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":854,"max_rss_bytes":375980032,"proof_bytes":14656}
+{"gates":162820,"threads":"1","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":856,"max_rss_bytes":380764160,"proof_bytes":14656}
+{"gates":325620,"threads":"all","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":4136,"max_rss_bytes":592642048,"proof_bytes":14656}
+{"gates":325620,"threads":"4","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":1546,"max_rss_bytes":693190656,"proof_bytes":14656}
+{"gates":325620,"threads":"1","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":1599,"max_rss_bytes":691322880,"proof_bytes":14656}
+{"gates":651220,"threads":"all","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":8855,"max_rss_bytes":1376894976,"proof_bytes":14656}
+{"gates":651220,"threads":"4","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":3081,"max_rss_bytes":1382072320,"proof_bytes":14656}
+{"gates":651220,"threads":"1","system":"ultrahonk-bb-6.0.0","prove_vk_verify_ms":3077,"max_rss_bytes":1379172352,"proof_bytes":14656}
