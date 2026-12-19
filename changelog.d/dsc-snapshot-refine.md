@@ -1,0 +1,1 @@
+LP-31 and LP-33 close the remaining review findings on the document-signer snapshot: proofs are checked against a reference trust-list state fixed per registry epoch, a state's effective time is bounded by its transparency-log entry, revoked keys cannot enter the snapshot, and explicit EC parameters must match an allowed named curve.
