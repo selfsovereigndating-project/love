@@ -24,3 +24,10 @@ iroh-relay = { version = "1.7", features = ["server", "test-utils", "tls-aws-lc-
 
 [profile.release]
 strip = true
+
+# Idle-tuning patch (results in docs/spikes/spk1-transport.md): run ./vendor.sh
+# first, which copies iroh and iroh-relay 1.7.0 into vendor/ and applies
+# patches/iroh-idle.patch.
+[patch.crates-io]
+iroh = { path = "vendor/iroh-1.7.0" }
+iroh-relay = { path = "vendor/iroh-relay-1.7.0" }
