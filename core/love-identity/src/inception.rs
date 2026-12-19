@@ -129,7 +129,7 @@ fn unique<T: Ord>(items: impl Iterator<Item = T>, len: usize) -> Result<(), IdEr
     }
 }
 
-fn check_next(next: &NextKeys) -> Result<(), IdError> {
+pub(crate) fn check_next(next: &NextKeys) -> Result<(), IdError> {
     let mut total: u64 = 0;
     for c in &next.keys {
         if c.w == 0 {
@@ -144,9 +144,21 @@ fn check_next(next: &NextKeys) -> Result<(), IdError> {
     in_range(next.th, total)
 }
 
-fn check_witnesses(wit: &WitnessSet) -> Result<(), IdError> {
+pub(crate) fn check_witnesses(wit: &WitnessSet) -> Result<(), IdError> {
     unique(wit.ws.iter(), wit.ws.len())?;
     in_range(wit.th, wit.ws.len() as u64)
+}
+
+/// Checks a list of signing keys and its threshold (LP-30-R3, R4).
+pub(crate) fn check_keys(keys: &[CompositeKey], th: u64) -> Result<(), IdError> {
+    // One key in this version: refuse more before parsing any.
+    if keys.len() > 1 {
+        return Err(IdError::Unsupported);
+    }
+    for k in keys {
+        public_key(k)?;
+    }
+    in_range(th, keys.len() as u64)
 }
 
 /// Checks an inception event (LP-30-R2 to R6, R9).
@@ -157,14 +169,7 @@ pub fn validate(event: &InceptionEvent) -> Result<(), IdError> {
     if event.hdr.seq != 0 || event.hdr.exp.is_some() {
         return Err(IdError::Header);
     }
-    // One key in this version: refuse more before parsing any.
-    if event.keys.len() > 1 {
-        return Err(IdError::Unsupported);
-    }
-    for k in &event.keys {
-        public_key(k)?;
-    }
-    in_range(event.th, event.keys.len() as u64)?;
+    check_keys(&event.keys, event.th)?;
     check_next(&event.next)?;
     check_witnesses(&event.wit)?;
     match event.style {

@@ -233,6 +233,21 @@ pub fn unverified_payload(envelope: &[u8]) -> Result<Vec<u8>, CoseError> {
     bytes_of(&p[2]).map(<[u8]>::to_vec)
 }
 
+/// The record type (CDDL rule name) a `COSE_Sign1` envelope claims, NOT
+/// verified: for dispatching to [`verify`] with the right type.
+///
+/// # Errors
+/// [`CoseError::Structure`] or [`CoseError::Decode`] for a malformed
+/// envelope or protected header, [`CoseError::WrongType`] for a `typ`
+/// outside `love/`.
+pub fn unverified_type(envelope: &[u8]) -> Result<String, CoseError> {
+    let p = parts(envelope, 4)?;
+    let (_, t) = read_protected(bytes_of(&p[0])?)?;
+    t.strip_prefix("love/")
+        .map(str::to_owned)
+        .ok_or(CoseError::WrongType)
+}
+
 /// Signs a record.
 ///
 /// # Errors
