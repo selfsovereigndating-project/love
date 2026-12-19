@@ -1,0 +1,1 @@
+The sign-off check's tests (`tools/tests/test_signoff_check.py`, protected by CODEOWNERS) inline their git-environment scrub instead of importing the unprotected `tools/tests/gitenv.py`, closing the review-gate gap the interim security review found on PR #255.

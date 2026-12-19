@@ -28,12 +28,29 @@ class Scrub(unittest.TestCase):
             bare = git("config", "--file", str(Path(outer, ".git", "config")), "core.bare", cwd=outer, env={"PATH": os.environ["PATH"]})
             self.assertEqual(bare.strip(), "false")
 
+    def test_inlined_scrub_matches_gitenv(self):
+        import test_signoff_check
+        hook = {"PATH": os.environ["PATH"], "GIT_DIR": "/x/.git", "GIT_INDEX_FILE": "/x/.git/index",
+                "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "a.b", "GIT_CONFIG_VALUE_0": "c", "HOME": "/h"}
+        saved = dict(os.environ)
+        try:
+            os.environ.clear()
+            os.environ.update(hook)
+            test_signoff_check.scrub_git_env()
+            inlined = dict(os.environ)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        self.assertEqual(inlined, gitenv.scrub(dict(hook)))
+        self.assertEqual(set(inlined), {"PATH", "HOME"})
+
     def test_modules_that_make_repos_scrub_at_import(self):
         here = Path(__file__).resolve().parent
         for f in sorted(here.glob("test_*.py")):
             text = f.read_text()
             if '"init"' in text and f.name != "test_gitenv.py":
-                self.assertIn("gitenv.scrub()", text, f"{f.name} runs git init without gitenv.scrub()")
+                self.assertTrue("gitenv.scrub()" in text or "\nscrub_git_env()" in text,
+                                f"{f.name} runs git init without gitenv.scrub() or an inlined scrub_git_env()")
 
 
 if __name__ == "__main__":
