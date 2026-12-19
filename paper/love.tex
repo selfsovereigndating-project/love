@@ -428,12 +428,20 @@ users~\cite{shin2008,gasti2015}. They protect the match decision but not the
 discovery step, where scraping and trilateration happen. Pudding provides
 private user discovery in anonymity networks~\cite{pudding2024}, but
 looks up known contacts by name rather than browsing strangers in an area.
-The closest dating-specific work is Ly's aura-gated mate selection, a
-defensive publication in which a proof-of-humanity layer keeps verified
-participants anonymous until a mutual reveal, and discovery is gated on
-reputation from prosocial acts~\cite{ly2026}. It is operator-mediated,
-states linkability to the operator as a limit, and has no per-action budgets
-or decentralized discovery. Norcie et al.
+The closest dating-specific work is Ly's aura-gated mate selection, an
+unbuilt design published defensively~\cite{ly2026}. Verified humans stay
+anonymous until a two-stage mutual reveal; a match fires only when two people
+have each given time to the other in radio proximity, so non-reciprocation is
+silent; discovery is gated on an aggregate reputation built from anonymous
+thanks; and revenue may never depend on retention. Love shares the silent
+mutual opt-in, discreet faces, and a success-aligned, anti-retention funding
+model, which Ly in turn traces to earlier dating products. The architectures
+differ: in Ly's design a central verifying party accumulates every pair's
+signals, and the paper states that anonymity holds against the counterparty
+but not against the operator. Its personhood layer uses passkeys and
+biometrics rather than identity documents, collusion against the reputation
+signal is left open, and there are no per-action budgets and no
+decentralized discovery. Norcie et al.
 verified dating profiles through social connections~\cite{norcie2013}, and
 Nymble showed how to block misbehaving anonymous users without
 deanonymizing them~\cite{nymble2007}. A recent study of closeted users of
@@ -651,7 +659,7 @@ in \emph{Proc. IEEE S\&P}, 2024, doi:10.1109/SP54263.2024.00167.
 \bibitem{ly2026} T.~Ly, ``Aura-gated anonymous mate-selection: Online dating
 matching gated on a verified record of prosocial giving, with mutual
 anonymous opt-in,'' Technical Disclosure Commons, Defensive Publications
-Series, 2026.
+Series, 2026; rev.\ 2026-11-04, doi:10.5281/zenodo.21947275.
 \bibitem{crowds1999} M.~K.~Reiter and A.~D.~Rubin, ``Anonymous web
 transactions with Crowds,'' \emph{Commun. ACM}, 42(2):32--48, 1999.
 \bibitem{torbridges2006} R.~Dingledine and N.~Mathewson, ``Design of a
