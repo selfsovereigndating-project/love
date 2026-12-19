@@ -8,6 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import signoff_check as so
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gitenv
+gitenv.scrub()
 
 # Built in parts so the debt lint and the sign-off check never read fixtures as trailers.
 SOB = "Signed" + "-off-by: "
