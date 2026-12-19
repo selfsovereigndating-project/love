@@ -149,7 +149,7 @@ jobs:
         uses: taiki-e/install-action@v2
         with: { tool: "just,wasm-pack,flutter_rust_bridge_codegen@${{ env.FRB }}" }
       - if: matrix.name == 'android'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "21" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app/rust, key: "${{ matrix.name }}" }
@@ -169,7 +169,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: subosito/flutter-action@v2
         with: { flutter-version: "${{ env.FLUTTER }}", channel: stable, cache: true }
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: "21" }
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app/rust, key: android-emulator }
