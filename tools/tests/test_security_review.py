@@ -8,6 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import security_review as sr
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gitenv
+gitenv.scrub()
 
 CODEOWNERS = """# comment
 * @owner

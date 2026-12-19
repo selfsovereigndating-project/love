@@ -11,6 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import spec_trace as tr
+import gitenv
+gitenv.scrub()
 from test_spec_trace import Fixture, lp
 
 REPO = Path(__file__).resolve().parents[2]
