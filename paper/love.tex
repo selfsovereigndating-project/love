@@ -398,10 +398,30 @@ the opposite defaults: private discovery, locked media and personhood.
 \paragraph{Personhood and rate limiting.} Passport-based ZK identity has been
 explored by projects such as ZKPassport~\cite{zkpassport},
 Rarimo~\cite{rarimo} and Self~\cite{self}, whose circuits
-inform ours. RLN~\cite{rln} originated in anonymous spam prevention for
-peer-to-peer messaging. To our knowledge, Love is the first to combine an
-issuer-unlinkable personhood binding with per-action RLN budgets to make
-scraping of a people-discovery index cost verified humans.
+inform ours and which already derive scoped nullifiers. World
+ID~\cite{worldid} gives unlinkable per-application and per-action
+nullifiers from a Semaphore membership proof, with biometric enrollment.
+Anonymous rate limiting has a long history: periodic $n$-times anonymous
+authentication~\cite{camenisch2006}, RLN~\cite{rln} for spam in anonymous
+peer-to-peer messaging, Privacy Pass ARC tokens~\cite{arc}, and Scrappy's
+hardware-backed rate-assuring proofs~\cite{scrappy}. Mainstream dating has
+begun to adopt personhood checks: Tinder piloted World ID in 2025 and
+extended it in 2026~\cite{tinderworld}, but as a badge within a centralized
+service, not as a limit on what each person can see.
+
+\paragraph{Privacy-preserving matchmaking.} Cryptographic matchmaking
+protocols hide wishes from the server and from non-matching
+users~\cite{shin2008,gasti2015}. They protect the match decision but not the
+discovery step, where scraping and trilateration happen.
+
+\paragraph{Novelty.} Each building block above exists. We found no prior
+system, academic or deployed, that combines (i) document-based personhood
+whose binding to the profile is unlinkable even by the issuing state, (ii)
+per-action anonymous budgets on media unlocks, likes and reports, and
+(iii) a decentralized people-discovery index whose filtering and ranking
+happen only on the device, so that scraping costs verified humans rather
+than machines. We claim the combination, and its application to dating, as
+new, not its parts.
 
 \paragraph{Reciprocal recommendation.} Work on reciprocal recommenders for
 dating~\cite{pizzato2010} informs our on-device ranker and its explanations.
@@ -542,5 +562,21 @@ Regulation (EU) No 910/2014 as regards establishing the European Digital
 Identity Framework,'' \emph{Official Journal of the EU}, 2024.
 \bibitem{appleguidelines} Apple, ``App Store Review Guidelines,''
 \url{https://developer.apple.com/app-store/review/guidelines/}.
+\bibitem{worldid} World Foundation, ``World ID documentation,''
+\url{https://docs.world.org}.
+\bibitem{camenisch2006} J.~Camenisch, S.~Hohenberger, M.~Kohlweiss,
+A.~Lysyanskaya and M.~Meyerovich, ``How to win the clone wars: Efficient
+periodic $n$-times anonymous authentication,'' in \emph{Proc. ACM CCS}, 2006.
+\bibitem{arc} C.~Yun, C.~A.~Wood and A.~Faz-Hern\'andez, ``Privacy Pass
+issuance protocol for anonymous rate-limited credentials (ARC),'' IETF
+Internet-Draft draft-ietf-privacypass-arc-protocol, 2026.
+\bibitem{scrappy} K.~Akama, Y.~Nakatsuka, M.~Sato and K.~Uehara, ``Scrappy:
+SeCure rate assuring protocol with PrivacY,'' in \emph{Proc. NDSS}, 2024.
+\bibitem{tinderworld} TechCrunch, ``Sam Altman's project World looks to scale
+its human verification empire. First stop: Tinder,'' 17 April 2026.
+\bibitem{shin2008} J.~S.~Shin and V.~D.~Gligor, ``A new privacy-enhanced
+matchmaking protocol,'' in \emph{Proc. NDSS}, 2008.
+\bibitem{gasti2015} P.~Gasti and K.~B.~Rasmussen, ``Privacy-preserving user
+matching,'' in \emph{Proc. ACM WPES}, 2015.
 \end{thebibliography}
 \end{document}
