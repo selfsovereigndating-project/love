@@ -483,7 +483,10 @@ fn output_errors_exit_with_two() {
 #[test]
 fn sample_vectors_in_the_repository_pass() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors");
-    let (code, out) = run_cli(&[dir.to_str().unwrap(), "--require-all"]);
+    let args = vec![dir.to_str().unwrap().to_owned(), "--require-all".to_owned()];
+    let mut out = Vec::new();
+    let code = cli(&args, &Registry::reference(), &mut out);
+    let out = String::from_utf8(out).unwrap();
     assert_eq!(code, 0, "{out}");
 }
 

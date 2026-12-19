@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+love-proto = { path = "../love-proto" }
 serde_json = "1"
 
 [lints]

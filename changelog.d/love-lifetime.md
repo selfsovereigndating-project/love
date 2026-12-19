@@ -1,0 +1,1 @@
+Record lifetime in `love-proto` (P1.DATA.6): required expiry and maximum lifetime per record type, latest-`seq`-wins replacement with equivocation detection, and tombstones bounded by the deleted type's lifetime (LP-10 §5, with vectors in `spec/vectors/LP-10/lifetime.json`).
