@@ -40,6 +40,8 @@ pub enum IdError {
     Schema(SchemaError),
     /// The signer is not the event's key.
     WrongSigner,
+    /// `style` is not 0, 1 or 2.
+    BadStyle,
 }
 
 impl IdError {
@@ -55,6 +57,7 @@ impl IdError {
             Self::Cose(_) => "bad-signature",
             Self::Schema(_) => "bad-record",
             Self::WrongSigner => "wrong-signer",
+            Self::BadStyle => "bad-style",
         }
     }
 }
@@ -146,7 +149,7 @@ fn check_witnesses(wit: &WitnessSet) -> Result<(), IdError> {
     in_range(wit.th, wit.ws.len() as u64)
 }
 
-/// Checks an inception event (LP-30-R2 to R6).
+/// Checks an inception event (LP-30-R2 to R6, R9).
 ///
 /// # Errors
 /// The first rule the event breaks.
@@ -163,7 +166,11 @@ pub fn validate(event: &InceptionEvent) -> Result<(), IdError> {
     }
     in_range(event.th, event.keys.len() as u64)?;
     check_next(&event.next)?;
-    check_witnesses(&event.wit)
+    check_witnesses(&event.wit)?;
+    match event.style {
+        Some(s) if s > 2 => Err(IdError::BadStyle),
+        _ => Ok(()),
+    }
 }
 
 /// Whether `revealed` keys satisfy the commitment `next`: the weights of

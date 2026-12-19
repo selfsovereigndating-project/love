@@ -138,6 +138,7 @@ fn error_codes() {
             "bad-record",
         ),
         (IdError::WrongSigner, "wrong-signer"),
+        (IdError::BadStyle, "bad-style"),
     ] {
         assert_eq!(e.to_string(), c);
     }
@@ -170,6 +171,12 @@ fn validation_rules() {
     check(&|e| e.wit.th = 0, IdError::Threshold);
     check(&|e| e.wit.th = 2, IdError::Threshold);
     check(&|e| e.wit.ws.push([2; 32]), IdError::Duplicate);
+    check(&|e| e.style = Some(3), IdError::BadStyle);
+    for st in 0..=2 {
+        let mut e = base.clone();
+        e.style = Some(st);
+        assert_eq!(inception::validate(&e), Ok(()));
+    }
     // Two distinct keys with threshold 1 are well formed but unsupported.
     let other = inception::composite_key(&signer(CompositeAlg::MlDsa65P384).public_key());
     check(&|e| e.keys.push(other.clone()), IdError::Unsupported);

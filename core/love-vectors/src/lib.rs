@@ -8,6 +8,7 @@
 
 pub mod lp10;
 pub mod lp30;
+pub mod lp33;
 pub mod lp40;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,12 +47,13 @@ impl Registry {
     }
 
     /// The reference registry: the built-ins and every operation this
-    /// repository implements (LP-10, LP-30, LP-40).
+    /// repository implements (LP-10, LP-30, LP-33, LP-40).
     #[must_use]
     pub fn reference() -> Self {
         let mut registry = Self::with_builtins();
         lp10::register(&mut registry);
         lp30::register(&mut registry);
+        lp33::register(&mut registry);
         lp40::register(&mut registry);
         registry
     }

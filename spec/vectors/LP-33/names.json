@@ -1,0 +1,402 @@
+{
+  "format": "love-vector/1",
+  "lp": 33,
+  "vectors": [
+    {
+      "description": "BLAKE3 digests of name lists v1",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "blocked_hex": "814a5177fd26c4fd7dd9878138e6670c9ddfab094f744e2e09ef4804263e2aac",
+          "feminine_hex": "1ef013f5c0faed8b7feadcfebb504df2024e29dd9c45bd3065068b6d442d2f6a",
+          "masculine_hex": "424ace1b884de084c07bf0bb0124647d967c4ec8a8e17f3d389ba2672a78099a",
+          "neutral_hex": "67223626effd7114795a368fbd5414957c78391bd76a42cc7ccbe2da346ade94",
+          "surnames_hex": "b4ce5f6b0bad84fbd4c2418dca5ce6a9a3b40ff15b00dad9668f2961fb0f3626"
+        }
+      },
+      "id": "LP-33/name-lists",
+      "input": {},
+      "operation": "name.lists",
+      "spec": [
+        "LP-33-R11"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Noreen",
+          "last": "Amaechi",
+          "tag": "V5A"
+        }
+      },
+      "id": "LP-33/derive-0-style-0",
+      "input": {
+        "aid_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Ottar",
+          "last": "Amaechi",
+          "tag": "V5A"
+        }
+      },
+      "id": "LP-33/derive-0-style-1",
+      "input": {
+        "aid_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Thiago Xavier",
+          "last": "Amaechi",
+          "tag": "V5A"
+        }
+      },
+      "id": "LP-33/derive-0-style-2",
+      "input": {
+        "aid_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Magna",
+          "last": "Hermansen",
+          "tag": "S5G"
+        }
+      },
+      "id": "LP-33/derive-1-style-0",
+      "input": {
+        "aid_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Lewis",
+          "last": "Hermansen",
+          "tag": "S5G"
+        }
+      },
+      "id": "LP-33/derive-1-style-1",
+      "input": {
+        "aid_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Adi",
+          "last": "Hermansen",
+          "tag": "S5G"
+        }
+      },
+      "id": "LP-33/derive-1-style-2",
+      "input": {
+        "aid_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Güzin",
+          "last": "Pandolfi",
+          "tag": "HKK"
+        }
+      },
+      "id": "LP-33/derive-2-style-0",
+      "input": {
+        "aid_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "García",
+          "last": "Pandolfi",
+          "tag": "HKK"
+        }
+      },
+      "id": "LP-33/derive-2-style-1",
+      "input": {
+        "aid_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Alakbar",
+          "last": "Pandolfi",
+          "tag": "HKK"
+        }
+      },
+      "id": "LP-33/derive-2-style-2",
+      "input": {
+        "aid_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Mariah",
+          "last": "Pietsch",
+          "tag": "REQ"
+        }
+      },
+      "id": "LP-33/derive-3-style-0",
+      "input": {
+        "aid_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Mait",
+          "last": "Pietsch",
+          "tag": "REQ"
+        }
+      },
+      "id": "LP-33/derive-3-style-1",
+      "input": {
+        "aid_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Eina",
+          "last": "Pietsch",
+          "tag": "REQ"
+        }
+      },
+      "id": "LP-33/derive-3-style-2",
+      "input": {
+        "aid_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Anabela",
+          "last": "Krane",
+          "tag": "CEQ"
+        }
+      },
+      "id": "LP-33/derive-4-style-0",
+      "input": {
+        "aid_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Ambrose",
+          "last": "Krane",
+          "tag": "CEQ"
+        }
+      },
+      "id": "LP-33/derive-4-style-1",
+      "input": {
+        "aid_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Mihri",
+          "last": "Krane",
+          "tag": "CEQ"
+        }
+      },
+      "id": "LP-33/derive-4-style-2",
+      "input": {
+        "aid_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Laine",
+          "last": "Unger",
+          "tag": "IYG"
+        }
+      },
+      "id": "LP-33/derive-5-style-0",
+      "input": {
+        "aid_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946",
+        "style": 0
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Jorma",
+          "last": "Unger",
+          "tag": "IYG"
+        }
+      },
+      "id": "LP-33/derive-5-style-1",
+      "input": {
+        "aid_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Gwenn",
+          "last": "Unger",
+          "tag": "IYG"
+        }
+      },
+      "id": "LP-33/derive-5-style-2",
+      "input": {
+        "aid_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946",
+        "style": 2
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R9"
+      ]
+    },
+    {
+      "description": "The first candidate, Frederic Leighton, is on the block-list",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "first": "Abd-al-Bassir",
+          "last": "Chitwood",
+          "tag": "ENJ"
+        }
+      },
+      "id": "LP-33/derive-skips-blocked",
+      "input": {
+        "aid_hex": "d5b85cc09ce66dbd6bbb3808a7dddd12aed1a19e36b1fa61693640c3d90a38ae",
+        "style": 1
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R10"
+      ]
+    },
+    {
+      "expected": {
+        "error": "bad-style",
+        "outcome": "reject"
+      },
+      "id": "LP-33/derive-bad-style",
+      "input": {
+        "aid_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "style": 3
+      },
+      "operation": "name.derive",
+      "spec": [
+        "LP-33-R8"
+      ]
+    }
+  ]
+}

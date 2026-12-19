@@ -1,0 +1,1 @@
+Test-network names (P1.ID.9): first name, last name and tag derived from the AID and the style in the inception event, from CC0 Wikidata name lists (4,000 feminine, 4,000 masculine, 2,692 neutral, 10,000 surnames) with a block-list of well-known full names; LP-33 §4 and LP-30-R9 drafted, vectors in `spec/vectors/LP-33/names.json`, lists rebuilt by `tools/name_lists.py`.
