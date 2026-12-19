@@ -1,0 +1,455 @@
+{
+  "format": "love-vector/1",
+  "lp": 10,
+  "vectors": [
+    {
+      "id": "LP-10/stub-valid",
+      "spec": [
+        "LP-10-R14",
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1800604800
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/stub-max-with-skew",
+      "description": "The longest lifetime plus the skew allowance is accepted",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1800605100
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/stub-too-long",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1800605101
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "too-long"
+      }
+    },
+    {
+      "id": "LP-10/stub-missing-exp",
+      "spec": [
+        "LP-10-R14"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "missing-expiry"
+      }
+    },
+    {
+      "id": "LP-10/stub-expired",
+      "description": "Expired once exp plus the skew allowance is reached",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1799999700
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "expired"
+      }
+    },
+    {
+      "id": "LP-10/stub-within-skew",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1799999701
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/endpoint-valid",
+      "spec": [
+        "LP-10-R14",
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "endpoint-record",
+        "now": 1800000000,
+        "exp": 1800003600
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/endpoint-too-long",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "endpoint-record",
+        "now": 1800000000,
+        "exp": 1800003901
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "too-long"
+      }
+    },
+    {
+      "id": "LP-10/endpoint-missing-exp",
+      "spec": [
+        "LP-10-R14"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "endpoint-record",
+        "now": 1800000000
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "missing-expiry"
+      }
+    },
+    {
+      "id": "LP-10/rotation-event-no-exp",
+      "description": "Types without a required expiry may omit exp",
+      "spec": [
+        "LP-10-R14"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "rotation-event",
+        "now": 1800000000
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/rotation-event-far-exp",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "rotation-event",
+        "now": 1800000000,
+        "exp": 1860480000
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/rotation-event-expired",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "record.expiry",
+      "input": {
+        "type": "rotation-event",
+        "now": 1800000000,
+        "exp": 1799999700
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "expired"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-stub",
+      "spec": [
+        "LP-10-R17"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1800608700
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {}
+      }
+    },
+    {
+      "id": "LP-10/tombstone-stub-too-long",
+      "spec": [
+        "LP-10-R17"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1800608701
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "too-long"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-endpoint-too-long",
+      "description": "Bounded by the deleted type, not by the longest one",
+      "spec": [
+        "LP-10-R17"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "endpoint-record",
+        "now": 1800000000,
+        "exp": 1800007501
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "too-long"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-missing-exp",
+      "spec": [
+        "LP-10-R14"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "missing-expiry"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-expired",
+      "spec": [
+        "LP-10-R15"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "card-stub",
+        "now": 1800000000,
+        "exp": 1799999700
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "expired"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-key-event",
+      "spec": [
+        "LP-10-R17"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "rotation-event",
+        "now": 1800000000,
+        "exp": 1800003600
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "not-deletable"
+      }
+    },
+    {
+      "id": "LP-10/tombstone-of-tombstone",
+      "spec": [
+        "LP-10-R17"
+      ],
+      "operation": "tombstone.check",
+      "input": {
+        "type": "tombstone",
+        "now": 1800000000,
+        "exp": 1800003600
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "not-deletable"
+      }
+    },
+    {
+      "id": "LP-10/replace-first",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "incoming_seq": 0,
+        "incoming_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "take"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-higher",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "current_seq": 4,
+        "current_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "incoming_seq": 5,
+        "incoming_digest_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "take"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-lower",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "current_seq": 5,
+        "current_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "incoming_seq": 4,
+        "incoming_digest_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "keep"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-duplicate",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "current_seq": 5,
+        "current_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "incoming_seq": 5,
+        "incoming_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "keep"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-conflict",
+      "description": "Same seq, different bytes: equivocation",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "current_seq": 5,
+        "current_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "incoming_seq": 5,
+        "incoming_digest_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "conflict"
+      }
+    },
+    {
+      "id": "LP-10/replace-deleted",
+      "spec": [
+        "LP-10-R18"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "incoming_seq": 5,
+        "incoming_digest_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "deleted_up_to": 5
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "keep"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-after-tombstone",
+      "spec": [
+        "LP-10-R18"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "incoming_seq": 6,
+        "incoming_digest_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "deleted_up_to": 5
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "decision": "take"
+        }
+      }
+    },
+    {
+      "id": "LP-10/replace-bad-digest",
+      "spec": [
+        "LP-10-R16"
+      ],
+      "operation": "record.replace",
+      "input": {
+        "incoming_seq": 1,
+        "incoming_digest_hex": "abcd"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-input"
+      }
+    }
+  ]
+}

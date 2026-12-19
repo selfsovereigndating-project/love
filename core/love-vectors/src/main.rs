@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let registry = love_vectors::Registry::with_builtins();
+    let registry = love_vectors::Registry::reference();
     ExitCode::from(love_vectors::cli(
         &args,
         &registry,

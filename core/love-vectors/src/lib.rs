@@ -6,6 +6,8 @@
 //! failures and skipped vectors ([`cli`]). Crates add their own operations to
 //! the registry as they implement LPs; until then those vectors are skipped.
 
+pub mod lp10;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::Write;
@@ -38,6 +40,15 @@ impl Registry {
     pub fn with_builtins() -> Self {
         let mut registry = Self::new();
         registry.register("hex.decode", hex_decode);
+        registry
+    }
+
+    /// The reference registry: the built-ins and every operation this
+    /// repository implements (LP-10).
+    #[must_use]
+    pub fn reference() -> Self {
+        let mut registry = Self::with_builtins();
+        lp10::register(&mut registry);
         registry
     }
 
