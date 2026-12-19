@@ -68,7 +68,7 @@ What is left is which path a registration took. The two sub-proofs have differen
 
 ## Next steps
 
-1. ~~Specify R1–R5 in LP-31 and LP-33.~~ Done: LP-31 §5 (LP-31-R1 to R11) and LP-33 §7 (LP-33-R1 to R6).
+1. ~~Specify R1–R5 in LP-31 and LP-33.~~ Done: LP-31 §5 (LP-31-R1 to R12) and LP-33 §7 (LP-33-R1 to R6).
 2. Build it: P1.ZK.13.
 3. Measure both paths, and a recursive wrapper that would hide the path, on the reference phones (spike report, open items; LP-31 open question).
 4. Choose the cover probability and the waiting time once real path frequencies are known.
