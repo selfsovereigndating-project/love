@@ -1,6 +1,6 @@
 # P0.SPK.2: ZK document proof on phones
 
-**Status:** two lab parts done. On 2026-12-18, hashing and RLN were measured on a desktop ARM machine and open circuits were surveyed. On 2026-12-19, signature verification was measured in two STARK zkVMs. Not yet done: hand-written signature AIRs, zero-knowledge (hiding) mode, NFC reading and the three reference phones. **Recommendation so far:** keep the transparent hash-based system as the default (ADR-0002 §6). Its hashing cost is negligible, and its proof size is the problem to solve. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
+**Status:** two lab parts done. On 2026-12-18, hashing and RLN were measured on a desktop ARM machine and open circuits were surveyed. On 2026-12-19, signature verification was measured in two STARK zkVMs, and ZKPassport's Noir circuits were sized and timed with UltraHonk. Not yet done: hand-written signature AIRs, zero-knowledge (hiding) mode, NFC reading and the three reference phones. **Recommendation so far:** for 1.0, ZKPassport's circuits on UltraHonk with a public DSC registry. That fits the phone budget by estimate, under the ADR-0002 §6 exception for pairing-based systems. The transparent hash-based system stays the migration target: hashing in it is cheap, but curves without an accelerator are not yet. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
 
 ## Question and go criterion
 
@@ -120,13 +120,47 @@ Four findings:
 - **The cost is in non-native field arithmetic,** not in hashing or RSA. An accelerated curve costs about 0.1–0.25 M cycles; the same arithmetic as plain RISC-V costs 11–62 M. So the hash-based path needs dedicated big-integer and elliptic-curve AIRs: hand-written, or as zkVM precompiles for each curve in use (P-384, brainpoolP256/384/512r1).
 - **Recursion gets the proof down to about 220 kB,** in RISC Zero's succinct receipt. That matches the 100–300 kB estimate from the first part. The stub conclusion stands: anchors keep π_reg, and stubs carry only a commitment.
 
+## Baseline: ZKPassport's circuits on UltraHonk
+
+[ZKPassport](https://github.com/zkpassport/circuits) (Apache-2.0) splits the registration proof into sub-circuits:
+- **`dsc`:** the CSCA's signature over the DSC;
+- **`id-data`:** the document signer's signature over the signed attributes;
+- **`integrity`:** the data-group and eContent hashes;
+- small disclosure circuits.
+
+They use Noir with UltraHonk, a universal-setup system: KZG commitments on BN254, so pairing-based, with no per-circuit ceremony. The circuits were compiled with the versions the repository pins (nargo 1.0.0, bb 6.0.0) to get their sizes. Proving time depends on size, not on what the gates compute. So it was calibrated on the same machine with a synthetic circuit of 81 k–651 k gates. Raw data and commands: [`spikes/spk2-zk-proof/noir`](../../spikes/spk2-zk-proof/noir/README.md).
+
+| ZKPassport circuit | Gates |
+|---|---|
+| Integrity (SHA-256 data groups and signed attributes) | 78 k |
+| Document signer signature, RSA-2048 / RSA-4096 | 142 k / 235 k |
+| Document signer signature, P-256 or brainpoolP256r1 | 178 k |
+| Document signer signature, P-384 or brainpoolP384r1 | 326 k |
+| Document signer signature, brainpoolP512r1 | 486 k |
+| CSCA signature over the DSC, RSA-4096 / P-384 | 228 k / 376 k |
+
+| Calibration circuit | Prove, write key and verify | Peak RAM | Proof |
+|---|---|---|---|
+| 163 k gates | 0.85 s | 0.38 GB | 14.6 kB |
+| 326 k gates | 1.5 s | 0.69 GB | 14.6 kB |
+| 651 k gates | 3.1 s | 1.38 GB | 14.6 kB |
+
+Assembled, a registration proof using the DSC registry ([design note](spk2-dsc-registry.md)) has the worst-case document signer signature (486 k), integrity (78 k), and the age, expiry and commitment logic plus a registry Merkle path (well under 100 k). That is about 650 k gates: **about 3 s and 1.4 GB on the desktop, and roughly 10–15 s on a mid-range phone at a 3–5× slowdown.** Without the registry, the CSCA circuit adds up to 376 k gates, about 5 s on the desktop. Both are inside the budget.
+
+Anchors can verify the 3–4 sub-proofs separately (about 15 kB each), so no recursive aggregation is needed on the phone. ZKPassport's own outer aggregation circuit (3 M gates, 3.85 GB) is the part that does not fit phones, and this design drops it.
+
+The catch is ADR-0002: UltraHonk's soundness rests on pairings, which the advisory names, so it is not post-quantum sound. For the registration proof this is the case ADR-0002 §6 foresees: the hash-based system misses the budget, so a pairing-based one may be used, with system IDs on proofs, per-system registry roots and a planned migration. The risk is bounded, because π_reg protects soundness at registration time, not the privacy of past data. A future quantum attacker could forge registrations, but could not de-anonymize existing ones: UltraHonk proofs are zero-knowledge regardless of pairings.
+
 ## Open before the go decision
 
-1. **Dedicated signature circuits.** Build or adopt non-native big-integer and elliptic-curve AIRs for the curves in use, either in Plonky3 directly or as zkVM precompiles. Measure them against the published Noir/UltraHonk numbers (Rarimo: about 60 s for brainpoolP512r1 on Android). If no transparent option gets the worst curve near 60 s on the €150 phone, take the fallback below.
-2. **Hiding mode.** Plonky3's uni-stark as measured is not zero-knowledge. Rerun with the hiding FRI PCS and random trace padding, and record the overhead.
-3. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
-4. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
-5. **Devices.** Read NFC on Dutch and German ID cards and passports, and run on the three reference phones. This needs the device lab (P0.QA.3).
-6. **App size.** Build the prover as a mobile library and measure what it adds to the binary.
+1. **Take the CSCA signature off the phone.** A public registry of document signer certificates, checked once in the open, leaves only the document signer's signature in π_reg ([design note](spk2-dsc-registry.md)). For the EC path that is 16.1 M cycles down to about 0.25 M.
+2. **Dedicated signature circuits.** Build or adopt non-native big-integer and elliptic-curve AIRs for the curves in use, either in Plonky3 directly or as zkVM precompiles. Measure them against the published Noir/UltraHonk numbers (Rarimo: about 60 s for brainpoolP512r1 on Android). If no transparent option gets the worst curve near 60 s on the €150 phone, take the fallback below.
+3. **Hiding mode.** Plonky3's uni-stark as measured is not zero-knowledge. Rerun with the hiding FRI PCS and random trace padding, and record the overhead.
+4. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
+5. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
+6. **Devices.** Read NFC on Dutch and German ID cards and passports, and run on the three reference phones. This needs the device lab (P0.QA.3).
+7. **App size.** Build the prover as a mobile library and measure what it adds to the binary.
 
-**Fallback:** unchanged from the plan, but now more likely to be needed. Use another proof system, or split proving across onboarding: hash and per-signature sub-proofs at scan time, aggregated later on Wi-Fi and power. Per-signature proofs bound memory, and the CSCA proof can be shared by every holder of the same document signer certificate. A pairing-based system is used only if the hash-based one misses the budgets, with a planned migration (ADR-0002 §6).
+**Current direction:** ZKPassport's circuits on UltraHonk, with the DSC registry, as the 1.0 registration proof under the ADR-0002 §6 exception. The hash-based system remains the migration target once dedicated curve circuits make it fast enough. The decision ADR follows the phone runs.
+
+**Fallback:** use another proof system, or split proving across onboarding: hash and per-signature sub-proofs at scan time, aggregated later on Wi-Fi and power. Per-signature proofs bound memory, and the CSCA proof can be shared by every holder of the same document signer certificate. A pairing-based system is used only if the hash-based one misses the budgets, with a planned migration (ADR-0002 §6).
