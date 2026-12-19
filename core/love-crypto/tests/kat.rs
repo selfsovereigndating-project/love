@@ -15,7 +15,7 @@ use love_crypto::{
     hash, hpke,
     sig::{
         ClassicalSigner, CompositeAlg, CompositePublicKey, CompositeSigningKey, Curve, MlDsaLevel,
-        MlDsaSigningKey, SoftwareEcdsa, mldsa_verify,
+        MlDsaSigningKey, SoftwareEcdsa, ecdsa_canonicalize, mldsa_verify,
     },
 };
 use serde_json::Value;
@@ -101,8 +101,18 @@ fn composite_upstream_vectors_verify_and_keys_match() {
         };
         seen += 1;
         let pk = CompositePublicKey::from_bytes(alg, &b64(&t["pk"])).unwrap();
-        pk.verify(&m, &[], &b64(&t["s"])).unwrap();
-        pk.verify(&m, &ctx, &b64(&t["sWithContext"])).unwrap();
+        // Love accepts only low-S ECDSA; other signers may emit high-S, so
+        // the upstream ECDSA half is canonicalized first. Its high-S form,
+        // if any, must be refused as non-canonical, never as a bad signature.
+        for (c, s) in [(&[][..], b64(&t["s"])), (&ctx[..], b64(&t["sWithContext"]))] {
+            let split = alg.level().signature_len();
+            let mut canonical = s[..split].to_vec();
+            canonical.extend_from_slice(&ecdsa_canonicalize(alg.curve(), &s[split..]).unwrap());
+            pk.verify(&m, c, &canonical).unwrap();
+            if canonical != s {
+                assert_eq!(pk.verify(&m, c, &s), Err(Error::Encoding));
+            }
+        }
 
         // The upstream private key reproduces the upstream public key, and a
         // fresh signature from it verifies.
@@ -202,7 +212,7 @@ fn hpke_mlkem1024_p384_upstream_vectors() {
             3 => Cipher::ChaCha20Poly1305,
             other => panic!("aead {other}"),
         };
-        let (sk, pk) = hpke::derive(&hx(&t["ikmR"]));
+        let (sk, pk) = hpke::derive(&hx(&t["ikmR"])).unwrap();
         assert_eq!(pk.to_bytes(), hx(&t["pkRm"]));
         assert_eq!(*sk.to_bytes(), hx(&t["skRm"]));
         // Single-shot open uses sequence number 0: the first encryption.

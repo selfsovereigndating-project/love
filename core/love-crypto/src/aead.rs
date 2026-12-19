@@ -3,7 +3,7 @@
 //! never repeat under one key.
 
 use ::aead::{Aead as _, KeyInit as _, Payload};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::Error;
 
@@ -57,11 +57,12 @@ pub fn seal(
         aad,
     };
     match cipher {
-        Cipher::ChaCha20Poly1305 => chacha20poly1305::ChaCha20Poly1305::new(&key.0.into())
-            .encrypt(&(*nonce).into(), payload),
-        Cipher::Aes256Gcm => {
-            aes_gcm::Aes256Gcm::new(&key.0.into()).encrypt(&(*nonce).into(), payload)
+        Cipher::ChaCha20Poly1305 => {
+            chacha20poly1305::ChaCha20Poly1305::new(&Zeroizing::new(key.0.into()))
+                .encrypt(&(*nonce).into(), payload)
         }
+        Cipher::Aes256Gcm => aes_gcm::Aes256Gcm::new(&Zeroizing::new(key.0.into()))
+            .encrypt(&(*nonce).into(), payload),
     }
     .map_err(|_| Error::Operation)
 }
@@ -82,11 +83,12 @@ pub fn open(
         aad,
     };
     match cipher {
-        Cipher::ChaCha20Poly1305 => chacha20poly1305::ChaCha20Poly1305::new(&key.0.into())
-            .decrypt(&(*nonce).into(), payload),
-        Cipher::Aes256Gcm => {
-            aes_gcm::Aes256Gcm::new(&key.0.into()).decrypt(&(*nonce).into(), payload)
+        Cipher::ChaCha20Poly1305 => {
+            chacha20poly1305::ChaCha20Poly1305::new(&Zeroizing::new(key.0.into()))
+                .decrypt(&(*nonce).into(), payload)
         }
+        Cipher::Aes256Gcm => aes_gcm::Aes256Gcm::new(&Zeroizing::new(key.0.into()))
+            .decrypt(&(*nonce).into(), payload),
     }
     .map_err(|_| Error::Decrypt)
 }

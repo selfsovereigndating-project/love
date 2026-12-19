@@ -206,7 +206,7 @@ impl MlDsaSigningKey {
 }
 
 fn mldsa_public<P: MlDsaParams>(seed: &[u8; SEED_LEN]) -> Vec<u8> {
-    let kp = ExpandedSigningKey::<P>::from_seed(&(*seed).into());
+    let kp = ExpandedSigningKey::<P>::from_seed(&Zeroizing::new(ml_dsa::Seed::from(*seed)));
     kp.verifying_key().encode().to_vec()
 }
 
@@ -215,7 +215,7 @@ fn mldsa_sign<P: MlDsaParams>(
     msg: &[u8],
     ctx: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    let kp = ExpandedSigningKey::<P>::from_seed(&(*seed).into());
+    let kp = ExpandedSigningKey::<P>::from_seed(&Zeroizing::new(ml_dsa::Seed::from(*seed)));
     kp.sign_randomized(msg, ctx, &mut getrandom::SysRng)
         .map(|s| s.encode().to_vec())
         .map_err(|_| Error::Operation)
@@ -351,9 +351,14 @@ impl ClassicalSigner for SoftwareEcdsa {
 
 /// Verifies a DER ECDSA signature against an uncompressed SEC1 point.
 ///
+/// Only the canonical form is accepted: low-S and the exact DER encoding the
+/// library produces. Otherwise anyone could derive a second valid byte
+/// string, `(r, n - s)`, and records that hash their signature would lose
+/// their single byte form (LP-10).
+///
 /// # Errors
-/// [`Error::Encoding`] on malformed input, [`Error::BadSignature`] if it does
-/// not verify.
+/// [`Error::Encoding`] on malformed or non-canonical input,
+/// [`Error::BadSignature`] if it does not verify.
 pub fn ecdsa_verify(
     curve: Curve,
     public_key: &[u8],
@@ -368,16 +373,44 @@ pub fn ecdsa_verify(
             let vk = p384::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
                 .map_err(|_| Error::Encoding)?;
             let sig = p384::ecdsa::Signature::from_der(der_sig).map_err(|_| Error::Encoding)?;
+            if sig.normalize_s() != sig || sig.to_der().as_bytes() != der_sig {
+                return Err(Error::Encoding);
+            }
             vk.verify(msg, &sig)
         }
         Curve::P256 => {
             let vk = p256::ecdsa::VerifyingKey::from_sec1_bytes(public_key)
                 .map_err(|_| Error::Encoding)?;
             let sig = p256::ecdsa::Signature::from_der(der_sig).map_err(|_| Error::Encoding)?;
+            if sig.normalize_s() != sig || sig.to_der().as_bytes() != der_sig {
+                return Err(Error::Encoding);
+            }
             vk.verify(msg, &sig)
         }
     }
     .map_err(|_| Error::BadSignature)
+}
+
+/// Re-encodes a DER ECDSA signature in canonical low-S form, so that
+/// signatures from hardware that does not normalize still verify.
+///
+/// # Errors
+/// [`Error::Operation`] if the signer returned malformed DER.
+pub fn ecdsa_canonicalize(curve: Curve, der_sig: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(match curve {
+        Curve::P384 => p384::ecdsa::Signature::from_der(der_sig)
+            .map_err(|_| Error::Operation)?
+            .normalize_s()
+            .to_der()
+            .as_bytes()
+            .to_vec(),
+        Curve::P256 => p256::ecdsa::Signature::from_der(der_sig)
+            .map_err(|_| Error::Operation)?
+            .normalize_s()
+            .to_der()
+            .as_bytes()
+            .to_vec(),
+    })
 }
 
 // ---------------------------------------------------------------- composite
@@ -484,7 +517,10 @@ impl<C: ClassicalSigner> CompositeSigningKey<C> {
     pub fn sign(&self, msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, Error> {
         let m = self.alg.message_representative(msg, ctx)?;
         let mut s = self.mldsa.sign(&m, self.alg.label())?;
-        s.extend_from_slice(&self.classical.sign(&m)?);
+        s.extend_from_slice(&ecdsa_canonicalize(
+            self.alg.curve(),
+            &self.classical.sign(&m)?,
+        )?);
         Ok(s)
     }
 }

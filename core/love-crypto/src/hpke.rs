@@ -93,12 +93,22 @@ pub fn generate() -> (PrivateKey, PublicKey) {
     (PrivateKey(sk), PublicKey(pk))
 }
 
+/// Minimum length of input keying material for [`derive()`]: `Nsk`, the
+/// 32-byte hybrid seed (RFC 9180 §7.1.3).
+pub const MIN_IKM_LEN: usize = 32;
+
 /// Derives a key pair deterministically from input keying material
-/// (`DeriveKeyPair`, RFC 9180 §7.1.3).
-#[must_use]
-pub fn derive(ikm: &[u8]) -> (PrivateKey, PublicKey) {
+/// (`DeriveKeyPair`, RFC 9180 §7.1.3). `ikm` must carry at least
+/// [`MIN_IKM_LEN`] bytes of entropy.
+///
+/// # Errors
+/// [`Error::Encoding`] if `ikm` is shorter than [`MIN_IKM_LEN`].
+pub fn derive(ikm: &[u8]) -> Result<(PrivateKey, PublicKey), Error> {
+    if ikm.len() < MIN_IKM_LEN {
+        return Err(Error::Encoding);
+    }
     let (sk, pk) = Kem::derive_keypair(ikm);
-    (PrivateKey(sk), PublicKey(pk))
+    Ok((PrivateKey(sk), PublicKey(pk)))
 }
 
 /// Encrypts to `recipient` in base mode. Returns `(enc, ciphertext)`.
