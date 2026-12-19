@@ -212,3 +212,26 @@ fn fuzz_corpus_holds_every_sample() {
         );
     }
 }
+
+#[test]
+fn secrets_are_redacted_and_checked() {
+    use love_proto::{
+        records::{Attachment, KeyShare, MediaItem},
+        schema::{Secret, SecretKey},
+    };
+    let item = MediaItem::sample();
+    let shown = format!("{item:?}");
+    assert!(shown.contains("key: SecretKey(..)"), "{shown}");
+    assert!(format!("{:?}", KeyShare::sample()).contains("Secret(..)"));
+    assert!(format!("{:?}", Attachment::sample()).contains("SecretKey(..)"));
+    assert_eq!(
+        SecretKey::from_value(&Value::Bytes(vec![1; 31])),
+        Err(SchemaError::Length)
+    );
+    assert_eq!(SecretKey::from_value(&Value::Null), Err(SchemaError::Type));
+    assert_eq!(Secret::from_value(&Value::Null), Err(SchemaError::Type));
+    assert_eq!(
+        Secret::from_value(&Secret::sample().to_value()),
+        Ok(Secret::sample())
+    );
+}

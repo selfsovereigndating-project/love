@@ -43,6 +43,14 @@ class Parse(unittest.TestCase):
         self.assertIn("/// A record. `rec` (LP-10).", code)
         self.assertNotIn("ignored", code)
 
+    def test_secret_types_map_to_runtime_types(self):
+        rules = cddl_gen.parse(spec("secret-key = bstr .size 32\nsecret = bstr\na = { k: secret-key,\n  s: secret,\n}"))
+        code = cddl_gen.emit(rules)
+        self.assertIn("pub k: SecretKey,", code)
+        self.assertIn("pub s: Secret,", code)
+        self.assertNotIn("pub type SecretKey", code)
+        self.assertIn("SecretKey::sample()", code)
+
     def test_rules_span_lps(self):
         rules = cddl_gen.parse(spec("a = { x: b,\n}", "b = uint"))
         self.assertEqual(rules["a"].lp, "LP-10")
@@ -68,6 +76,9 @@ class Parse(unittest.TestCase):
             "  stray",
             "a = uint\n  continued",
             "a = {\n  x: uint,\n}\n}",
+            "a = { ? x: 0 / 1,\n}",
+            "a = { x: [* 0 / 1],\n}",
+            "a = 0 / 1",
         ]
         for text in bad:
             with self.subTest(text=text), self.assertRaises(cddl_gen.CddlError):

@@ -6,6 +6,8 @@
 //! wrong types, missing fields, unknown fields, values outside an
 //! enumeration and empty non-empty arrays are all errors.
 
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
 use crate::{codec, value::Value};
 
 /// Why a value does not match a schema.
@@ -185,6 +187,70 @@ where
 impl<const N: usize> ToValue for [u8; N] {
     fn to_value(&self) -> Value {
         Value::Bytes(self.to_vec())
+    }
+}
+
+/// A 32-byte secret (`secret-key`): zeroized on drop, redacted in `Debug`.
+///
+/// The [`Value`] built while encoding, and the decoded input, are ordinary
+/// memory; callers that hold encodings of secrets wipe those themselves.
+#[derive(Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
+pub struct SecretKey(pub [u8; 32]);
+
+impl SecretKey {
+    /// A fixed sample for tests and vectors.
+    #[must_use]
+    pub fn sample() -> Self {
+        Self([7; 32])
+    }
+}
+
+impl core::fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("SecretKey(..)")
+    }
+}
+
+impl FromValue for SecretKey {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        as_bytes(v).and_then(fixed::<32>).map(SecretKey)
+    }
+}
+
+impl ToValue for SecretKey {
+    fn to_value(&self) -> Value {
+        Value::Bytes(self.0.to_vec())
+    }
+}
+
+/// Secret bytes of any length (`secret`): zeroized on drop, redacted in
+/// `Debug`.
+#[derive(Clone, Default, PartialEq, Eq, Zeroize, ZeroizeOnDrop)]
+pub struct Secret(pub Vec<u8>);
+
+impl Secret {
+    /// A fixed sample for tests and vectors.
+    #[must_use]
+    pub fn sample() -> Self {
+        Self(vec![9, 9, 9])
+    }
+}
+
+impl core::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+impl FromValue for Secret {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        as_bytes(v).map(|b| Secret(b.to_vec()))
+    }
+}
+
+impl ToValue for Secret {
+    fn to_value(&self) -> Value {
+        Value::Bytes(self.0.clone())
     }
 }
 

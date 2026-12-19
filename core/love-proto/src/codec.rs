@@ -219,7 +219,9 @@ impl Reader<'_> {
 
     fn map(&mut self, info: u8, depth: usize) -> Result<Value, DecodeError> {
         let n = self.nested(info, depth)?;
-        let mut entries = Vec::with_capacity(n);
+        // No pre-allocation from the declared count: each level could
+        // otherwise reserve many times the input size.
+        let mut entries = Vec::new();
         let mut prev: Option<(usize, usize)> = None;
         for _ in 0..n {
             let start = self.pos;
