@@ -7,6 +7,9 @@
 #   lab.sh run <stack> <nat-a> <nat-b> [runs] [timeout-s]   stack: p2p | iroh
 #   lab.sh matrix [runs] [timeout-s]                         every pair, both stacks
 #   lab.sh idle <stack> <nat> <seconds>                      idle traffic of a reachable peer
+#     env: NAT_UDP_S=<s> sets the NAT's UDP mapping timeout (Linux default 120 s
+#     for confirmed flows); SPK1_KA_S / SPK1_PING_S tune p2p keep-alives.
+#     After the window a public peer dials the listener once ("reachable").
 #   NAT types: public full-cone restricted-cone port-restricted symmetric
 set -euo pipefail
 
@@ -177,6 +180,10 @@ matrix() {
 idle() {
   local stack=$1 nat=$2 secs=$3 st=/sys/class/net/eth0/statistics
   build "$nat" public
+  if [[ -n ${NAT_UDP_S:-} ]]; then
+    nsx s1-nata sysctl -qw net.netfilter.nf_conntrack_udp_timeout="$NAT_UDP_S" \
+      net.netfilter.nf_conntrack_udp_timeout_stream="$NAT_UDP_S"
+  fi
   start_relay "$stack"
   nsx s1-a "$BIN/$stack" listen "$WORK/relay" "$WORK/id" >/dev/null 2>&1 &
   sleep 20
@@ -184,7 +191,9 @@ idle() {
   read -r tx0 rx0 tp0 rp0 < <(nsx s1-a cat $st/tx_bytes $st/rx_bytes $st/tx_packets $st/rx_packets | xargs)
   sleep "$secs"
   read -r tx1 rx1 tp1 rp1 < <(nsx s1-a cat $st/tx_bytes $st/rx_bytes $st/tx_packets $st/rx_packets | xargs)
-  echo "{\"stack\":\"$stack\",\"idle_s\":$secs,\"nat\":\"$nat\",\"tx_bytes\":$((tx1 - tx0)),\"rx_bytes\":$((rx1 - rx0)),\"tx_packets\":$((tp1 - tp0)),\"rx_packets\":$((rp1 - rp0))}"
+  local reach=false
+  nsx s1-b timeout 60 "$BIN/$stack" dial "$WORK/relay" "$WORK/id" "idle" 20 2>/dev/null | grep -q '"connected":true' && reach=true
+  echo "{\"stack\":\"$stack\",\"idle_s\":$secs,\"nat\":\"$nat\",\"nat_udp_s\":\"${NAT_UDP_S:-default}\",\"ka_s\":\"${SPK1_KA_S:-default}\",\"ping_s\":\"${SPK1_PING_S:-default}\",\"reachable\":$reach,\"tx_bytes\":$((tx1 - tx0)),\"rx_bytes\":$((rx1 - rx0)),\"tx_packets\":$((tp1 - tp0)),\"rx_packets\":$((rp1 - rp0))}"
   down
 }
 

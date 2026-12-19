@@ -1,0 +1,50 @@
+# ADR-0009: iroh as the transport stack, with an interim classical transport identity
+
+- **Status:** proposed
+- **Date:** 2026-12-19
+- **Rules or plan sections it backs:** [LP-20](https://github.com/selfsovereigndating-project/love/blob/main/spec/LP-20.md) (open question "rust-libp2p or iroh?"), [LP-21](https://github.com/selfsovereigndating-project/love/blob/main/spec/LP-21.md), [ADR-0002](0002-crypto-agility-and-post-quantum.md), IMPLEMENTATION_PLAN P0.SPK.1, P1.NET.1, [spike report](../spikes/spk1-transport.md)
+
+This ADR stays proposed until the spike's remaining measurements are in: the direct-connection rate on 20 real networks and idle battery drain on the reference phones. It is written now so that Phase 1 transport work has a stated default to build on, and so the deviation from LP-20 below is on record rather than implied.
+
+## Context
+
+LP-20 asks for QUIC with TLS 1.3, node keys proven as raw public keys (RFC 7250), and SecP384r1MLKEM1024 as the only key-exchange group on every connection. ADR-0002 makes node keys composite ML-DSA-65 + P-384. The go criterion for the transport (P0.SPK) is a direct-connection rate of at least 70 %, time to first byte under 2 s at p95, and idle drain under 1 % an hour on phones.
+
+Spike P0.SPK.1 built the same app on rust-libp2p 0.57 and iroh 1.7 and ran it in a NAT lab (25 NAT pairs, 10 runs each, per stack):
+
+- **Direct connections:** equal, 220 of 250 on both; the same three pairs that need both sides to predict a mapping fall back to the relay on both.
+- **Time to first byte:** iroh 54 / 66 ms (p50 / p95), rust-libp2p 120 / 124 ms. rust-libp2p runs a second TLS handshake and yamux inside the relayed circuit.
+- **LP-20 fit:** iroh restricts key exchange to SecP384r1MLKEM1024 on every connection, relay included, and authenticates by raw public key. rust-libp2p hard-codes X25519MLKEM768 first in its own TLS provider, keeps its QUIC TLS configs private, and uses self-signed X.509 with a P-256 certificate key; meeting LP-20 would need a fork.
+- **Node keys:** neither stack accepts a composite ML-DSA + P-384 identity. iroh endpoint ids are Ed25519 throughout; libp2p identities are Ed25519, secp256k1, ECDSA P-256 or RSA.
+- **Idle:** with default timers both send about 62–66 packets a minute while waiting. rust-libp2p's timers are public settings: a 25 s keep-alive holds a 30 s NAT mapping at 22 packets a minute. iroh's idle timers are compile-time constants.
+- **Ecosystem:** rust-libp2p has a Kademlia DHT, implementations in several languages and written specs. iroh has none of these, is 1.x, and has one main maintainer.
+
+## Decision
+
+- **We will build the Love transport (P1.NET) on iroh**, provisionally, pending the measurements named above.
+- **Interim transport identity.** Until iroh can carry the ADR-0002 node key as its endpoint identity, each node runs iroh with an Ed25519 endpoint key generated per device and bound to its Love node key: right after the handshake, each side sends a COSE_Sign1 by its composite node key over the iroh endpoint id and a TLS exporter value (RFC 8446 §7.5, label `EXPORTER-love-transport-binding`), and the connection is dropped unless that verifies. Nothing else is sent before then. The Ed25519 key is a channel key only; it signs no Love record and never appears in one.
+- **Key exchange** is restricted to SecP384r1MLKEM1024 through iroh's crypto provider on every endpoint, relay connections included, as the spike ran.
+- **LP-20 records this as a stated deviation**: raw public keys are Ed25519 transport keys, not node keys, until the stack changes. The binding above is specified normatively in LP-20 with test vectors, so another implementation can interoperate.
+- **LP-20 and LP-21 specify the wire format in full**, including the relay protocol and discovery, rather than pointing at iroh's code.
+- **Idle timers:** we will ask upstream for settings for the relay ping and address re-probe intervals, and carry a small patch setting the relay ping to about 25 s if upstream does not take it before Phase 2.
+
+## Alternatives considered
+
+- **rust-libp2p.** Equal on direct connections, with a DHT, specs and several implementations, and tunable idle timers. It lost on time to first byte (twice iroh's) and on LP-20 fit: restricting key exchange and using raw public keys both need a fork of libp2p-tls and libp2p-quic, which we would then carry. It also leaves the composite-identity problem exactly where iroh does.
+- **A protocol of our own on quinn.** Full control over identity, key exchange and timers, and nothing to deviate from. It means writing and maintaining hole punching, relays and path migration, which iroh already does well; too costly for a volunteer project before 1.0. It remains the fallback if iroh stops fitting.
+- **Wait for the real-network measurements before deciding anything.** Phase 1 transport work would have no default to build on, and the lab already shows the stacks equal on the one measure the real networks will settle.
+
+## Consequences
+
+- Phase 1 builds against iroh's 1.x API, and the relay-first-then-upgrade behaviour the fallback plan asks for comes for free.
+- Node keys stay out of the TLS handshake for now. The binding adds one round of signatures after the handshake, and the transport keeps a classical Ed25519 key that a quantum attacker could forge; the binding means a forged transport key still cannot impersonate a node, but it can disrupt a connection. This is a recorded gap against ADR-0002.
+- LP-20 and LP-21 grow: the relay protocol, hole punching messages and discovery need full specifications, and LP-21 specifies discovery without a DHT from the stack.
+- We depend on one main maintainer. We pin versions, follow releases, and keep the transport behind a narrow trait in `love-net` so that a swap is a contained change.
+- We owe: the binding spec and vectors in LP-20; an upstream request for idle-timer settings; the battery test with iroh as shipped and patched (P0.QA.3); and, once the real networks are in, this ADR moved to accepted or rejected.
+
+## Revisit when
+
+- The real networks show under 70 % direct connections for iroh, or a clearly better rate for rust-libp2p.
+- The battery test misses 1 % an hour with the patched relay ping.
+- iroh can take a composite or ML-DSA endpoint key, which ends the interim identity; or rust-libp2p gains raw public keys and a configurable key-exchange group.
+- iroh's maintainer steps back or its releases stall for six months.

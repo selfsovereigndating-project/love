@@ -33,7 +33,7 @@ docker run --rm --privileged -v "$PWD:/spk:ro" -v spk1-target:/spk/target:ro deb
 python3 analyze.py results/matrix.jsonl results/idle.jsonl
 ```
 
-`lab.sh run <p2p|iroh> <nat-a> <nat-b> [runs] [timeout]` runs one pair. `lab.sh idle <p2p|iroh> <nat> <seconds>` measures the traffic of a listener that has joined its relay and is waiting.
+`lab.sh run <p2p|iroh> <nat-a> <nat-b> [runs] [timeout]` runs one pair. `lab.sh idle <p2p|iroh> <nat> <seconds>` measures the traffic of a listener that has joined its relay and is waiting. For idle tuning, `NAT_UDP_S` sets the NAT's UDP mapping timeout and `SPK1_KA_S` / `SPK1_PING_S` set the `p2p` QUIC keep-alive and ping intervals; after the window a public peer dials the listener once and the line records whether it was reachable.
 
 ## On real networks
 
