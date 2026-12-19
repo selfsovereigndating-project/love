@@ -1,0 +1,1 @@
+CSCA master lists and threshold-signed trust-list updates (P1.ZK.2, LP-33-R12 to R15): the new `love-zk` crate reads ICAO master lists, records each CSCA's issuer and key class (explicit curve parameters mapped to their named curve), applies updates approved by a threshold of ML-DSA-87 + P-384 signers, and refuses documents whose issuer or curve is suspended.

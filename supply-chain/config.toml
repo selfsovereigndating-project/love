@@ -148,6 +148,11 @@ version = "0.8.3"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no imported audit covers this version yet."
 
+[[exemptions.der_derive]]
+version = "0.8.0"
+criteria = "safe-to-deploy"
+notes = "Proc-macro behind der's derive feature, used by love-zk (P1.ZK.2) to define ASN.1 structures; RustCrypto; no imported audit covers this version yet."
+
 [[exemptions.digest]]
 version = "0.11.3"
 criteria = "safe-to-deploy"
@@ -182,6 +187,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p384; no imported audit
 version = "0.1.18"
 criteria = "safe-to-deploy"
 notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
+
+[[exemptions.flagset]]
+version = "0.4.7"
+criteria = "safe-to-deploy"
+notes = "Dependency of x509-cert (key-usage flags) for love-zk (P1.ZK.2); no imported audit covers this version yet."
 
 [[exemptions.float_eq]]
 version = "1.0.1"
@@ -536,6 +546,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke ha
 version = "3.0.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
+
+[[exemptions.x509-cert]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+notes = "Parses CSCA certificates in love-zk (P1.ZK.2), default features off; RustCrypto; no imported audit covers this version yet."
 
 [[exemptions.zeroize]]
 version = "1.9.2"
