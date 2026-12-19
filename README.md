@@ -2,6 +2,16 @@
 
 A dating network with no company in the middle. You hold your identity, your data and your algorithm.
 
+Dating apps hold some of the most personal things people share: their faces, who they love, how they like to love, and roughly where they live. They are also run by businesses that lose a paying customer every time two people find each other and leave. Love is built the other way round.
+
+- **No one in the middle.** Your account lives on your phone. Small volunteer computers pass messages along and keep copies for when your phone is asleep, but everything they hold is locked, so they cannot read any of it.
+- **Verified adults, one profile each.** Anyone can look around, but only verified adults can be seen, like or chat, with one profile each. You prove it once by holding your passport or ID card to your phone. The phone checks the chip and sends only the answer, "a real adult", never the document. Not even the country that issued it can tell which profile is yours.
+- **Hard to stalk, hard to scrape.** Distances are shown only roughly, never to the street. Photos and films open one at a time, and everyone gets a small daily allowance of looks, so harvesting profiles takes real people, not scripts.
+- **Your choices stay yours.** Likes are sealed, so nobody sees who you liked unless it's mutual, and the phone decides who to show you. Chats and video dates are end-to-end encrypted and use cryptography designed to stay safe against future quantum computers.
+- **Success means leaving.** There are no ads, subscriptions or paid boosts. The goal is for you to meet someone who fits, and then leave.
+
+The ideas, the design and the first measurements are described in the preprint [*Love: A Sovereign, Sybil-Resistant Peer-to-Peer Protocol for Online Dating*](paper/love.pdf).
+
 This is the monorepo for the Love Protocol and the Love app: the protocol specification, the Rust reference core, the `loved` daemon, the push gateway, language bindings, the Flutter app, and the network simulator.
 
 | Folder | What lives there |
@@ -19,7 +29,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 
 - Website: <https://selfsovereigndating.com>
 - Plan: [docs/PLAN.md](docs/PLAN.md) · implementation plan: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
-- Preprint: [Love: A Sovereign, Sybil-Resistant Peer-to-Peer Protocol for Online Dating](paper/love.pdf) ([LaTeX source](paper/love.tex)).
+- Preprint: [paper/love.pdf](paper/love.pdf) ([LaTeX source](paper/love.tex)).
 
 ## Getting started
 
