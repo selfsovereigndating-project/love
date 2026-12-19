@@ -41,10 +41,8 @@ vectors *args:
     cargo run -q -p love-vectors -- spec/vectors {{args}}
 
 # Unit tests for the Python tools in tools/.
-# Git hooks export GIT_DIR and friends; the tests build throwaway repos and
-# must not inherit them, or they write to this repository's config.
 tools-test:
-    env $(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/-u \1/p') python3 -m unittest discover -s tools/tests
+    python3 -m unittest discover -s tools/tests
 
 # Documentation book from docs/ into target/book.
 book:
