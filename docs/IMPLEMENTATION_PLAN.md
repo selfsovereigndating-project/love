@@ -152,7 +152,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | P0.UX.3 | Brand basics for "Love": wordmark, colours, type, tone-of-voice guide (honest, warm, no dark patterns) | UX.1 | S | brand sheet in `docs/brand/` |
 
 ### Phase 0 exit gate
-- [ ] All eight spike reports published with a go or a named fallback.
+- [ ] All nine spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
 - [x] ADR-0002 accepted or revised (P0.SEC.4): accepted with changes on 2026-12-18.
 - [ ] Stichting registered, developer accounts active, first grant proposal submitted.
@@ -490,12 +490,12 @@ Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-we
 
 | Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
 |---|---|---|---|---|
-| P0 (incl. 8 spikes) | 30 | 84 | 13 weeks | ≈ 6.5 |
-| P1 | 66 | 309 | 39 weeks | ≈ 8 |
+| P0 (incl. 9 spikes) | 31 | 88 | 13 weeks | ≈ 7 |
+| P1 | 69 | 324 | 39 weeks | ≈ 8.5 |
 | P2 | 31 | 150 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
 | P3 | 26 | 120 | 35 weeks | ≈ 3.5 |
 | P4 | 9 | 25 | ≈ 17 weeks | ≈ 1.5 |
-| **Total** | **160** | **≈ 675** | | |
+| **Total** | **164** | **≈ 694** | | |
 
 **The target stays 24–30 months to 1.0.** Holding it takes about 8 volunteer-weeks per calendar week in Phase 1 and up to 12 while Phase 2 overlaps it, so **about 8–12 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
 
@@ -538,4 +538,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-16 · v0.4 · quality rules ([quality.md](quality.md), [ADR-0001](adr/0001-toolchain-and-quality-gates.md)): definition of done now requires 100 % line and branch coverage with reviewed exclusions, no surviving mutants, spec traceability and no untracked debt; CI gates in §0.5 extended; new tasks P0.QA.5–9.
 - 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
 - 2026-12-16 · v0.6 · cryptography after the NSA advisory ([ADR-0002](adr/0002-crypto-agility-and-post-quantum.md), PLAN v0.7): P0.SEC.4 settles the ADR; SPK.2 adds a transparent hash-based candidate and post-quantum soundness; composite signatures and hybrid key exchange in DATA.2, ID.1, ID.3, ID.4, ID.8, NET.1, MSG.4; issuer disclosure, finality and delayed binding in ZK.2–ZK.5; SFrame and RLN TURN credentials in MSG.9; new padding buckets (MSG.1) and stub-sync ceiling (DISC.5); new tasks DATA.7 (algorithm registry), ZK.12 (periodic re-proof) and DISC.11 (stub-size measurement).
-- 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path.
+- 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path; §8.1 counts the new tasks.
