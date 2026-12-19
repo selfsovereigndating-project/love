@@ -91,14 +91,14 @@ love/
 ### P0.GOV: foundation and community
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P0.GOV.1 | Draft stichting statutes with the charter clauses (PLAN §1.3, §13.2); notary; KvK registration | — | M | stichting registered, board of ≥ 3 named |
+| P0.GOV.1 | Draft foundation statutes with the charter clauses (PLAN §1.3, §13.2); notary; registration | — | M | foundation registered, board of ≥ 3 named |
 | P0.GOV.2 | Bank account; Open Collective / Liberapay pages | GOV.1 | S | first donation can be received |
-| P0.GOV.3 | ANBI application | GOV.1 | S | application filed |
+| P0.GOV.3 | Public-benefit (charitable) status application | GOV.1 | S | application filed |
 | P0.GOV.4 | D-U-N-S number; Apple and Google organization developer accounts | GOV.1 | S | both accounts active |
 | P0.GOV.5 | Code of conduct, contributor guide, governance doc (maintainers, two-reviewer rule, decision records) | — | S | merged in `docs/` |
 | P0.GOV.6 | Patent non-assertion pledge text; contributor sign-off flow (DCO-style) | — | S | CI checks sign-off on every PR |
 | P0.GOV.7 | First NLnet / NGI Zero grant proposal covering Phase 1 milestones (§9) | SPEC.1 | M | proposal submitted |
-| P0.GOV.8 | Trademark clearance search for "Love" (dating, classes 9, 38, 42, 45) and domain choice | — | S | written result; domain registered by the stichting |
+| P0.GOV.8 | Trademark clearance search for "Love" (dating, classes 9, 38, 42, 45) and domain choice | — | S | written result; domain registered by the foundation |
 | P0.GOV.9 | Academic outreach: universities in the launch city (theses, campus anchors); academic institutions and research organizations with expertise in applied cryptography, zero-knowledge proofs and protocol security (crypto review) | — | S | ≥ 1 thesis topic posted, ≥ 1 review contact |
 
 ### P0.SPEC: process and skeletons
@@ -135,7 +135,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 | ID | Question | Method | Go criterion | Fallback |
 |---|---|---|---|---|
 | P0.SPK.1 | **rust-libp2p or iroh?** | Same echo-and-file app on both; run on the NAT lab and 20 real networks (campus eduroam; the major mobile carriers; home routers; hotel and corporate Wi-Fi) | direct-connect rate ≥ 70 % overall; time to first byte < 2 s p95; idle battery < 1 %/h on phones | pick the better one; if neither meets the bar, relay-first design with opportunistic upgrade |
-| P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read Dutch and German ID cards and passports over NFC; prove on 3 reference phones; plus an RLN proof. Start from a transparent hash-based system (STARK or FRI-based), the default under ADR-0002 §6, and measure Groth16 (pairing-based, per-circuit trusted setup) and a universal-setup system against it; a pairing-based system is chosen only if the hash-based one misses the budgets in the done column, and then with a planned migration; survey reusable open circuits by licence (permissive only for direct reuse) | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB; proof sizes and verification times recorded for every candidate, as input to the stub budget (P1.DISC.11) | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
+| P0.SPK.2 | **ZK document proof on phones** | Adapt existing open circuits; read ID cards and passports of at least two EU member states over NFC; prove on 3 reference phones; plus an RLN proof. Start from a transparent hash-based system (STARK or FRI-based), the default under ADR-0002 §6, and measure Groth16 (pairing-based, per-circuit trusted setup) and a universal-setup system against it; a pairing-based system is chosen only if the hash-based one misses the budgets in the done column, and then with a planned migration; survey reusable open circuits by licence (permissive only for direct reuse) | registration proof ≤ 30 s on mid-range, ≤ 60 s on the €150 phone; RLN ≤ 1.5 s; app size impact ≤ 25 MB; proof sizes and verification times recorded for every candidate, as input to the stub budget (P1.DISC.11) | different proof system; split proving across onboarding; signed-budget fallback for RLN (PLAN §8.4) |
 | P0.SPK.3 | **MLS in the iOS push extension** | OpenMLS decrypt of a queued message inside a Notification Service Extension | peak memory under the extension limit with ≥ 30 % headroom; < 2 s | lighter "notification key" ratchet just for previews |
 | P0.SPK.4 | **Film pipeline** | 15 s capture → H.264 720p → chunk → encrypt → seed on 2 nodes → play on a third | first frame < 1 s on Wi-Fi, < 1.5 s on 4G | lower bitrate, poster frame first |
 | P0.SPK.5 | **Flutter + Rust everywhere** | flutter_rust_bridge shell calling a Rust async API and receiving an event stream on iOS, Android, macOS, Windows, Linux, Web; FreeBSD daemon build | builds and runs on all; cold start < 1.5 s on mid-range phone | per-platform bridge workarounds documented |
@@ -155,7 +155,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 - [ ] All nine spike reports published with a go or a named fallback.
 - [ ] ADRs record the transport choice (SPK.1), the proof system (SPK.2) and the Rust WebRTC stack (SPK.7).
 - [x] ADR-0002 accepted or revised (P0.SEC.4): accepted with changes on 2026-12-18.
-- [ ] Stichting registered, developer accounts active, first grant proposal submitted.
+- [ ] Foundation registered, developer accounts active, first grant proposal submitted.
 - [ ] CI green on the Tier 1 matrix; NAT lab and device lab usable by any contributor.
 - [ ] At least 4 core maintainers (PLAN §13.4) and a named owner for every Phase 1 workstream; staffing checked against §8.1.
 
@@ -212,7 +212,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 ### P1.ZK: personhood, binding, budgets (LP-31, LP-32)
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.ZK.1 | NFC document reading: MRZ OCR or typed CAN, PACE/BAC, read SOD, DG1, DG2 on iOS and Android | P0.SPK.2 | M | reads NL + DE ID cards and passports in device lab |
+| P1.ZK.1 | NFC document reading: MRZ OCR or typed CAN, PACE/BAC, read SOD, DG1, DG2 on iOS and Android | P0.SPK.2 | M | reads the spike's ID cards and passports in device lab |
 | P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format; each issuer certificate's algorithm and curve recorded; suspension of a curve or an issuer | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected; documents on a suspended curve fail registration |
 | P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C, issuing certificate revealed only above the K threshold, otherwise "other") from SPK.2 choice; submission through a relay | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain, suspended curve) fail; below K the issuer is never revealed |
 | P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots, final at two thirds of the anchors in genesis or policy (LP-31); expiry of entries by issuer certificate | DATA.6, NET.2, ZK.3 (mock proofs until it lands) | L | same root on 100 anchors in Shadow after shuffled arrival; revoking an issuer certificate expires exactly its entries |
@@ -299,7 +299,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P2.UX.1 | Design system in Figma and Flutter: tokens, type scale up to 200 %, colour (contrast AA+), motion with reduce-motion variants, components | P0.UX.3 | L | component gallery app; a11y lint clean |
-| P2.UX.2 | Copy deck in Dutch, English, German; tone guide applied; no technical words in UI (PLAN App. B) | P0.UX.3 | M | all strings externalized; review by native speakers |
+| P2.UX.2 | Copy deck in English and the launch region's languages; tone guide applied; no technical words in UI (PLAN App. B) | P0.UX.3 | M | all strings externalized; review by native speakers |
 | P2.UX.3 | Hi-fi flows: onboarding (verified, look-around, Discreet choice), deck, card, match, chat, call, safety, settings, under the hood | UX.1 | L | tested with 8 users per flow |
 | P2.UX.4 | Grandma study round 1 (60+ cohort) and screen-reader study | APP.3, APP.12 | M | ≥ 80 % unaided onboarding; issues triaged |
 
@@ -328,9 +328,9 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 ### P2.SAFE: trust and safety
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P2.SAFE.1 | Labeler record format and client subscription (LP-60): labels on cards or N_bind with reason, expiry and appeal policy; "suspected underage" hides a card until re-verified; default labeler service run by the stichting | P1.DISC.2 | M | labels hide cards and show reasons; unsubscribe works |
+| P2.SAFE.1 | Labeler record format and client subscription (LP-60): labels on cards or N_bind with reason, expiry and appeal policy; "suspected underage" hides a card until re-verified; default labeler service run by the foundation | P1.DISC.2 | M | labels hide cards and show reasons; unsubscribe works |
 | P2.SAFE.2 | Verifiable reports: signed MLS plaintext excerpts + signed call-setup records + RLN report proof → labeler inbox; categories include mode mismatch (PLAN R19) | P1.MSG.4, P1.MSG.9 | M | labeler verifies authorship; forged excerpt rejected |
-| P2.SAFE.3 | Scam copilot v1: rules (money, crypto, gift cards, urgency, off-platform moves) + small on-device classifier; NL/EN/DE | — | M | precision/recall on a labelled test set published; nothing leaves device |
+| P2.SAFE.3 | Scam copilot v1: rules (money, crypto, gift cards, urgency, off-platform moves) + small on-device classifier; all UI languages | — | M | precision/recall on a labelled test set published; nothing leaves device |
 | P2.SAFE.4 | Nudity shield: integrate an open on-device classifier for incoming images | — | S | blur by default; tap to reveal; latency < 200 ms |
 | P2.SAFE.5 | Labeler moderation tooling (queue, decisions with reasons and expiry, appeals) for the default labeler | SAFE.1 | M | 2 trained volunteer moderators using it in alpha |
 | P2.SAFE.6 | Community labelers onboarding kit (for local LGBTQ+ groups, women's safety groups) | SAFE.1 | S | ≥ 1 community labeler live in alpha |
@@ -366,7 +366,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high |
 | P3.SEC.4 | External audit #2: app, platform keystores, push and call paths, supply chain | P2 complete | L | report published; no open critical/high |
 | P3.SEC.5 | Bug bounty (funded by donations), `security.txt`, 90-day disclosure policy, security advisories process | — | S | first external report handled end-to-end |
-| P3.SEC.6 | Privacy review and DPIA (GDPR Art. 9), with legal counsel; Dutch DPA questions answered | P0.GOV.1 | M | DPIA signed off |
+| P3.SEC.6 | Privacy review and DPIA (GDPR Art. 9), with legal counsel; questions from the supervising data protection authority answered | P0.GOV.1 | M | DPIA signed off |
 | P3.SEC.7 | Production trusted-setup ceremony if Groth16 was chosen: circuits frozen after audit #1, phase-2 MPC per circuit with ≥ 20 independent contributors (several outside the project), transcripts and a verification tool published; any later circuit change needs a new ceremony | SEC.3, P1.ZK.10 | M | anyone can verify the transcripts; clients ship the production keys |
 | P3.SEC.8 | Publish the centralization-surface audit (PLAN §11.3) and keep it in the release checklist | — | S | published and linked from the app's "Under the hood" |
 
@@ -386,7 +386,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P3.UX.2 | Grandma study round 2 (60+), international students, ENM and LGBTQ+ groups | P2 | M | ≥ 90 % unaided onboarding; SUS ≥ 80 |
 | P3.APP.1 | Fix list from alpha, audits and studies | — | L | all P0/P1 issues closed |
 | P3.APP.2 | Private metrics (LP-70): opt-in DAP/Prio-style aggregation with two independent aggregators, or local DP | SEC.6 | M | PLAN §15 dashboards show only aggregates |
-| P3.APP.3 | Store readiness: App Review notes (4.3(b) uniqueness case, 1.2 UGC, 5.1.1(v) deletion), privacy labels, screenshots in NL/EN/DE, listing "Love – open dating"; Google Play data-safety form | P2 | M | TestFlight external review and Play pre-launch review passed |
+| P3.APP.3 | Store readiness: App Review notes (4.3(b) uniqueness case, 1.2 UGC, 5.1.1(v) deletion), privacy labels, screenshots in all UI languages, listing "Love – open dating"; Google Play data-safety form | P2 | M | TestFlight external review and Play pre-launch review passed |
 | P3.APP.4 | Graduation flows (PLAN §5.5): "We're together" / "We're friends", pause by default vs keep looking for ENM and polyamory, beacons, home-screen counter, optional one-time tip link | P1.MSG.10, P2.APP.10 | M | counter on testnet counts unique people; a friendship never pauses a profile |
 
 ### P3.GOV and P3.OPS: going public in the launch city
@@ -474,7 +474,7 @@ flowchart LR
 
 | Workstream | Regular contributors needed | Good thesis or student topics |
 |---|---|---|
-| NET + QA | 2 | NAT traversal measurement in NL networks; Shadow scenarios |
+| NET + QA | 2 | NAT traversal measurement on launch-region networks; Shadow scenarios |
 | ID + ZK + SEC | 2 (one with crypto background) | RLN on mobile; circuit benchmarking; formal models |
 | DISC + MSG | 2 | set reconciliation at scale; MLS multi-device |
 | SDK + OPS | 1 | binding generators; reproducible builds |

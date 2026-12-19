@@ -116,7 +116,7 @@ The SHA-256 of 4 kB takes 0.08 M cycles in SP1 but 0.62 M in RISC Zero. That sug
 
 Four findings:
 - **Generic zkVMs miss the phone budget even in the best case.** The cheapest document, RSA with accelerators, takes 27 s on a desktop with 5 GB of RAM. A mid-range phone is roughly 3–5 times slower and has 6–8 GB shared with the OS. That projects to 1.5–2.5 minutes, against a budget of 30 s.
-- **Curves without an accelerator are out of reach.** P-384 and brainpool cost 15–60 times the RSA path in cycles. German documents use brainpool curves, and a large share of other issuers use ECDSA. These curves cannot be left out.
+- **Curves without an accelerator are out of reach.** P-384 and brainpool cost 15–60 times the RSA path in cycles. Several EU issuers use brainpool curves, and a large share of other issuers use ECDSA. These curves cannot be left out.
 - **The cost is in non-native field arithmetic,** not in hashing or RSA. An accelerated curve costs about 0.1–0.25 M cycles; the same arithmetic as plain RISC-V costs 11–62 M. So the hash-based path needs dedicated big-integer and elliptic-curve AIRs: hand-written, or as zkVM precompiles for each curve in use (P-384, brainpoolP256/384/512r1).
 - **Recursion gets the proof down to about 220 kB,** in RISC Zero's succinct receipt. That matches the 100–300 kB estimate from the first part. The stub conclusion stands: anchors keep π_reg, and stubs carry only a commitment.
 
@@ -180,7 +180,7 @@ Three findings:
 3. **Hiding mode.** Measured for the SHA-256 AIR (above): 2.3–3.4× proving time and about 2× memory. Still open: the overhead on the signature circuits once they exist, the minimum padded height for RLN at the chosen query count, and a security review of the hiding parameters (salt size, number of random codewords).
 4. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
 5. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
-6. **Devices.** Read NFC on Dutch and German ID cards and passports, and run on the three reference phones. This needs the device lab (P0.QA.3).
+6. **Devices.** Read NFC on ID cards and passports of at least two EU member states, and run on the three reference phones. This needs the device lab (P0.QA.3).
 7. **App size.** Build the prover as a mobile library and measure what it adds to the binary.
 
 **Current direction:** ZKPassport's circuits on UltraHonk, with the DSC registry, as the 1.0 registration proof under the ADR-0002 §6 exception. The hash-based system remains the migration target once dedicated curve circuits make it fast enough. The decision ADR follows the phone runs.
