@@ -452,7 +452,7 @@ card-stub = {                 ; synced openly within a shard, ≤ 4 KB compresse
 
 **Registration** (once, on device, about 30 s of background proving):
 1. The camera reads the MRZ, or the user types the CAN. The phone then reads the chip over NFC (PACE/BAC), getting SOD, DG1 and DG2.
-2. The app builds a ZK proof **π_reg** of the following: the SOD is signed by a document signer that chains to a **public CSCA master list**; DG1 matches; the holder is **≥ 18 today**; the document has not expired; **N_doc** = H(document-bound secret material, `"love/v1"`) is computed correctly; and the proof is bound to a fresh commitment **C = H(s)**, where *s* is a secret that never leaves the device.
+2. The app builds a ZK proof **π_reg** of the following: the SOD is signed by a document signer that chains to a **public CSCA master list** (for most documents through the **document-signer snapshot**, a public list of signer certificates checked once in the open, so the phone verifies only one signature; LP-31 §5); DG1 matches; the holder is **≥ 18 today**; the document has not expired; **N_doc** = H(document-bound secret material, `"love/v1"`) is computed correctly; and the proof is bound to a fresh commitment **C = H(s)**, where *s* is a secret that never leaves the device.
 3. The app publishes only `(N_doc, C, π_reg)` and, under the safeguards below, the **issuing certificate**. No name, no number and no photo. The submission travels through a relay, so no anchor sees both the network address and the entry.
 4. **Liveness:** the selfie is matched against the chip photo *on device*. The result is attested by the client, so it is a signal rather than proof (§11.1).
 
@@ -474,6 +474,7 @@ Entries grouped as "other" are covered by periodic re-proof against the current 
 **Coverage and engineering**
 - ICAO 9303 e-passports, which most countries issue, and **chip ID cards** (every EU ID card since August 2021 under Regulation 2019/1157). EUDI wallets, mDL and other national eIDs come in 1.1.
 - Reuse audited open-source passport circuits where the license fits (prior art: zkPassport, Self/OpenPassport). Proving happens **on device only**; delegated proving would leak the document. Target: ≤ 30 s on a mid-range phone, hidden behind onboarding steps 4–5.
+- CSCA master lists and the document-signer snapshot ship with releases and trust-list updates (LP-33 §7). Users never submit certificates; a document whose signer is not yet in the snapshot is proven against the master list directly, after waiting a few weeks for the next snapshot by default (LP-31-R10).
 - CSCA master lists ship with releases. Updates must be **threshold-signed by maintainers**. The trust list records each issuer certificate's algorithm and curve, so a network can suspend a curve or an issuer through the same threshold-signed update (ADR-0002).
 
 ### 8.4 Budgets with RLN (rate-limiting nullifiers)

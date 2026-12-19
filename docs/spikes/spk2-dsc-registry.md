@@ -1,6 +1,6 @@
 # Design note: a public registry of document signer certificates
 
-**Status:** proposal from spike P0.SPK.2, 2026-12-19, checked against the [threat model](../threat-model.md) the same day (below). It changes PLAN §8.3 and LP-31 only once the changes that check requires are in. Until then it is a proposal. **Problem:** the on-device registration proof π_reg verifies two signatures: the document signer's over the SOD, and the CSCA's over the document signer certificate (DSC). The second is often the most expensive part of the proof, because CSCA keys are usually the largest in the chain (RSA-4096, P-384, brainpoolP384/512r1). In the [spike measurements](spk2-zk-proof.md), the P-384 CSCA signature alone was 15.9 M of the 16.1 M zkVM cycles of an EC passport.
+**Status:** proposal from spike P0.SPK.2, 2026-12-19, checked against the [threat model](../threat-model.md) the same day (below). **Adopted** on 2026-12-19: specified as draft requirements in LP-31 §5 and LP-33 §7, and summarised in PLAN §8.3; implementation is P1.ZK.13. **Problem:** the on-device registration proof π_reg verifies two signatures: the document signer's over the SOD, and the CSCA's over the document signer certificate (DSC). The second is often the most expensive part of the proof, because CSCA keys are usually the largest in the chain (RSA-4096, P-384, brainpoolP384/512r1). In the [spike measurements](spk2-zk-proof.md), the P-384 CSCA signature alone was 15.9 M of the 16.1 M zkVM cycles of an EC passport.
 
 ## Idea
 
@@ -68,6 +68,7 @@ What is left is which path a registration took. The two sub-proofs have differen
 
 ## Next steps
 
-1. Update PLAN §8.3 and LP-31 (registration), with R1–R5 as requirements and the two-path π_reg. Name the new parts as requirements with tests: the revocation set in the trust-list format (LP-33, O5), the non-membership circuit, the hiding commitment and the Merkle-path circuit. Add a task for the snapshot tooling next to P1.ZK.3, and make the snapshot part of the trust-list update format (LP-33, O5).
-2. Measure both paths in the chosen proof system on the reference phones (spike report, open items).
-3. Choose the cover rate and the waiting time for STA.1.5 once real path frequencies are known, and measure a recursive wrapper that would hide the path.
+1. ~~Specify R1–R5 in LP-31 and LP-33.~~ Done: LP-31 §5 (LP-31-R1 to R12) and LP-33 §7 (LP-33-R1 to R7).
+2. Build it: P1.ZK.13.
+3. Measure both paths, and a recursive wrapper that would hide the path, on the reference phones (spike report, open items; LP-31 open question).
+4. Choose the cover probability and the waiting time once real path frequencies are known.
