@@ -28,11 +28,6 @@ version = "0.11.1"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
 
-[[exemptions.ahash]]
-version = "0.8.17"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
 [[exemptions.arrayvec]]
 version = "0.7.9"
 criteria = "safe-to-deploy"
@@ -103,16 +98,6 @@ version = "0.10.3"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
 
-[[exemptions.const-random]]
-version = "0.1.20"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
-[[exemptions.const-random-macro]]
-version = "0.1.18"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
 [[exemptions.constant_time_eq]]
 version = "0.6.2"
 criteria = "safe-to-deploy"
@@ -127,11 +112,6 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke, p256, p384; no
 version = "0.3.2"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
-
-[[exemptions.crunchy]]
-version = "0.2.4"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
 
 [[exemptions.crypto-bigint]]
 version = "0.7.12"
@@ -181,7 +161,7 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported
 [[exemptions.either]]
 version = "1.19.0"
 criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+notes = "Direct dependency of h3o (H3 grid for love-discovery, P1.DISC.1): the Either sum type, no unsafe I/O."
 
 [[exemptions.elliptic-curve]]
 version = "0.14.3"
@@ -206,22 +186,7 @@ notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-t
 [[exemptions.float_eq]]
 version = "1.0.1"
 criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
-[[exemptions.futures-core]]
-version = "0.3.34"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
-[[exemptions.futures-task]]
-version = "0.3.34"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
-[[exemptions.futures-util]]
-version = "0.3.34"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+notes = "Direct dependency of h3o (P1.DISC.1): float comparison helpers, pure computation."
 
 [[exemptions.getrandom]]
 version = "0.4.4"
@@ -241,12 +206,12 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported
 [[exemptions.h3o]]
 version = "0.11.2"
 criteria = "safe-to-deploy"
-notes = "H3 grid library for love-discovery (P1.DISC.1, LP-40): pure-Rust port of Uber's H3."
+notes = "H3 grid library for love-discovery (P1.DISC.1, LP-40), used without its std feature so it pulls no RNG or wasm-bindgen tree; pure computation on cell indexes and coordinates."
 
 [[exemptions.h3o-bit]]
 version = "0.1.2"
 criteria = "safe-to-deploy"
-notes = "Bit-twiddling helper of h3o (P1.DISC.1)."
+notes = "Direct dependency of h3o (P1.DISC.1): bit manipulation of H3 indexes, pure computation."
 
 [[exemptions.hkdf]]
 version = "0.13.0"
@@ -279,8 +244,7 @@ criteria = "safe-to-deploy"
 
 [[exemptions.js-sys]]
 version = "0.3.107"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.keccak]]
 version = "0.2.4"
@@ -325,11 +289,6 @@ version = "0.2.7"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
 
-[[exemptions.once_cell]]
-version = "1.21.4"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
 [[exemptions.p256]]
 version = "0.14.0"
 criteria = "safe-to-deploy"
@@ -347,8 +306,7 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke ha
 
 [[exemptions.pin-project-lite]]
 version = "0.2.19"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.pkcs8]]
 version = "0.11.0"
@@ -467,8 +425,7 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no 
 
 [[exemptions.slab]]
 version = "0.4.12"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.spki]]
 version = "0.8.1"
@@ -494,11 +451,6 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha
 version = "3.0.10"
 criteria = "safe-to-deploy"
 
-[[exemptions.tiny-keccak]]
-version = "2.0.2"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
 [[exemptions.tokio]]
 version = "1.54.2"
 criteria = "safe-to-run"
@@ -522,19 +474,13 @@ version = "0.6.1"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, chacha20poly1305, hpke; no imported audit covers this version yet."
 
-[[exemptions.version_check]]
-version = "0.9.5"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
 [[exemptions.walkdir]]
 version = "2.5.1"
 criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen]]
 version = "0.2.130"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen-futures]]
 version = "0.4.80"
@@ -542,18 +488,15 @@ criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen-macro]]
 version = "0.2.130"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen-macro-support]]
 version = "0.2.130"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen-shared]]
 version = "0.2.130"
-criteria = "safe-to-deploy"
-notes = "Raised to safe-to-deploy: Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
+criteria = "safe-to-run"
 
 [[exemptions.wasm-bindgen-test]]
 version = "0.3.80"
@@ -593,16 +536,6 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke ha
 version = "3.0.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
-
-[[exemptions.zerocopy]]
-version = "0.8.66"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
-
-[[exemptions.zerocopy-derive]]
-version = "0.8.66"
-criteria = "safe-to-deploy"
-notes = "Pulled in by h3o, the H3 grid library of love-discovery (P1.DISC.1, LP-40); widely used crate, wasm-only parts reach the web client (P1.APP.1)."
 
 [[exemptions.zeroize]]
 version = "1.9.2"
