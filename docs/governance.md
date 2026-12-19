@@ -11,7 +11,7 @@ The anti-engagement charter (PLAN §1.3) binds the project and will be written i
 - **Contributors**: anyone who opens an issue or a pull request. No membership, no sign-up, real names optional.
 - **Maintainers**: contributors with write access. They review and merge pull requests, triage issues, run releases and uphold the [code of conduct](CODE_OF_CONDUCT.md). Each area has at least one maintainer, and every security-critical crate is meant to have two (PLAN §13.4).
 - **Spec editors**: named in each LP's header (LP-1-R16). They steer an LP through its statuses and call rough consensus (LP-1-R17).
-- **The foundation board** (a Dutch stichting, once registered: P0.GOV.1): holds the project's legal and financial responsibilities, signs releases with a threshold of keys, and is the last instance of appeal on process, never on technical merit.
+- **The foundation board** (a non-profit foundation, once registered: P0.GOV.1): holds the project's legal and financial responsibilities, signs releases with a threshold of keys, and is the last instance of appeal on process, never on technical merit.
 
 ### Current maintainers
 
