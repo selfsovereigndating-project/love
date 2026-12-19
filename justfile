@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt quarantine changelog links trace tools-test natlab-test sim-test vectors
+check: fmt lint test doc debt quarantine changelog links trace tools-test natlab-test sim-test vectors proto-check
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny vet machete semver miri book
@@ -228,3 +228,11 @@ security-review $pr="":
     echo "Report posted on pull request $pr."
     if [ "$verdict" = 0 ]; then status success "Local review passed"; else status failure "Blocking findings: see the report on the pull request"; fi
     exit "$verdict"
+
+# Regenerate core/love-proto/src/records.rs from the CDDL in spec/LP-*.md.
+proto:
+    python3 tools/cddl_gen.py
+
+# The generated records match the CDDL in the LPs.
+proto-check:
+    python3 tools/cddl_gen.py --check

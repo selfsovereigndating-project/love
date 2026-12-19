@@ -1,0 +1,19 @@
+//! Love wire records (P1.DATA.1, LP-10).
+//!
+//! - [`value`] holds the CBOR data model Love uses: unsigned and negative
+//!   integers, byte and text strings, arrays, maps, booleans and null. No
+//!   floats, tags or indefinite lengths.
+//! - [`codec`] holds the deterministic encoder and the decoder that rejects
+//!   every non-canonical input (LP-10 §1), so one record has one byte form.
+//! - [`schema`] holds the traits and readers the generated types use.
+//! - [`records`] holds the Rust types generated from the CDDL in the LPs by
+//!   `tools/cddl_gen.py`; do not edit it by hand.
+
+pub mod codec;
+pub mod records;
+pub mod schema;
+pub mod value;
+
+pub use codec::{DecodeError, decode, encode};
+pub use schema::{Record, SchemaError};
+pub use value::Value;

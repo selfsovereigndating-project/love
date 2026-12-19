@@ -48,6 +48,11 @@ version = "1.8.3"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
 
+[[exemptions.bitflags]]
+version = "2.13.2"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
+
 [[exemptions.blake3]]
 version = "1.8.9"
 criteria = "safe-to-deploy"
@@ -312,15 +317,35 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported
 version = "1.0.107"
 criteria = "safe-to-deploy"
 
+[[exemptions.proptest]]
+version = "1.11.0"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
+
 [[exemptions.r-efi]]
 version = "7.2.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, chacha20poly1305, getrandom, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
 
+[[exemptions.rand]]
+version = "0.10.5"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
+
 [[exemptions.rand_core]]
 version = "0.10.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via love-crypto; no imported audit covers this version yet."
+
+[[exemptions.rand_xorshift]]
+version = "0.3.0"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
+
+[[exemptions.regex-syntax]]
+version = "0.8.12"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
 
 [[exemptions.rfc6979]]
 version = "0.6.0"

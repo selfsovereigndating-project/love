@@ -1,0 +1,25 @@
+# cargo-fuzz targets for love-proto (docs/quality.md §2: a fuzz target for
+# every decoder). Run with `cargo +nightly fuzz run decode` from this folder.
+[package]
+name = "love-proto-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "0BSD"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+love-proto = { path = ".." }
+
+# Kept out of the main workspace: it needs nightly and libFuzzer.
+[workspace]
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
