@@ -194,7 +194,9 @@ production network.
 cells~\cite{h3} at resolution~6 (about 36\,km$^2$), or coarser if the person
 chooses, and distances are shown only in buckets (``$<$10\,km'',
 ``$<$25\,km''). Since the protocol never carries finer coordinates,
-trilateration is ruled out by construction rather than by policy.
+trilateration is ruled out by construction rather than by policy. This matters
+because adding random noise to reported distances, even with query rate
+limits, does not stop an attacker from locating a victim~\cite{wu2016}.
 
 \paragraph{Private-by-download stub sync.} Each profile publishes a small
 signed \emph{stub} that expires after at most 7 days. Anchors replicate stubs
@@ -395,8 +397,12 @@ identity from hosting and introduced subscribable labelers, which we
 adopt. These systems are built for public speech, whereas dating needs
 the opposite defaults: private discovery, locked media and personhood.
 
-\paragraph{Personhood and rate limiting.} Passport-based ZK identity has been
-explored by projects such as ZKPassport~\cite{zkpassport},
+\paragraph{Personhood and rate limiting.} Cerezo S\'anchez proposed
+zero-knowledge proof-of-identity from ePassports and national ID cards to make
+permissionless blockchains Sybil-resistant~\cite{cerezo2019}, and Collins and
+Ford argued for proof of personhood against social-media
+risks~\cite{collins2021}. Passport-based ZK identity has since been
+implemented by projects such as ZKPassport~\cite{zkpassport},
 Rarimo~\cite{rarimo} and Self~\cite{self}, whose circuits
 inform ours and which already derive scoped nullifiers. World
 ID~\cite{worldid} gives unlinkable per-application and per-action
@@ -412,7 +418,13 @@ service, not as a limit on what each person can see.
 \paragraph{Privacy-preserving matchmaking.} Cryptographic matchmaking
 protocols hide wishes from the server and from non-matching
 users~\cite{shin2008,gasti2015}. They protect the match decision but not the
-discovery step, where scraping and trilateration happen.
+discovery step, where scraping and trilateration happen. Norcie et al.
+verified dating profiles through social connections~\cite{norcie2013}, and
+Nymble showed how to block misbehaving anonymous users without
+deanonymizing them~\cite{nymble2007}. A recent study of closeted users of
+dating services documents how much of their safety depends on hiding
+location and identity~\cite{boumasims2024}, the users Love's discreet mode
+and coarse cells are designed for.
 
 \paragraph{Novelty.} Each building block above exists. We found no prior
 system, academic or deployed, that combines (i) document-based personhood
@@ -578,5 +590,26 @@ its human verification empire. First stop: Tinder,'' 17 April 2026.
 matchmaking protocol,'' in \emph{Proc. NDSS}, 2008.
 \bibitem{gasti2015} P.~Gasti and K.~B.~Rasmussen, ``Privacy-preserving user
 matching,'' in \emph{Proc. ACM WPES}, 2015.
+\bibitem{wu2016} H.~Wu and Y.-C.~Hu, ``Location privacy with randomness
+consistency,'' \emph{Proc. Privacy Enhancing Technologies (PoPETs)},
+2016(4):62--82.
+\bibitem{cerezo2019} D.~Cerezo S\'anchez, ``Zero-knowledge proof-of-identity:
+Sybil-resistant, anonymous authentication on permissionless blockchains and
+incentive compatible, strictly dominant cryptocurrencies,'' arXiv:1905.09093,
+2019.
+\bibitem{collins2021} A.~Collins and B.~Ford, ``Using `proof of personhood'
+to tackle social media risks,'' EPFL International Risk Governance Center,
+2021, doi:10.5075/epfl-irgc-283872.
+\bibitem{norcie2013} G.~Norcie, E.~De~Cristofaro and V.~Bellotti,
+``Bootstrapping trust in online dating: Social verification of online dating
+profiles,'' in \emph{Financial Cryptography Workshops}, LNCS, 2013,
+doi:10.1007/978-3-642-41320-9\_10.
+\bibitem{nymble2007} P.~C.~Johnson, A.~Kapadia, P.~P.~Tsang and S.~W.~Smith,
+``Nymble: Anonymous IP-address blocking,'' in \emph{Proc. PET}, 2007,
+doi:10.1007/978-3-540-75551-7\_8.
+\bibitem{boumasims2024} E.~Bouma-Sims, S.~A.~Kumar and L.~F.~Cranor,
+``Exploring the privacy experiences of closeted users of online dating
+services in the US,'' \emph{Proc. Privacy Enhancing Technologies (PoPETs)},
+2024, doi:10.56553/popets-2024-0046.
 \end{thebibliography}
 \end{document}
