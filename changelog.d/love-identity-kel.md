@@ -1,0 +1,1 @@
+Key event logs in `love-identity` (P1.ID.2): rotation, device delegation, revocation and deletion events, and a validation state machine that accepts only the valid next event and is unchanged on rejection; a property test runs random sequences of valid and corrupted events against a model. LP-30 §2 drafted; vectors in `spec/vectors/LP-30/kel.json`.

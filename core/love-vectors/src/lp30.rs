@@ -8,9 +8,17 @@
 //!   an encoded `next-keys` and encoded composite keys; output
 //!   `{"satisfied"}`.
 //!
-//! Errors are the codes of [`IdError::code`], or `invalid-input`.
+//! - `kel.replay`: input `{"events": [{"envelope_hex"}]}`, a signed
+//!   log, inception first; output `{"aid_hex", "seq", "devices",
+//!   "deleted"}`.
+//!
+//! Errors are the codes of [`IdError::code`] and [`KelError::code`], or
+//! `invalid-input`.
 
-use love_identity::inception::{self, IdError};
+use love_identity::{
+    inception::{self, IdError},
+    kel::{Kel, KelError},
+};
 use love_proto::{
     Record,
     records::{CompositeKey, InceptionEvent, NextKeys},
@@ -24,6 +32,7 @@ pub fn register(registry: &mut Registry) {
     registry.register("inception.aid", inception_aid);
     registry.register("inception.verify", inception_verify);
     registry.register("rotation.satisfies", rotation_satisfies);
+    registry.register("kel.replay", kel_replay);
 }
 
 const INVALID: &str = "invalid-input";
@@ -81,4 +90,22 @@ fn rotation_satisfies(input: &Value) -> Result<Value, String> {
         .map(|k| CompositeKey::decode(&bytes(k.get("key_hex"))?).map_err(bad_record))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(json!({ "satisfied": inception::satisfies(&next, &revealed) }))
+}
+
+fn kel_replay(input: &Value) -> Result<Value, String> {
+    let events = input
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or_else(|| INVALID.to_owned())?
+        .iter()
+        .map(|e| bytes(e.get("envelope_hex")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let kel =
+        Kel::replay(events.iter().map(Vec::as_slice)).map_err(|e: KelError| e.code().to_owned())?;
+    Ok(json!({
+        "aid_hex": to_hex(kel.aid()),
+        "seq": kel.seq(),
+        "devices": kel.devices().len(),
+        "deleted": kel.deleted(),
+    }))
 }

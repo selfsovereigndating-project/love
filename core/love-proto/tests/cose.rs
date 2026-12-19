@@ -346,3 +346,38 @@ fn algorithm_ids_round_trip_and_payloads_peek() {
         Err(CoseError::Structure)
     );
 }
+
+#[test]
+fn envelope_types_peek() {
+    let k = key(CompositeAlg::MlDsa65P384);
+    let env = cose::sign(&k, &MatchConfirm::sample()).unwrap();
+    assert_eq!(
+        cose::unverified_type(&env),
+        Ok(MatchConfirm::NAME.to_owned())
+    );
+    assert_eq!(
+        cose::unverified_type(&codec::encode(&Value::Null)),
+        Err(CoseError::Structure)
+    );
+    let mut p = parts(&env);
+    p[0] = Value::Bytes(codec::encode(&sorted_map(vec![
+        (Value::Uint(cose::LABEL_ALG), Value::int(-65_537)),
+        (Value::Uint(cose::LABEL_TYP), Value::Text("other/x".into())),
+    ])));
+    assert_eq!(
+        cose::unverified_type(&rebuild(p)),
+        Err(CoseError::WrongType)
+    );
+    let mut p = parts(&env);
+    p[0] = Value::Null;
+    assert_eq!(
+        cose::unverified_type(&rebuild(p)),
+        Err(CoseError::Structure)
+    );
+    let mut p = parts(&env);
+    p[0] = Value::Bytes(vec![0xa0]);
+    assert_eq!(
+        cose::unverified_type(&rebuild(p)),
+        Err(CoseError::Structure)
+    );
+}
