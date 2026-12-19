@@ -154,26 +154,27 @@ pub fn validate(event: &InceptionEvent) -> Result<(), IdError> {
     if event.hdr.seq != 0 || event.hdr.exp.is_some() {
         return Err(IdError::Header);
     }
+    // One key in this version: refuse more before parsing any.
+    if event.keys.len() > 1 {
+        return Err(IdError::Unsupported);
+    }
     for k in &event.keys {
         public_key(k)?;
     }
-    unique(
-        event.keys.iter().map(|k| k.pk.0.as_slice()),
-        event.keys.len(),
-    )?;
     in_range(event.th, event.keys.len() as u64)?;
-    if event.keys.len() != 1 {
-        return Err(IdError::Unsupported);
-    }
     check_next(&event.next)?;
     check_witnesses(&event.wit)
 }
 
 /// Whether `revealed` keys satisfy the commitment `next`: the weights of
 /// the commitments they match (same digest and algorithm), each counted
-/// once, reach the threshold (LP-30-R8).
+/// once, reach the threshold (LP-30-R8). A commitment that breaks
+/// LP-30-R5 is never satisfied.
 #[must_use]
 pub fn satisfies(next: &NextKeys, revealed: &[CompositeKey]) -> bool {
+    if check_next(next).is_err() {
+        return false;
+    }
     let algs: std::collections::BTreeMap<Digest, i64> =
         revealed.iter().map(|k| (key_digest(k), k.alg)).collect();
     let weight = next

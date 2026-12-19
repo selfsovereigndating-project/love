@@ -156,7 +156,7 @@ fn validation_rules() {
     };
     check(&|e| e.hdr.exp = Some(1), IdError::Header);
     check(&|e| e.keys[0].alg = -7, IdError::BadKey);
-    check(&|e| e.keys.push(e.keys[0].clone()), IdError::Duplicate);
+    check(&|e| e.keys.push(e.keys[0].clone()), IdError::Unsupported);
     check(&|e| e.th = 0, IdError::Threshold);
     check(&|e| e.th = 2, IdError::Threshold);
     check(&|e| e.next.th = 0, IdError::Threshold);
@@ -212,6 +212,14 @@ fn weighted_commitments() {
     ));
     assert!(!inception::satisfies(&next, &[k1.clone(), k4]));
     assert!(!inception::satisfies(&next, &[]));
+    // An invalid commitment (weight 0) is never satisfied.
+    let mut zero = next.clone();
+    zero.keys[1].w = 0;
+    zero.th = 2;
+    assert!(!inception::satisfies(
+        &zero,
+        &[k1.clone(), k2.clone(), k3.clone()]
+    ));
     // The commitment's algorithm must match the revealed key's.
     let mut wrong_alg = next.clone();
     wrong_alg.keys[0].alg = cose::sig_alg_id(CompositeAlg::MlDsa87P384);
