@@ -1,6 +1,6 @@
 # P0.SPK.2: ZK document proof on phones
 
-**Status:** two lab parts done. On 2026-12-18, hashing and RLN were measured on a desktop ARM machine and open circuits were surveyed. On 2026-12-19, signature verification was measured in two STARK zkVMs, and ZKPassport's Noir circuits were sized and timed with UltraHonk. Not yet done: hand-written signature AIRs, zero-knowledge (hiding) mode, NFC reading and the three reference phones. **Recommendation so far:** for 1.0, ZKPassport's circuits on UltraHonk with a public DSC registry. That fits the phone budget by estimate, under the ADR-0002 §6 exception for pairing-based systems. The transparent hash-based system stays the migration target: hashing in it is cheap, but curves without an accelerator are not yet. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
+**Status:** two lab parts done. On 2026-12-18, hashing and RLN were measured on a desktop ARM machine and open circuits were surveyed. On 2026-12-19, signature verification was measured in two STARK zkVMs, and ZKPassport's Noir circuits were sized and timed with UltraHonk. Later the same day, Plonky3's hiding (zero-knowledge) mode was measured. Not yet done: hand-written signature AIRs, NFC reading and the three reference phones. **Recommendation so far:** for 1.0, ZKPassport's circuits on UltraHonk with a public DSC registry. That fits the phone budget by estimate, under the ADR-0002 §6 exception for pairing-based systems. The transparent hash-based system stays the migration target: hashing in it is cheap, but curves without an accelerator are not yet. Code and raw results: [`spikes/spk2-zk-proof`](../../spikes/spk2-zk-proof/README.md).
 
 ## Question and go criterion
 
@@ -151,11 +151,33 @@ Anchors can verify the 3–4 sub-proofs separately (about 15 kB each), so no rec
 
 The catch is ADR-0002: UltraHonk's soundness rests on pairings, which the advisory names, so it is not post-quantum sound. For the registration proof this is the case ADR-0002 §6 foresees: the hash-based system misses the budget, so a pairing-based one may be used, with system IDs on proofs, per-system registry roots and a planned migration. The risk is bounded, because π_reg protects soundness at registration time, not the privacy of past data. A future quantum attacker could forge registrations, but could not de-anonymize existing ones: UltraHonk proofs are zero-knowledge regardless of pairings.
 
+## Zero-knowledge mode in Plonky3
+
+The Plonky3 STARK measured above is not zero-knowledge: its Merkle leaves and FRI codewords leak trace data. On 2026-12-19 the same SHA-256 AIR, hashes and FRI parameters ran in Plonky3's hiding mode (`stark_zk`):
+- `MerkleTreeHidingMmcs`, which salts every leaf with 4 BabyBear elements (about 124 bits) from the OS RNG;
+- `HidingFriPcs` with 4 random codewords, which also commits the trace over a domain twice as large.
+
+Apple M2 Pro, all cores, median of 3 runs. Raw data: `results/stark-zk.jsonl`.
+
+| Compressions | FRI | Prove, plain → hiding | Peak RAM, plain → hiding | Proof, plain → hiding | Verify |
+|---|---|---|---|---|---|
+| 128 | blowup 4, 50 queries | 44 → 102 ms (2.3×) | 37 → 60 MB | 1.70 → 1.74 MB (+2 %) | 11 ms, unchanged |
+| 128 | blowup 16, 25 queries | 105 → 262 ms (2.5×) | 83 → 155 MB | 0.92 → 0.94 MB (+3 %) | 9 ms, unchanged |
+| 128 | blowup 2, 100 queries | 37 ms → **refused** | – | – | – |
+| 512 | blowup 2, 100 queries | 100 → 341 ms (3.4×) | 59 → 223 MB | 3.28 → 3.35 MB (+2 %) | 14 ms, unchanged |
+| 512 | blowup 4, 50 queries | 136 → 366 ms (2.7×) | 86 → 168 MB | 1.71 → 1.75 MB (+3 %) | 11 ms, unchanged |
+| 512 | blowup 16, 25 queries | 391 → 988 ms (2.5×) | 274 → 555 MB | 0.93 → 0.96 MB (+3 %) | 9 ms, unchanged |
+
+Three findings:
+- **Hiding costs 2.3–3.4 times the proving time and about twice the memory,** and almost nothing in proof size or verification. For the hashing part of π_reg that is still well under a second on the desktop, so hiding does not change the budget picture: the signature checks remain the problem.
+- **Small traces cannot be hidden at many queries.** At 128 rows and 100 queries the prover refuses with `HidingBudgetExceeded`: the random masks must be taller than the number of opened points (queries × opening points × extension degree) or they leak. A hidden trace must therefore be padded to a minimum height, or use fewer queries with a larger blowup. This matters for small circuits such as RLN, where padding sets the floor on proving time.
+- **The zkVM numbers above are not zero-knowledge either.** SP1 and RISC Zero's STARK receipts are hiding only after their Groth16 wrapping, which is pairing-based. A transparent zero-knowledge zkVM proof would pay a similar factor on top of the measured times.
+
 ## Open before the go decision
 
 1. **Take the CSCA signature off the phone.** A public registry of document signer certificates, checked once in the open, leaves only the document signer's signature in π_reg ([design note](spk2-dsc-registry.md)). For the EC path that is 16.1 M cycles down to about 0.25 M.
 2. **Dedicated signature circuits.** Build or adopt non-native big-integer and elliptic-curve AIRs for the curves in use, either in Plonky3 directly or as zkVM precompiles. Measure them against the published Noir/UltraHonk numbers (Rarimo: about 60 s for brainpoolP512r1 on Android). If no transparent option gets the worst curve near 60 s on the €150 phone, take the fallback below.
-3. **Hiding mode.** Plonky3's uni-stark as measured is not zero-knowledge. Rerun with the hiding FRI PCS and random trace padding, and record the overhead.
+3. **Hiding mode.** Measured for the SHA-256 AIR (above): 2.3–3.4× proving time and about 2× memory. Still open: the overhead on the signature circuits once they exist, the minimum padded height for RLN at the chosen query count, and a security review of the hiding parameters (salt size, number of random codewords).
 4. **Recursion on the phone.** Desktop recursion is measured above (about 220 kB, 1.6–2.6 times the base proving time). Phone time and the anchor's verification cost are still open.
 5. **Chaining.** Bind the compression rows into whole messages, with the outputs feeding the signature checks, through lookups or a permutation argument.
 6. **Devices.** Read NFC on Dutch and German ID cards and passports, and run on the three reference phones. This needs the device lab (P0.QA.3).
