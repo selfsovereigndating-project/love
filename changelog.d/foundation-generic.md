@@ -1,0 +1,1 @@
+- The plan's legal-risk row no longer names where the foundation is based.
