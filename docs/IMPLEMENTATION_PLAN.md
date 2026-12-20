@@ -1,7 +1,7 @@
 # Love: implementation plan
 
-> Companion to [PLAN.md](PLAN.md) (v0.7). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.6, 2026-12-16. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Companion to [PLAN.md](PLAN.md) (v0.8). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
+> Status: v0.8, 2026-12-20. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -13,7 +13,7 @@ Each task has an ID `P<phase>.<workstream>.<n>` (for example `P1.NET.3`). In eve
 - **Size:** S ≤ 2 volunteer-weeks, M ≤ 6, L ≤ 12, XL means split it before starting. One volunteer-week is about 10 hours.
 - **Done when:** a check that can be verified. Each one ends in a merged PR, a test in CI, or a published measurement.
 
-Tasks map one-to-one onto issues in the tracker. Milestones map onto phases. Epics map onto workstreams.
+Tasks map one-to-one onto issues in the tracker. Milestones map onto phases except for milestone 6, which groups the Web testnet subset across phases (§7). Epics map onto workstreams.
 
 ### 0.2 Workstreams
 | Code | Workstream | Lead role (PLAN §13.4) |
@@ -85,7 +85,7 @@ love/
 
 ## 1. Phase 0 · Foundations and spikes (M0–M3)
 
-**Goal:** a legal home, a working contributor setup, and **measured answers** to the seven riskiest technical questions before anyone writes production code.
+**Goal:** a legal home, a working contributor setup, and **measured answers** to the nine riskiest technical questions before anyone writes production code.
 **Demo at the end:** a public "spike report" with numbers, plus a recorded walkthrough of each prototype.
 
 ### P0.GOV: foundation and community
@@ -163,7 +163,7 @@ Each spike is sized M (≤ 6 volunteer-weeks), runs in parallel with the others,
 
 ## 2. Phase 1 · Protocol core and SDK alpha (M3–M12)
 
-**Goal:** a working, verifiable protocol with no app: identities, connectivity, personhood, discovery, likes, chat and call signalling, usable from the CLI and the Tier 1 SDKs.
+**Goal:** a working, verifiable protocol and a browser testnet client: identities, connectivity, personhood, discovery, likes, chat and call signalling, usable from the CLI and the Tier 1 SDKs.
 **Demo at the end:** two laptops behind different NATs find each other, verify with real ID cards (and, on a devnet, with synthetic identities and no card), see each other's stubs, unlock locked media, match, chat and call, **with no server anywhere**. Shadow passes at 10 k nodes.
 
 **Build order (critical path):** DATA → (ID ∥ NET) → ZK → (DISC ∥ MSG) → SDK. Work in parallel wherever **Needs** allows.
@@ -197,7 +197,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid SecP384r1MLKEM1024 key exchange on every transport, tunnelled inside WebTransport and WebRTC carriers for browsers; TCP/TLS + WebSocket fallback on 443 with the same key exchange; negative tests that no Love traffic flows before the inner handshake and that native clients refuse the browser transports | DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering any group other than SecP384r1MLKEM1024 is refused on every transport; no Love bytes flow on a browser carrier before the inner handshake; native clients refuse the browser transports |
+| P1.NET.1 | QUIC transport with composite node keys bound to TLS raw public keys and hybrid SecP384r1MLKEM1024 key exchange on every transport, tunnelled inside WebTransport and WebRTC carriers for browsers; TCP/TLS + WebSocket fallback on 443 with the same key exchange; negative tests that no Love traffic flows before the inner handshake and that native clients refuse the browser transports | P0.SPK.1, DATA.2 | M | connects in all NAT-lab topologies with relay; a peer offering any group other than SecP384r1MLKEM1024 is refused on every transport; no Love bytes flow on a browser carrier before the inner handshake; native clients refuse the browser transports |
 | P1.NET.2 | Kademlia DHT with S/Kademlia disjoint lookups and IP/ASN diversity limits; phones run client mode only | NET.1 | L | eclipse scenario in Shadow fails to isolate target |
 | P1.NET.3 | Connectivity ladder: mDNS, UPnP/NAT-PMP/PCP, IPv6, AutoNAT, hole punching (DCUtR-style), bounded hard-NAT port probing, relay v2; path upgrade from relayed to direct | NET.1 | L | NAT-lab matrix: 100 % reachability; direct rate logged per topology |
 | P1.NET.4 | Endpoint records (signed, TTL ≤ 1 h) published in the DHT; Mainline DHT (pkarr-style) fallback publication | NET.2, ID.2 | M | resolve a peer with Kademlia disabled |
@@ -206,8 +206,8 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.NET.7 | Backoff and admission control: jittered exponential reconnects, per-IP limits, QUIC retry tokens, load shedding order (mailboxes before discovery) | NET.1 | M | Skype-2007 storm scenario (50 % reconnect in 60 s) recovers in Shadow |
 | P1.NET.8 | Two-hop publish path for stubs (PLAN §11.1) | NET.3 | S | destination anchor never sees publisher IP (test) |
 | P1.NET.9 | Browser transports: WebTransport with certificate hashes to anchors; WebRTC to peers | NET.1 | M | browser node syncs from an anchor without any domain or CA |
-| P1.NET.10 | Networks (LP-33): genesis record, network ID in protocol IDs, ALPN, DHT keys, COSE headers, registry and nullifier scopes; per-network bootstrap lists; mainnet genesis compiled in | NET.1, DATA.3 | M | replay tests: every record type signed on one network fails on another; mainnet client rejects test trust lists and dev keys |
-| P1.NET.11 | Devnets: create a network and a QR invite; LAN-only bootstrap; genesis flag `anchors: any` lets phones take anchor roles | NET.10, NET.5, NET.6 | M | two phones in airplane mode on one Wi-Fi match, chat and call with no other node |
+| P1.NET.10 | Networks (LP-33): genesis record, network ID in protocol IDs, ALPN, DHT keys, COSE headers, registry and nullifier scopes; per-network bootstrap lists; signed registration, epoch and budget policy (§7); mainnet genesis compiled in | NET.1, DATA.3 | M | replay tests: every record type signed on one network fails on another; mainnet rejects test trust lists, dev keys, mock mode and fast registry epochs |
+| P1.NET.11 | Devnets: create a network and a QR invite; LAN-only bootstrap; genesis flag `anchors: any` lets phones take anchor roles | NET.10, NET.5, NET.6 | M | two nodes on one offline LAN join by QR, discover each other and serve anchor roles without any external node; phone match, chat and call tested in QA.5 |
 
 ### P1.ZK: personhood, binding, budgets (LP-31, LP-32)
 | ID | Task | Needs | Size | Done when |
@@ -215,14 +215,14 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.ZK.1 | NFC document reading: MRZ OCR or typed CAN, PACE/BAC, read SOD, DG1, DG2 on iOS and Android | P0.SPK.2 | M | reads the spike's ID cards and passports (brainpool, RSA and NIST-curve issuers) in device lab |
 | P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format; each issuer certificate's algorithm and curve recorded; suspension of a curve or an issuer | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected; documents on a suspended curve fail registration |
 | P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C, issuing certificate revealed only above the K threshold, otherwise "other") from SPK.2 choice; submission through a relay | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain, suspended curve) fail; below K the issuer is never revealed |
-| P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots, final at two thirds of the anchors in genesis or policy (LP-31); expiry of entries by issuer certificate | DATA.6, NET.2, ZK.3 (mock proofs until it lands) | L | same root on 100 anchors in Shadow after shuffled arrival; revoking an issuer certificate expires exactly its entries |
-| P1.ZK.5 | Binding proof π_bind (membership in the whole registry + N_bind, signal = AID), against a final root at least three epochs newer than the registration | ZK.4 | M | one N_bind → one active card enforced by anchors; a bind to a too-recent root is refused |
+| P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots (15 seconds on mock networks), final at two thirds of the anchors in genesis or policy (LP-31); expiry of entries by issuer certificate. Use mock registration until QA.5 integrates real proofs | DATA.6, NET.2, NET.10, ZK.11 | L | same root on 100 anchors in Shadow after shuffled arrival; revoking an issuer certificate expires exactly its entries |
+| P1.ZK.5 | Binding proof π_bind (membership in the whole registry + N_bind, signal = AID), against a final root at least three epochs newer than the registration | ZK.4 | M | one N_bind → one active card enforced by anchors; both epoch lengths reject pending roots and roots fewer than three epochs newer |
 | P1.ZK.6 | RLN: per-scope epochs, message indices, share reveal, secret recovery on overspend, 30-day suspension; device partitioning of indices | ZK.4 | L | double-spend in test recovers the secret and suspends; partitioned devices never collide |
 | P1.ZK.7 | Prover service on device: background proving, precompute while charging, batching, progress events | ZK.3, ZK.6 | M | registration proving runs while onboarding continues (event stream) |
 | P1.ZK.8 | On-device face match selfie vs DG2 (local model, client-attested result) | ZK.1 | M | false-accept / false-reject rates measured and documented |
-| P1.ZK.9 | Signed-budget fallback (PLAN §8.4) behind a flag | ZK.6 | S | works when RLN proving is disabled |
+| P1.ZK.9 | Signed per-identity budgets (PLAN §8.4), enforced by anchors under signed genesis policy independently of RLN | NET.10, ZK.5 | S | likes and roses respect quotas across anchors with RLN disabled; replay, overspend, wrong network and wrong scope fail; fast registry epochs never refill a budget |
 | P1.ZK.10 | Development proving keys for testnet (single-party setup if Groth16, clearly marked insecure); key-rotation path for the production ceremony (P3.SEC.7) | ZK.3, ZK.5, ZK.6 | S | testnet runs on dev keys; clients refuse dev keys on a production network ID |
-| P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 (ZK.3 for real proofs) | M | a fresh install registers in ≤ 2 s plus proving time, with no NFC; the same circuit accepts real and synthetic documents, each only on its own network |
+| P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 | M | fresh install creates a synthetic document and mock registration request in ≤ 2 s without NFC; under-18 dates and mainnet mock requests fail; finality timed separately in APP.1 |
 | P1.ZK.12 | Periodic re-proof against the current trust list for entries grouped as "other" (PLAN §8.3) | ZK.3, ZK.4, ZK.7 | M | an entry whose issuer is suspended loses its active status after the next re-proof round; re-proof runs in the background |
 | P1.ZK.13 | Document-signer snapshot (LP-31 §5, LP-33 §7): build it from the ICAO PKD and national publications; revocation set and suspension list in the trust-list state; root recomputation and leaf checks on every client and anchor; known and unknown chain paths with the hiding commitment, the acceptance window and the sticky cover bit | ZK.2, ZK.3 | L | a client rejects a state with a bad leaf or root; a revoked DSC key, a suspended issuer and a suspended CSCA or DSC curve each fail on both paths, from the first epoch whose reference state includes the change, also when the proof names the previous state's roots inside the grace period; a proof naming previous roots is rejected after a CSCA or leaf removal; records naming a started epoch are dropped; anchors agree on each epoch's reference state; two proofs under one DSC carry unlinkable commitments; the cover bit survives re-proof |
 
@@ -245,7 +245,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.MSG.1 | Mailbox placement (rendezvous hashing over shard anchors) and store-and-forward with acks, TTL 30 days, padding buckets (2/8/32/128 KB) | NET.4, DISC.3 | M | delivery survives the target being offline 7 days |
-| P1.MSG.2 | Intro inbox accepting only sealed likes/roses with valid RLN proofs | MSG.1, ZK.6 | M | spam without proof rejected at the anchor |
+| P1.MSG.2 | Intro inbox for sealed likes and roses under the network budget policy | MSG.1, ZK.9 | M | mock anchors accept valid signed allowances only; missing, replayed, overspent or wrong-mode submissions fail; RLN path tested in QA.5 |
 | P1.MSG.3 | Sealed like envelope (HPKE, liker AID, stub ref, KeyPackage, rose flag) and local mutual detection; match-confirm with MLS Welcome | MSG.2, MSG.4 | M | match forms in either order of likes |
 | P1.MSG.4 | `love-chat`: OpenMLS groups of both people's devices; post-quantum hybrid ciphersuite only (ML-KEM-1024 + P-384, ML-DSA-65), private-use codepoint from genesis until IETF assignment, migration by group re-creation; no classical fallback | DATA.2, ID.2 | L | add/remove device keeps history going; interop test across two implementations' vectors; a group migrates codepoints without losing history |
 | P1.MSG.5 | Conversation inboxes: rotating addresses from MLS exporter, write capabilities, revocation on unmatch | MSG.1, MSG.4 | M | revoked partner cannot write (test) |
@@ -254,17 +254,18 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.MSG.8 | Push capabilities: registration with gateway, encrypted hand-off to mailbox anchors, wake calls | MSG.1, OPS.1 | M | gateway logs show no identity or content |
 | P1.MSG.9 | `love-call`: Rust WebRTC stack from SPK.7; SFrame end-to-end media encryption keyed from MLS; call signalling inside MLS; ICE with anchors as STUN/TURN; TURN service in `loved` with its own caps, credentials issued for RLN proofs in the call scope; signed call-setup records | MSG.4, NET.3, NET.6, ZK.6 | L | CLI-to-CLI audio/video call across two NATs; a relay sees only SFrame ciphertext |
 | P1.MSG.10 | Partner links (co-signed records, revocation) and "together" / "friends" beacons with RLN | DISC.2, ZK.6 | M | counter counts unique people; forged links rejected |
-| P1.MSG.11 | Blind matching from SPK.8: likes as encrypted values that open only on a mutual match; committee or two-party flow behind a flag until audited; falls back to P1.MSG.3 if SPK.8 named its fallback | SPK.8, MSG.3, ZK.6 | L | an instrumented modified client cannot tell whether a non-mutual like exists (test); match forms in either order; ≤ 2 s added p95 |
+| P1.MSG.11 | Blind matching from SPK.8: likes as encrypted values that open only on a mutual match; committee or two-party flow behind a flag until audited; falls back to P1.MSG.3 if SPK.8 named its fallback | P0.SPK.8, MSG.3, ZK.6 | L | an instrumented modified client cannot tell whether a non-mutual like exists (test); match forms in either order; ≤ 2 s added p95 |
 
-### P1.OPS, P1.APP and P1.SDK
+### P1.OPS, P1.APP, P1.SAFE and P1.SDK
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
 | P1.OPS.1 | Push gateway service (stateless, APNs incl. VoIP, FCM, UnifiedPush), batching and cover pushes | P0.SPK.6 | M | deployed by 2 independent operators |
 | P1.OPS.2 | `loved` daemon: home-node and anchor modes, config file, metrics endpoint (local only), systemd/rc.d/launchd units | NET.6 | M | runs on Linux, macOS, Windows, FreeBSD, OpenBSD, Raspberry Pi |
 | P1.OPS.3 | `lovectl`: identity, verify (phone-assisted NFC or a USB PC/SC reader), stubs, likes, chat, call, anchor admin | OPS.2, ZK.7 | M | Phase 1 demo runs fully on `lovectl` |
-| P1.OPS.5 | OCI image of `loved` and an Umbrel community app for testnet anchors (the minimal part of P3.OPS.4 and P3.OPS.5, moved up for the web testnet MVP): multi-arch image pinned by digest; anchor opt-in, caps from NET.6, an explicit QUIC/UDP port; serves the web testnet client | OPS.2, P0.SPK.9 | M | installs on a clean Umbrel (amd64 and arm64) and joins the public testnet as an anchor |
-| P1.APP.1 | Web testnet client (the MVP form of P2.APP.17 and P2.APP.18, browser only): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys; synthetic onboarding through SPEC.2; deck, like, match and chat; TEST stamps on every screen; UI stack per P0.SPK.5 | SPEC.2, NET.9, NET.11, ZK.11, DISC.5, MSG.5 | L | two fresh browsers on the public testnet reach a match and chat in ≤ 3 min with Umbrel anchors only |
-| P1.OPS.4 | Public testnet with synthetic identities (PLAN §3.11): ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors), registration throttling per IP and epoch, a new genesis every 90 days announced 7 days ahead; status page fed by opt-in health beacons | OPS.2 | M | testnet up 30 days, ≥ 99 % anchor availability in aggregate |
+| P1.OPS.5 | OCI image of `loved` and an Umbrel community app for testnet anchors (the minimal part of P3.OPS.4 and P3.OPS.5, moved up for the web testnet MVP): multi-arch image pinned by digest; anchor opt-in, caps from NET.6, an explicit QUIC/UDP port; serves the web testnet client via the community store | OPS.2, P0.SPK.9, NET.10 | M | clean amd64 and arm64 installs serve the client and join the staging network as opt-in anchors, or as home nodes on the documented §7 fallback |
+| P1.SAFE.1 | Public testnet safeguards for text chat (PLAN §3.11, LP-60): block, unmatch, revoke writes, report selected signed messages with consent, staffed labeler with signed labels, reasons, expiry and appeal | DISC.9, MSG.3, MSG.5 | L | two-client test stops contact immediately, rejects later writes and forged reports, delivers a report to a moderator and hides a flagged card until label expiry or successful appeal |
+| P1.APP.1 | Web testnet client (the MVP form of P2.APP.17 and P2.APP.18, browser only): WASM core in a Web Worker, OPFS/IndexedDB, non-extractable WebCrypto keys; synthetic onboarding through SPEC.2; deck, like, match and chat; TEST stamps on every screen; UI stack per P0.SPK.5 | P0.SPK.5, SPEC.2, NET.9, NET.11, ZK.11, DISC.5, DISC.9, MSG.3, MSG.5, SAFE.1 | L | two fresh browsers on the public testnet match and exchange a message in ≤ 3 min from launch including binding on the §7 deployment path; first-run warning, budget privacy notice, read-only names, TEST markings and safety controls pass UI tests |
+| P1.OPS.4 | Public testnet with synthetic identities (PLAN §3.11): ≈ 20 anchors (campus with IT consent, contributors' home nodes, 2 foundation anchors), registration throttling per IP and epoch with proof of work under load, a new genesis every 90 days announced 7 days ahead; status page fed by opt-in health beacons | OPS.2, OPS.5, NET.10, ZK.11, SAFE.1, QA.4 | M | before public access verify moderation coverage, throttling under load, reset notice and isolation on staging; publish ≥ 99% aggregate anchor availability over 30 consecutive days on the public network |
 | P1.SDK.1 | `love-node` public API (async, event streams, errors as typed enums) and API review; drafts start at M6 so the app can mock it | DISC.5, MSG.5, ZK.7 | M | API freeze for alpha |
 | P1.SDK.2 | Bindings Tier 1 (PLAN §10.2): Rust (native), Swift, Kotlin, Dart (flutter_rust_bridge), TypeScript (wasm + napi-rs), Python (UniFFI/PyO3), C/C++ (cbindgen) | SDK.1 | L | the same sample app (create → verify → like → chat) runs in all 7 languages |
 | P1.SDK.3 | Packaging: crates.io, SwiftPM/XCFramework, Maven, pub.dev, npm `@loveprotocol/*`, PyPI wheels, C headers | SDK.2 | M | install-and-run docs tested on clean machines |
@@ -276,11 +277,13 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.QA.1 | Shadow scenarios: churn, NAT mix, partition, eclipse, 10 k nodes running real `loved` | NET.*, MSG.1 | L | all scenarios in nightly; 10 k pass |
 | P1.QA.2 | Interop harness: implementation × platform × NAT topology; vectors for every LP; signed conformance report format | P0.SPEC.3 | M | nightly report published |
 | P1.QA.3 | Fuzz targets for every decoder and state machine (KEL, registry, RLN, MLS envelope, stubs) | — | M | ≥ 30 targets, corpus shared |
-| P1.QA.4 | End-to-end tests on throwaway devnets with synthetic identities: create → register → publish → like → match → chat → call, on every PR | NET.11, ZK.11 | M | suite green in CI on every Tier 1 platform; no test needs a real document |
+| P1.QA.4 | Browser MVP on throwaway mock devnets on every PR, using the APP.1 build before public rollout | NET.11, SPEC.2, ZK.5, ZK.9, DISC.5, DISC.9, MSG.3, MSG.5, SAFE.1, NET.9, P0.SPK.5 | M | two clean browser profiles register, publish, like, match, chat, block and report; negative isolation tests and TEST markings pass in CI without NFC or calls |
+| P1.QA.5 | Full Phase 1 integration beyond the MVP: real registration verifier, synthetic documents, RLN inbox enforcement and calls on throwaway devnets | QA.4, ZK.3, ZK.6, ZK.10, MSG.9 | M | circuit accepts real and synthetic fixtures only on their own networks; RLN inbox rejects missing proofs and signed-budget substitution; create → register → publish → like → match → chat → call passes on every PR across Tier 1 without physical IDs; two phones repeat offline on one Wi-Fi in the device lab |
 | P1.SPEC.1 | Bring LP-10…53, 60, 70 to "draft" with vectors | per workstream | L | all drafts merged; vectors run in CI |
 | P1.SPEC.2 | Testnet-only browser sign-up: on a network whose genesis sets `registration: mock`, a browser may create an identity with a synthetic document instead of joining as a device linked from a phone (P2.APP.17); LP-33 gains the genesis flag and the threat model the residual risk | NET.10, ZK.11 | S | vectors in LP-33; a mainnet genesis rejects browser sign-up (negative test); threat model updated |
 
 ### Phase 1 exit gate
+- [ ] Web testnet MVP gate (§7) and full QA.5 suite both pass.
 - [ ] Phase 1 demo recorded and reproducible by an outside contributor from the docs.
 - [ ] Shadow 10 k nodes: delivery ≥ 99.9 % in 24 h; Skype-2007 storm recovered.
 - [ ] NAT lab: 100 % reachability; direct rates published.
@@ -462,7 +465,24 @@ flowchart LR
 
 **Longest chain:** spikes → records → identity → registry + RLN → locked media + mailboxes → SDK → app deck and chat → alpha → audits → beta. The ZK registration circuit (P1.ZK.3, and with Groth16 the ceremony P3.SEC.7 between audit #1 and beta) and the call stack (P1.MSG.9 → P2.APP.8) are the items most likely to slip. Start both as early as their Needs allow, with a dedicated pair of contributors each.
 
-**Web testnet MVP (milestone "Web testnet MVP", target M12).** A browser client on the public testnet with Umbrel anchors comes before the native app: SPK.1, SPK.5, SPK.9 → DATA.1–3, 6 → ID.1, 2, 9 and SPEC.2 → NET.1, 2, 4–6, 9–11 → ZK.4, 5, 11 (mock proofs) with ZK.9 signed budgets instead of RLN → DISC.1–5, 9 → MSG.1–5 → OPS.2, OPS.5, APP.1 → OPS.4 and QA.4. NFC, the registration circuit, RLN, locked media, push, calls and the native apps follow it and keep their phases.
+### 7.1 Web testnet MVP (milestone 6, target M12)
+
+The following groups cover the milestone. APP.1 supplies a staging build for OPS.5 and QA.4 as soon as its UI tests pass. Only the public measurement requires the live network. Run independent tasks in parallel according to **Needs**. Unprefixed tasks here belong to Phase 1.
+
+1. P0.SPK.1, P0.SPK.5 and P0.SPK.9. DATA.1–3 and DATA.6, ID.1–2 and ID.9, ZK.2 and DISC.1 supply the foundations.
+2. NET.1–6 and NET.9–11 provide connectivity, anchor roles and network isolation. NET.10 → ZK.11 → SPEC.2 enables browser sign-up.
+3. ZK.11 → ZK.4 → ZK.5 → ZK.9. The signed mock genesis selects 15-second registry epochs, three-epoch delayed binding to a final root and signed budgets (PLAN §8.5). No change to mainnet or budget windows.
+4. DISC.2–5 and DISC.9, MSG.1–5, then SAFE.1. Build APP.1 and package OPS.2 and OPS.5 for staging.
+5. QA.4 tests the browser build before public access. OPS.4 opens the network after staging passes. Measure APP.1 on that network while OPS.4 collects availability. Neither task waits for the other's final measurement to begin.
+
+**MVP exit gate** (PLAN §16.1)
+- [ ] Publish the P0.SPK.9 report. Use Umbrel anchors only for the browser demo unless the report documents failed reachability and selects hosted anchors with Umbrel home nodes. Test both Umbrel architectures on the selected path. Official store submission stays in P4.OPS.3.
+- [ ] Before opening registration, pass QA.4, SAFE.1 and the OPS.4 staging checks, including mainnet rejection of test credentials and browser sign-up.
+- [ ] Record the selected path and the APP.1 public demo from fresh launch to exchanged chat in ≤ 3 minutes. Publish the OPS.4 30-day availability report for about 20 anchors at ≥ 99% aggregate availability.
+
+NFC, real registration proofs, RLN, locked media, push, calls and native apps retain their full phase requirements. QA.5 covers the deferred proof and call integration. P1.MSG.7 and P2.SAFE.1–2 extend the MVP safeguards to locked media, subscriptions and call evidence.
+
+### 7.2 Parallel work
 
 **Parallel from day one:** GOV, UX research, NAT lab, design system, scam copilot, nudity shield, docs.
 
@@ -490,14 +510,14 @@ Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-we
 
 | Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
 |---|---|---|---|---|
-| P0 (incl. 9 spikes) | 31 | 88 | 13 weeks | ≈ 7 |
-| P1 | 69 | 324 | 39 weeks | ≈ 8.5 |
-| P2 | 31 | 150 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
-| P3 | 26 | 120 | 35 weeks | ≈ 3.5 |
-| P4 | 9 | 25 | ≈ 17 weeks | ≈ 1.5 |
-| **Total** | **164** | **≈ 694** | | |
+| P0 (incl. 9 spikes) | 37 | 108 | 13 weeks | ≈ 8.3 |
+| P1 | 80 | 372 | 39 weeks | ≈ 9.5 |
+| P2 | 33 | 154.5 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
+| P3 | 27 | 125.5 | 35 weeks | ≈ 3.6 |
+| P4 | 10 | 25 | ≈ 17 weeks | ≈ 1.5 |
+| **Total** | **187** | **785** | | |
 
-**The target stays 24–30 months to 1.0.** Holding it takes about 8 volunteer-weeks per calendar week in Phase 1 and up to 12 while Phase 2 overlaps it, so **about 8–12 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
+**The target stays 24–30 months to 1.0.** Holding it takes about 9.5 volunteer-weeks per calendar week in Phase 1 and 13.5 while Phase 2 overlaps it, so **about 10–14 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
 
 How the target is protected:
 - **Staffing check at every gate.** Compare the active contributors and measured velocity with the next phase's "needed per calendar week". A shortfall triggers recruiting (grant milestone, thesis topics, hack weekend) before the phase starts, not halfway through.
@@ -539,3 +559,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-16 · v0.5 · no specific launch city or named partner institutions: tasks refer to "the launch city", chosen by the criteria in PLAN §16.4, and to review partners by expertise.
 - 2026-12-16 · v0.6 · cryptography after the NSA advisory ([ADR-0002](adr/0002-crypto-agility-and-post-quantum.md), PLAN v0.7): P0.SEC.4 settles the ADR; SPK.2 adds a transparent hash-based candidate and post-quantum soundness; composite signatures and hybrid key exchange in DATA.2, ID.1, ID.3, ID.4, ID.8, NET.1, MSG.4; issuer disclosure, finality and delayed binding in ZK.2–ZK.5; SFrame and RLN TURN credentials in MSG.9; new padding buckets (MSG.1) and stub-sync ceiling (DISC.5); new tasks DATA.7 (algorithm registry), ZK.12 (periodic re-proof) and DISC.11 (stub-size measurement).
 - 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path; §8.1 counts the new tasks.
+- 2026-12-20 · v0.8 · Separate the Web testnet exit from full Phase 1 integration, add SAFE.1 and QA.5 in Phase 1, reconcile dependencies and recount capacity.

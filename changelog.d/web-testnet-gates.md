@@ -1,0 +1,1 @@
+The web testnet plan now defines the browser demo, public safety checks, deployment fallback and availability target separately from the full Phase 1 proof and call tests. Both plans use updated staffing estimates.
