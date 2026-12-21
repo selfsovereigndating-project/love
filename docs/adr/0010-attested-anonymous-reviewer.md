@@ -26,9 +26,9 @@ Signatures use SSH signatures with the namespace `love-review-statement@v1` for 
 
 Further rules:
 
-3. **Not for cryptographic review.** Reviews that LP-1 R19 requires (cryptographic constructions, by someone with cryptographic expertise) are excluded: they need an identified reviewer.
+3. **Out of scope.** Excluded, because they need an identified reviewer: reviews that LP-1 R19 requires (cryptographic constructions, by someone with cryptographic expertise); reviews of files protected by CODEOWNERS other than the threat model, including docs/quality.md, docs/governance.md, the gate files and the review-rule ADRs; and the two approvals that docs/quality.md §1.4 asks for on protected code.
 4. The maintainer may not attest, sign for, or choose the key of an anonymous reviewer.
-5. **Separate changes.** This rule, and any later change to it, lands on its own; a review is recorded under it only in a later pull request, so no change both loosens the gate and uses it.
+5. **Separate changes.** This rule, and any later change to it, lands on its own, after its comment window. No review counts under it until it is accepted and merged; a review is recorded in a later pull request, so no change both loosens the gate and uses it.
 
 ## Alternatives considered
 
@@ -43,6 +43,7 @@ Further rules:
 - **The attester carries the trust.** A dishonest or careless attester defeats the rule; naming them, a signed attestation and the exclusion of people tied to the maintainer make that accountable, not impossible.
 - Finding an attester is now on the critical path for an anonymous review; a finished review waits until one signs.
 - **The maintainer accepts this rule alone,** as every ADR so far; while there is one maintainer, no second person approves a governance change. Because it moves power over review, it is announced publicly and stays open for at least 14 days before it is accepted, as docs/governance.md asks of such changes. Rule 5 keeps its acceptance apart from its first use, and the file is protected by CODEOWNERS, so changes to it go through the interim security review.
+- **Known gaps:** an attester with an established pseudonymous identity is weaker than one under a legal name; naming an attester may hint at the reviewer's social circle, so reviewers should choose attesters with that in mind.
 - We owe: the statement and attestation files with their signatures beside each anonymous review that counts. No tool checks them yet; a verification script in CI is a follow-up.
 
 ## Revisit when
