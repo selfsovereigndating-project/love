@@ -1,0 +1,1 @@
+The threat model gains a tree for the web client (WEB): script injection, browser extensions, key storage, a compromised origin or service worker, and direct browser registration, with open item O10 for web hardening.
