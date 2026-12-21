@@ -14,11 +14,15 @@ pre-commit:
     dart-format:
       root: "app/"
       glob: "*.dart"
-      run: dart format --output=none --set-exit-if-changed lib test integration_test
+      # Under `git commit` git exports GIT_DIR and GIT_INDEX_FILE. The dart
+      # and flutter wrappers read the SDK's own version with git, would see
+      # this repository instead and rebuild the tool as 0.0.0-unknown, which
+      # breaks package resolution. Both Dart hooks clear those variables.
+      run: env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE dart format --output=none --set-exit-if-changed lib test integration_test
     dart-analyze:
       root: "app/"
       glob: "*.dart"
-      run: flutter analyze --fatal-infos
+      run: env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE flutter analyze --fatal-infos
 commit-msg:
   commands:
     signoff:
