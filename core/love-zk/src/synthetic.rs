@@ -80,7 +80,7 @@ impl Date {
     /// The date of a timestamp, in UTC.
     #[must_use]
     pub fn of(t: Timestamp) -> Self {
-        Self::from_days(i64::try_from(t / 86_400).unwrap_or(i64::MAX / 2))
+        Self::from_days(i64::try_from(t / 86_400).unwrap_or_default())
     }
 
     /// Midnight UTC at the start of this date; 0 for dates before 1970.
@@ -456,12 +456,9 @@ pub fn check_digit(field: &str) -> char {
         .bytes()
         .zip([7u32, 3, 1].iter().cycle())
         .map(|(b, w)| {
-            let v = match b {
-                b'0'..=b'9' => u32::from(b - b'0'),
-                b'A'..=b'Z' => u32::from(b - b'A') + 10,
-                _ => 0,
-            };
-            v * w
+            // 0 to 9 for digits, 10 to 35 for letters, 0 for filler.
+            let v = ALPHABET.iter().position(|c| *c == b).unwrap_or(0);
+            u32::try_from(v).unwrap_or(0) * w
         })
         .sum();
     char::from(b'0' + u8::try_from(sum % 10).unwrap_or(0))
@@ -574,7 +571,8 @@ pub fn issue(
     p256(dsc)?;
     let point = dsc.public_key();
     let r = blake3(&point);
-    let serial = [&[(r[0] & 0x3f) | 0x40], &r[1..8]].concat();
+    // A leading 0x40 keeps the INTEGER positive and minimal.
+    let serial = [&[0x40], &r[..8]].concat();
     let number: String = r[8..17]
         .iter()
         .map(|b| char::from(ALPHABET[usize::from(*b) % 36]))

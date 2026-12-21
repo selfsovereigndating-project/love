@@ -205,6 +205,20 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
 }
 
 #[test]
+fn a_document_is_fixed_by_its_signer_key() {
+    // spec: LP-31-R14
+    let dsc = SoftwareEcdsa::from_scalar(Curve::P256, &[7; 32]).unwrap();
+    let a = synthetic::issue(&csca(), &dsc, "Doe", "Jo", date(1990, 1, 2), NOW).unwrap();
+    let b = synthetic::issue(&csca(), &dsc, "Doe", "Jo", date(1990, 1, 2), NOW).unwrap();
+    assert_eq!(a.doc.number, "48E2OWGYO");
+    assert_eq!(a.dsc, b.dsc, "the DSC certificate is deterministic");
+    let cert = x509_cert::Certificate::from_der(&a.dsc).unwrap();
+    let serial = cert.tbs_certificate().serial_number().as_bytes().to_vec();
+    assert_eq!(serial[0], 0x40);
+    assert_eq!(serial.len(), 9);
+}
+
+#[test]
 fn issuing_refuses_bad_dates_minors_and_empty_names() {
     // spec: LP-31-R14
     let issue = |b| issue_by(&csca(), "Doe", "Jo", b, NOW).map(|_| ());
@@ -213,6 +227,8 @@ fn issuing_refuses_bad_dates_minors_and_empty_names() {
     assert_eq!(issue(date(2001, 1, 0)), Err(IssueError::BirthDate));
     assert_eq!(issue(date(1899, 1, 1)), Err(IssueError::BirthDate));
     assert_eq!(issue(date(2027, 1, 1)), Err(IssueError::BirthDate));
+    assert_eq!(issue(date(2026, 12, 21)), Err(IssueError::Underage));
+    assert_eq!(issue(date(2026, 12, 20)), Err(IssueError::Underage));
     // 18 today is enough; a day short is not.
     assert_eq!(issue(date(2008, 12, 21)), Ok(()));
     assert_eq!(issue(date(2008, 12, 22)), Err(IssueError::Underage));
@@ -378,7 +394,30 @@ fn verification_refuses_anything_off_the_chain() {
     let mut r = reg.clone();
     r.n_doc = [0; 32];
     assert_eq!(v(&r), Err(MockError::NDoc));
+}
 
+#[test]
+fn birth_years_read_in_the_right_century() {
+    // spec: LP-31-R16
+    let net = testnet();
+    let v = |r: &Registration| synthetic::verify(&net, r, NOW);
+    // Two-digit birth years after this year's are in the last century.
+    let old = synthetic::issue(
+        &csca(),
+        &SoftwareEcdsa::generate(Curve::P256).unwrap(),
+        "Doe",
+        "Jo",
+        date(1918, 5, 5),
+        date(2013, 1, 1).timestamp(),
+    )
+    .unwrap();
+    let r = mock(&net, &old);
+    assert_eq!(
+        synthetic::verify(&net, &r, date(2014, 1, 1).timestamp())
+            .unwrap()
+            .birth,
+        date(1918, 5, 5)
+    );
     // A birth year in this century reads as such.
     let young = issue_by(&csca(), "Doe", "Jo", date(2005, 3, 4), NOW).unwrap();
     assert_eq!(v(&mock(&net, &young)).unwrap().birth, date(2005, 3, 4));
