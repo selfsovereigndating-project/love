@@ -232,7 +232,11 @@ pub(crate) fn open_with(bundle: &[u8], allow_placeholder: bool) -> Result<Networ
     if kind == Kind::Mainnet && crate::mainnet::id().ok() != Some(id) {
         return Err(NetworkError::ForeignMainnet);
     }
-    if kind == Kind::Mainnet && crate::mainnet::IS_PLACEHOLDER && !allow_placeholder {
+    // `IS_PLACEHOLDER` is a constant, so a `&&` on it has a side that never
+    // runs, and branch coverage counted it only in some builds (#311). The
+    // non-short-circuit `&` makes it one condition: refused while a
+    // placeholder is built in and not allowed.
+    if kind == Kind::Mainnet && (!allow_placeholder & crate::mainnet::IS_PLACEHOLDER) {
         return Err(NetworkError::Placeholder);
     }
     let by = |k: &&love_proto::records::CompositeKey| {
