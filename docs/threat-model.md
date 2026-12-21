@@ -43,6 +43,7 @@ Each leaf has an ID, such as `SCR.2.1`, and ends with one of:
 4. **Anchor ↔ push gateway ↔ platform push.** The gateway and Apple, Google or the browser vendor see tokens, capabilities and timing only (PLAN §9.6).
 5. **Release and policy signers ↔ everyone.** Releases, CSCA trust-list updates and network policy are threshold-signed; this is the most concentrated trust in the system (PLAN §11.3).
 6. **Issuing state ↔ registry.** The state could always recognise its own documents; the design keeps it from learning which profile a registration became (PLAN §8.3).
+7. **Web client ↔ browser and origin.** The browser, its extensions and the origin serving the bundle can all run code beside the client; the client trusts only a bundle whose signature and hash check out (PLAN §10.5).
 
 ## Attack trees
 
@@ -243,6 +244,20 @@ Goal: learn individual people's telemetry, or skew the published numbers. (Added
 - **TEL.3** Single someone out with a tiny batch → **mitigated:** a minimum batch of 1,000 reports per aggregate (LP-70).
 - **TEL.4** Telemetry turned on by default or by a dark pattern → **mitigated:** opt-in only, by the charter (PLAN §1.3, §15).
 
+### WEB: attacks on the web client
+
+Goal: read keys, chats or matches, or act as the user, through the browser the web client runs in. The Web testnet MVP is browser-only (PLAN §3.11, P1.APP.1), so this is the first client most testers use. Compromise of the operating system stays out of scope; the browser, its extensions and the origin that serves the client are in scope.
+
+- **WEB.1** Run script in the client's origin through injected content (a profile text, name, label or message rendered as markup) → **mitigated in part:** the core runs in a Web Worker (PLAN §10.5), and the Flutter UI draws network text as widgets rather than inserting it as HTML. A strict Content Security Policy without inline script, Trusted Types and `frame-ancestors 'none'` are **open (O10)**. **Residual:** script running in the origin cannot export non-extractable keys, but can use them, sign and decrypt while the page is open.
+  - **WEB.1.1** Frame the client to trick a click (clickjacking) → **open (O10)** until `frame-ancestors 'none'` is set; cross-origin isolation (COOP/COEP), which the WASM build needs, keeps other origins out of the client's process but does not stop framing on its own.
+- **WEB.2** A malicious or compromised browser extension with access to the client's site reads the page or injects script → **residual:** Love cannot see or block extensions; anything WEB.1 allows, such an extension can do. High-risk users are pointed to the native apps (PLAN §10.5); the proposal is that the first-run warning also advises a browser profile without extensions (O10).
+- **WEB.3** Steal key material from browser storage (OPFS, IndexedDB), from a copied profile, a synced profile or a forensic image → **mitigated:** the classical half of each device key is a non-extractable WebCrypto key and the ML-DSA half is stored encrypted under it (PLAN §10.5). **Residual:** non-extractability is the browser's promise, rarely backed by hardware on desktops; whoever opens the unlocked browser profile can use the session (see IPV).
+  - **WEB.3.1** Lose the keys when the browser evicts storage or the user clears site data → **mitigated:** linking from a phone on mainnet and encrypted backups (PLAN §8.2, §10.5); asking the browser for persistent storage is part of O10. **Residual:** a testnet identity with neither is lost, which the TEST markings and first-run warning say.
+- **WEB.4** Compromise the origin that serves the bundle (web host, DNS, TLS certificate, or the Umbrel box behind `app_proxy`) to serve modified code → **residual,** as SUP.4: signed reproducible bundles with published hashes help only users who check (PLAN §10.5, P2.OPS.1).
+  - **WEB.4.1** Install a service worker during a short compromise that keeps serving modified code after the origin is fixed → **open (O10):** the service-worker update policy, and whether the client checks its own bundle hash against the release-hash registry before running.
+- **WEB.5** Tie a browser to a person through the transports it uses (WebTransport certificate hashes, WebRTC candidates, Web Push endpoints) → **residual:** anchors and WebRTC peers see the browser's address as for any client (OBS); relaying chat and calls by default is open (O2), and Web Push is covered by PSH.
+- **WEB.6** Register bots straight from a browser, without a phone → **mitigated:** only the mock networks allow direct browser registration, behind per-IP and per-epoch throttles and proof of work under load; mainnet browsers link from a verified phone and mainnet rejects direct browser sign-up (PLAN §3.11, §8.5).
+
 ## Open items
 
 Gaps this review found that the plan does not yet close. Each must be closed in the named task, or moved to a residual risk with a reason, before that task is done.
@@ -258,6 +273,7 @@ Gaps this review found that the plan does not yet close. Each must be closed in 
 | O7 | How default labelers are chosen and replaced | LP-60 before last-call (proposal there); governance |
 | O8 | Routing telemetry uploads through a relay, so colluding aggregators cannot tie a report to an address | LP-70 before last-call |
 | O9 | What the blind-matching committee or the two parties learn (that a test ran, its result, linkable pseudonyms), shown in the proof sketch | P0.SPK.8; LP-50 before last-call |
+| O10 | Web-client hardening: a strict Content Security Policy without inline script, Trusted Types, `frame-ancestors 'none'`, the service-worker update policy, a persistent-storage request, first-run advice on extensions, and a bundle-hash check against the release-hash registry | P1.APP.1 for the testnet client; P2.OPS.1 for the hash check |
 
 ## Review
 
