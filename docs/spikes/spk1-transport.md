@@ -106,6 +106,21 @@ ADR-0002 makes node keys composite ML-DSA-65 + P-384.
 
 **Neither stack meets ADR-0002 as it is.** Both would carry a classical transport identity, with the Love node key proven inside the channel and bound to it with a TLS exporter, until the stack's key type can change. That is a deviation from LP-20 to be recorded in an ADR. rustls already has the ML-DSA-65 and ML-DSA-87 signature schemes; a composite scheme would need a custom one.
 
+## Real networks (first pair, 2026-12-21)
+
+The first real-network pair: the dialer on a laptop tethered to a phone's mobile data (home network unreachable, a different public address, checked before every run), the listener and both relays on a home server behind a consumer router with port forwards. Raw lines: [`results/real.jsonl`](../../spikes/spk1-transport/results/real.jsonl).
+
+| Pair | Stack | Runs | Connected | Direct | Time to first byte | Direct path after |
+|---|---|---|---|---|---|---|
+| mobile hotspot → home | iroh | 9 | 9 | 9 | 190–517 ms | 348–1405 ms |
+| mobile hotspot → home | rust-libp2p | 10 | 10 | 0 | 364–7757 ms (2 runs over 2 s) | never |
+
+- iroh punched through on every run. rust-libp2p never did: DCUtR did not form a direct path on this pair, so every run stayed on the relay, and two runs missed the 2 s time to first byte.
+- The 8 MiB transfer ran at about 1–2 Mbit/s over the mobile link and often hit the 20 s timeout. That measures the uplink, not the stacks.
+- A further 21 runs were discarded: during them the laptop was on the home network again, or switching networks.
+
+One pair is not the 20 the method asks for, but it is the first real difference between the stacks, and it points the same way as the recommendation below.
+
 ## Recommendation
 
 **iroh, provisionally**, for three reasons:
@@ -127,7 +142,7 @@ The decision becomes final only after the real networks; it is drafted as [ADR-0
 
 ## Still to do
 
-- **Real networks:** run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with the runbook in the spike's README, ten dials per network pair. This needs volunteers on those networks.
+- **Real networks:** one pair done (above); run the rest of the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with the runbook in the spike's README, ten dials per network pair. This needs volunteers on those networks.
 - **Battery:** measure idle drain on the reference phones in the device lab, with iroh as shipped and patched (relay ping 60 s, re-probe 300 s); ask upstream for both settings.
 - **NAT timeouts:** record each real network's UDP and TCP mapping timeouts, since the keep-alives have to sit below the shortest ones.
 - **ADR:** drafted as [ADR-0009](../adr/0009-transport-stack.md) (proposed); move it to accepted or rejected once the real networks and the battery test are in.

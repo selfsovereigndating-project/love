@@ -1,0 +1,19 @@
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":254,"direct":true,"direct_ms":548,"file_mbps":1.3,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":301,"direct":true,"direct_ms":557,"file_mbps":1.2,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":396,"direct":true,"direct_ms":784,"file_mbps":1.4,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":267,"direct":true,"direct_ms":415,"file_mbps":1.6,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":242,"direct":true,"direct_ms":416,"file_mbps":1.5,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":267,"direct":true,"direct_ms":429,"file_mbps":1.7,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":190,"direct":true,"direct_ms":348,"file_mbps":1.2,"file_over":"direct","error":null}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":260,"direct":true,"direct_ms":403,"file_mbps":null,"file_over":"direct","error":"file: timeout"}
+{"stack":"iroh","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":517,"direct":true,"direct_ms":1405,"file_mbps":null,"file_over":"direct","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":1122,"direct":false,"direct_ms":null,"file_mbps":2.0,"file_over":"relay","error":null}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":397,"direct":false,"direct_ms":null,"file_mbps":1.5,"file_over":"relay","error":null}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":364,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":619,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":727,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":809,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":981,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":912,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":7757,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
+{"stack":"libp2p","pair":"mobile-hotspot>home","connected":true,"ttfb_ms":1735,"direct":false,"direct_ms":null,"file_mbps":null,"file_over":"relay","error":"file: timeout"}
