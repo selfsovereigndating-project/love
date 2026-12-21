@@ -84,6 +84,30 @@ pub enum PolicyError {
     NoReset,
     /// Test network: a real (non-test) CSCA in the trust list.
     RealTrustAnchor,
+    /// Mainnet: browser sign-up (LP-33-R20).
+    BrowserSignup,
+    /// Test network: browser sign-up without mock registration (LP-33-R24).
+    SignupWithoutMock,
+}
+
+impl PolicyError {
+    /// The error code the LP-33 vectors use.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::ZeroEpoch => "zero-epoch",
+            Self::FastEpochs => "fast-epochs",
+            Self::MockRegistration => "mock-registration",
+            Self::TestTrustAnchor => "test-trust-anchor",
+            Self::DevProvingKey => "dev-proving-key",
+            Self::Reset => "reset",
+            Self::AnyAnchors => "any-anchors",
+            Self::NoReset => "no-reset",
+            Self::RealTrustAnchor => "real-trust-anchor",
+            Self::BrowserSignup => "browser-signup",
+            Self::SignupWithoutMock => "signup-without-mock",
+        }
+    }
 }
 
 /// Why a genesis bundle was refused.
@@ -123,6 +147,17 @@ pub struct Network {
     pub genesis: Genesis,
     /// Its kind.
     pub kind: Kind,
+}
+
+impl Network {
+    /// Whether a browser may create an identity itself, with a synthetic
+    /// document, instead of joining as a device linked from a phone
+    /// (LP-33-R25). The policy check keeps this false on mainnet and true
+    /// only with mock registration.
+    #[must_use]
+    pub const fn browser_signup(&self) -> bool {
+        self.genesis.browser_signup
+    }
 }
 
 /// The network ID of an encoded genesis (LP-33-R17).
@@ -177,6 +212,8 @@ pub fn check_policy(g: &Genesis, kind: Kind) -> Result<(), PolicyError> {
                 Err(PolicyError::Reset)
             } else if g.anchors.any {
                 Err(PolicyError::AnyAnchors)
+            } else if g.browser_signup {
+                Err(PolicyError::BrowserSignup)
             } else {
                 Ok(())
             }
@@ -184,6 +221,8 @@ pub fn check_policy(g: &Genesis, kind: Kind) -> Result<(), PolicyError> {
         Kind::Testnet | Kind::Devnet => {
             if g.trust_list.iter().any(|a| !a.test) {
                 Err(PolicyError::RealTrustAnchor)
+            } else if g.browser_signup && g.registration != 1 {
+                Err(PolicyError::SignupWithoutMock)
             } else if kind == Kind::Testnet && g.reset.is_none() {
                 Err(PolicyError::NoReset)
             } else if kind == Kind::Testnet && g.anchors.any {

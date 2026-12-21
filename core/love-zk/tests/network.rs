@@ -83,6 +83,7 @@ fn genesis(kind: Kind, keys: &[&Signer], th: u64) -> Genesis {
         epoch_offset: 0,
         epoch: if test { 15 } else { MIN_MAINNET_EPOCH },
         registration: u64::from(test),
+        browser_signup: false,
         signers: TrustSigners {
             th,
             keys: keys.iter().map(|s| key(s)).collect(),
@@ -191,7 +192,7 @@ fn mainnet_refuses_test_material_and_fast_epochs() {
     let a = signer(1);
     let ok = genesis(Kind::Mainnet, &[&a], 1);
     assert_eq!(network::check_policy(&ok, Kind::Mainnet), Ok(()));
-    let cases: [(Change, PolicyError); 7] = [
+    let cases: [(Change, PolicyError); 8] = [
         (|g| g.epoch = 0, PolicyError::ZeroEpoch),
         (|g| g.epoch = MIN_MAINNET_EPOCH - 1, PolicyError::FastEpochs),
         (|g| g.registration = 1, PolicyError::MockRegistration),
@@ -202,6 +203,7 @@ fn mainnet_refuses_test_material_and_fast_epochs() {
         (|g| g.proving_keys[0].dev = true, PolicyError::DevProvingKey),
         (|g| g.reset = Some(1), PolicyError::Reset),
         (|g| g.anchors.any = true, PolicyError::AnyAnchors),
+        (|g| g.browser_signup = true, PolicyError::BrowserSignup),
     ];
     for (change, want) in cases {
         let mut g = ok.clone();
@@ -250,6 +252,57 @@ fn test_networks_refuse_real_trust_anchors() {
     let mut g = genesis(Kind::Devnet, &[&a], 1);
     g.reset = None;
     assert_eq!(network::check_policy(&g, Kind::Devnet), Ok(()));
+}
+
+#[test]
+fn browser_signup_only_on_mock_test_networks() {
+    // spec: LP-33-R20, LP-33-R24, LP-33-R25
+    let a = signer(1);
+    for kind in [Kind::Testnet, Kind::Devnet] {
+        let mut g = genesis(kind, &[&a], 1);
+        g.browser_signup = true;
+        assert_eq!(network::check_policy(&g, kind), Ok(()));
+        let n = network::open(&signed(&g, &[&a])).unwrap();
+        assert!(n.browser_signup());
+        // Without mock registration a browser could not register at all.
+        g.registration = 0;
+        assert_eq!(
+            network::check_policy(&g, kind),
+            Err(PolicyError::SignupWithoutMock)
+        );
+        // Without the flag a browser only joins as a linked device.
+        let n = network::open(&signed(&genesis(kind, &[&a], 1), &[&a])).unwrap();
+        assert!(!n.browser_signup());
+    }
+    // Mainnet refuses browser sign-up even when the genesis is signed.
+    let mut g = genesis(Kind::Mainnet, &[&a], 1);
+    g.browser_signup = true;
+    assert_eq!(
+        network::open(&signed(&g, &[&a])),
+        Err(NetworkError::Policy(PolicyError::BrowserSignup))
+    );
+}
+
+#[test]
+fn policy_errors_have_distinct_codes() {
+    use PolicyError::*;
+    let all = [
+        ZeroEpoch,
+        FastEpochs,
+        MockRegistration,
+        TestTrustAnchor,
+        DevProvingKey,
+        Reset,
+        AnyAnchors,
+        NoReset,
+        RealTrustAnchor,
+        BrowserSignup,
+        SignupWithoutMock,
+    ];
+    let codes: std::collections::BTreeSet<_> = all.iter().map(|e| e.code()).collect();
+    assert_eq!(codes.len(), all.len());
+    assert_eq!(BrowserSignup.code(), "browser-signup");
+    assert_eq!(SignupWithoutMock.code(), "signup-without-mock");
 }
 
 #[test]

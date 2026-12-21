@@ -16,14 +16,23 @@
 //!   document signer's public key) and `now`; output `{}` if a document on
 //!   that chain may register at `now`.
 //!
-//! Errors: `bad-style`, the codes of [`CscaError::code`] and
-//! [`TrustError::code`], `invalid-input` (also when `name.lists` gets a
-//! non-object input).
+//! - `genesis.policy`: input `{"genesis_hex"}`, an encoded genesis; output
+//!   `{"kind", "browser_signup"}` if it meets the policy of its kind
+//!   (LP-33-R19 to R21, R24).
+//!
+//! Errors: `bad-style`, the codes of [`CscaError::code`],
+//! [`TrustError::code`] and [`PolicyError::code`], `invalid-input` (also when
+//! `name.lists` gets a non-object input, or a genesis does not decode or
+//! names no known kind).
 
 use love_identity::name::{self, NameError, Style};
-use love_proto::{Record, records::TrustSigners};
+use love_proto::{
+    Record,
+    records::{Genesis, TrustSigners},
+};
 use love_zk::{
     csca::{Csca, CscaError, KeyClass},
+    network::{self, Kind, PolicyError},
     trust::{TrustError, TrustList},
 };
 use serde_json::{Value, json};
@@ -37,6 +46,7 @@ pub fn register(registry: &mut Registry) {
     registry.register("csca.class", csca_class);
     registry.register("trust.apply", trust_apply);
     registry.register("trust.check", trust_check);
+    registry.register("genesis.policy", genesis_policy);
 }
 
 const INVALID: &str = "invalid-input";
@@ -151,4 +161,15 @@ fn trust_check(input: &Value) -> Result<Value, String> {
     tl.check_chain(&hex_field(input, "csca_hex")?, &dsc, now)
         .map(|()| json!({}))
         .map_err(|e| e.code().to_owned())
+}
+
+fn genesis_policy(input: &Value) -> Result<Value, String> {
+    // The schema already limits `kind` to 0, 1 and 2.
+    let (g, kind) = Genesis::decode(&hex_field(input, "genesis_hex")?)
+        .ok()
+        .and_then(|g| Kind::of(&g).map(|k| (g, k)))
+        .ok_or_else(|| INVALID.to_owned())?;
+    network::check_policy(&g, kind)
+        .map(|()| json!({ "kind": g.kind, "browser_signup": g.browser_signup }))
+        .map_err(|e: PolicyError| e.code().to_owned())
 }

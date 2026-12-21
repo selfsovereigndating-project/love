@@ -1394,6 +1394,8 @@ pub struct Genesis {
     pub epoch: u64,
     /// 0 real documents, 1 mock (synthetic, P1.ZK.11).
     pub registration: u64,
+    /// A browser may create an identity itself (LP-33 §3).
+    pub browser_signup: bool,
     /// Sign this genesis and approve trust-list updates.
     pub signers: TrustSigners,
 }
@@ -1416,6 +1418,7 @@ impl FromValue for Genesis {
             epoch_offset: r.req("epoch-offset"),
             epoch: r.req("epoch"),
             registration: r.one_of("registration", &[0, 1]),
+            browser_signup: r.req("browser-signup"),
             signers: r.req("signers"),
         };
         r.finish(s)
@@ -1439,6 +1442,7 @@ impl ToValue for Genesis {
             .field("epoch-offset", &self.epoch_offset)
             .field("epoch", &self.epoch)
             .field("registration", &self.registration)
+            .field("browser-signup", &self.browser_signup)
             .field("signers", &self.signers)
             .finish()
     }
@@ -1463,6 +1467,7 @@ impl Record for Genesis {
             epoch_offset: -2,
             epoch: 1,
             registration: 1,
+            browser_signup: true,
             signers: TrustSigners::sample(),
         }
     }
