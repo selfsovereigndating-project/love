@@ -342,7 +342,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 ### P2.OPS: distribution and alpha operations
 | ID | Task | Needs | Size | Done when |
 |---|---|---|---|---|
-| P2.OPS.1 | Release pipeline: reproducible builds (Android, desktop, web), threshold signing (2-of-3), SBOMs, release-hash registry with a transparency log, in-app "Is this the real app?" check, the web client checking its own bundle hash against the registry (threat-model O10), staged rollouts for `loved` and anchors (PLAN R13) | P0.SEC.3 | L | an outsider reproduces the Android APK bit-for-bit |
+| P2.OPS.1 | Release pipeline: reproducible builds (Android, desktop, web), threshold signing (2-of-3), SBOMs, release-hash registry with a transparency log, in-app "Is this the real app?" check, the web client checking its own bundle hash against the registry (threat-model O10), staged rollouts for `loved` and anchors (PLAN R13) | P0.SEC.3 | L | an outsider reproduces the Android APK bit-for-bit; a web client served a bundle whose hash is not in the registry refuses to run it (threat-model O10) |
 | P2.OPS.2 | TestFlight, Play internal testing, F-Droid repo (own repo for alpha), desktop installers (notarized DMG, MSIX, Flatpak/AppImage), PWA hosting via static mirrors | OPS.1 | M | all channels deliver the same version |
 | P2.OPS.3 | Call-capable anchors: TURN enabled with separate caps on ≥ 5 anchors in the launch city | P1.OPS.4, P1.MSG.9 | S | relayed calls work under load test |
 | P2.OPS.4 | Closed alpha in the launch city: 150–300 invited testers (balanced by gender, age, orientation, mode), feedback channel, weekly builds | APP.*, SAFE.1, SAFE.5, OPS.2, OPS.3 | M | 8 weeks of alpha; issue triage SLA 72 h |
