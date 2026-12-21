@@ -74,7 +74,7 @@ fn incept() -> (Vec<u8>, Kel) {
         style: None,
     };
     let (env, _) = inception::incept(&pool()[0], &ev).unwrap();
-    let kel = Kel::incept(&env).unwrap();
+    let kel = Kel::incept(&[5u8; 32], &env).unwrap();
     (env, kel)
 }
 
@@ -152,7 +152,7 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 next: commit_to(revealed + 1),
                 wit: None,
             };
-            cose::sign(&pool()[signer_idx(revealed) % POOL], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(revealed) % POOL], &[5u8; 32], &ev).unwrap()
         }
         Op::Delegate(d) => {
             let ev = DelegationEvent {
@@ -162,7 +162,7 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 device: key(d),
                 hw: 0,
             };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
         Op::Revoke(d) => {
             let ev = RevocationEvent {
@@ -171,11 +171,11 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 prior,
                 device: inception::key_digest(&key(d)),
             };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
         Op::Delete => {
             let ev = DeletionEvent { hdr, aid, prior };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
     };
     if fault == Fault::Tamper {
@@ -272,7 +272,7 @@ proptest! {
             prop_assert_eq!(kel.keys(), &[key(m.current)][..]);
         }
         // Replaying exactly the accepted events gives the same state.
-        let replayed = Kel::replay(accepted.iter().map(Vec::as_slice)).unwrap();
+        let replayed = Kel::replay(&[5u8; 32], accepted.iter().map(Vec::as_slice)).unwrap();
         prop_assert_eq!(replayed, kel);
     }
 }
@@ -324,8 +324,16 @@ fn other_envelopes_and_empty_logs() {
     // An inception event is not a next event.
     assert_eq!(kel.apply(&inc), Err(KelError::NotKeyEvent));
     assert!(matches!(kel.apply(&[0xa0]), Err(KelError::Event(_))));
-    assert!(Kel::replay(std::iter::empty()).is_err());
-    assert_eq!(Kel::replay([inc.as_slice()]), Ok(kel.clone()));
+    assert!(Kel::replay(&[5u8; 32], std::iter::empty()).is_err());
+    // A log from another network does not replay here (LP-33-R17).
+    assert_eq!(
+        Kel::replay(&[6u8; 32], [inc.as_slice()]),
+        Err(KelError::Event(
+            love_identity::inception::IdError::WrongNetwork
+        ))
+    );
+    assert_eq!(kel.net(), &[5u8; 32]);
+    assert_eq!(Kel::replay(&[5u8; 32], [inc.as_slice()]), Ok(kel.clone()));
     assert_eq!(kel.seq(), 0);
     assert_eq!(kel.witnesses().ws.len(), 1);
     assert_eq!(kel.next(), &commit_to(1));
@@ -333,7 +341,7 @@ fn other_envelopes_and_empty_logs() {
 
 #[cfg(test)]
 fn sign_raw(signer: usize, name: &str, payload: &[u8]) -> Vec<u8> {
-    cose::sign_payload(&pool()[signer], name, payload).unwrap()
+    cose::sign_payload(&pool()[signer], &[5u8; 32], name, payload).unwrap()
 }
 
 #[test]
@@ -367,6 +375,7 @@ fn malformed_events() {
     let rot = |keys: Vec<CompositeKey>, th: u64, next: NextKeys, wit: Option<WitnessSet>| {
         cose::sign(
             &pool()[1],
+            &[5u8; 32],
             &RotationEvent {
                 hdr: hdr.clone(),
                 aid,
@@ -403,6 +412,7 @@ fn malformed_events() {
     dev.pk.0.pop();
     let env = cose::sign(
         &pool()[0],
+        &[5u8; 32],
         &DelegationEvent {
             hdr: hdr.clone(),
             aid,
@@ -428,7 +438,7 @@ fn malformed_events() {
 #[test]
 fn rotation_onto_a_device_key_is_refused() {
     // spec: LP-30-R11
-    let mut kel2 = Kel::replay([incept().0.as_slice()]).unwrap();
+    let mut kel2 = Kel::replay(&[5u8; 32], [incept().0.as_slice()]).unwrap();
     let m0 = Model {
         current: 0,
         committed: 1,
@@ -458,7 +468,8 @@ fn revocation_by_a_wrong_key_is_refused() {
         next: commit_to(2),
         wit: None,
     };
-    kel.apply(&cose::sign(&pool()[1], &ev).unwrap()).unwrap();
+    kel.apply(&cose::sign(&pool()[1], &[5u8; 32], &ev).unwrap())
+        .unwrap();
     // A revocation signed by a device-less, wrong key.
     let m = Model {
         current: 1,

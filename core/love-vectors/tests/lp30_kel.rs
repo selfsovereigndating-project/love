@@ -61,9 +61,13 @@ mod support {
     }
 
     pub fn vector(id: &str, spec: &[&str], events: &[Vec<u8>]) -> Value {
+        vector_on(id, spec, events, &[5; 32])
+    }
+
+    pub fn vector_on(id: &str, spec: &[&str], events: &[Vec<u8>], net: &[u8; 32]) -> Value {
         let mut r = Registry::new();
         lp30::register(&mut r);
-        let input = json!({"events": events.iter().map(|e| json!({"envelope_hex": hex(e)})).collect::<Vec<_>>()});
+        let input = json!({"net_hex": hex(net), "events": events.iter().map(|e| json!({"envelope_hex": hex(e)})).collect::<Vec<_>>()});
         let expected = match r.get("kel.replay").unwrap()(&input) {
             Ok(out) => json!({"outcome": "accept", "output": out}),
             Err(e) => json!({"outcome": "reject", "error": e}),
@@ -95,7 +99,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
         style: None,
     };
     let (inc, aid) = inception::incept(&k0, &inc_ev).unwrap();
-    let mut kel = Kel::incept(&inc).unwrap();
+    let mut kel = Kel::incept(&[5u8; 32], &inc).unwrap();
     let mut log = vec![inc.clone()];
     let push = |kel: &mut Kel, env: Vec<u8>, log: &mut Vec<Vec<u8>>| {
         kel.apply(&env).unwrap();
@@ -103,6 +107,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     };
     let delegate = cose::sign(
         &k0,
+        &[5u8; 32],
         &DelegationEvent {
             hdr: next_header(&kel),
             aid,
@@ -115,6 +120,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, delegate, &mut log);
     let rotate = cose::sign(
         &k1,
+        &[5u8; 32],
         &RotationEvent {
             hdr: next_header(&kel),
             aid,
@@ -129,6 +135,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, rotate, &mut log);
     let revoke = cose::sign(
         &k1,
+        &[5u8; 32],
         &RevocationEvent {
             hdr: next_header(&kel),
             aid,
@@ -140,6 +147,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, revoke, &mut log);
     let delete = cose::sign(
         &k1,
+        &[5u8; 32],
         &DeletionEvent {
             hdr: next_header(&kel),
             aid,
@@ -161,6 +169,7 @@ fn write_vectors() {
         vector("kel-rotate", &["LP-30-R11"], &log[..3]),
         vector("kel-revoke", &["LP-30-R13"], &log[..4]),
         vector("kel-delete", &["LP-30-R14"], &log),
+        vector_on("kel-other-network", &["LP-33-R17"], &log[..1], &[6; 32]),
     ];
     // Out of order: rotation before delegation.
     vs.push(vector(
@@ -171,6 +180,7 @@ fn write_vectors() {
     // Rotation signed by the old key, with the old key revealed.
     let k0_rot = cose::sign(
         &k0,
+        &[5u8; 32],
         &RotationEvent {
             hdr: Header {
                 v: 1,
@@ -197,9 +207,10 @@ fn write_vectors() {
         &[log[0].clone(), log[1].clone(), k0_rot],
     ));
     // After rotation the old key can no longer sign.
-    let mut tmp = Kel::replay(log[..3].iter().map(Vec::as_slice)).unwrap();
+    let mut tmp = Kel::replay(&[5u8; 32], log[..3].iter().map(Vec::as_slice)).unwrap();
     let old_signed = cose::sign(
         &k0,
+        &[5u8; 32],
         &DeletionEvent {
             hdr: next_header(&tmp),
             aid,
@@ -250,9 +261,18 @@ fn malformed_kel_inputs() {
     lp30::register(&mut r);
     let op = r.get("kel.replay").unwrap();
     assert_eq!(op(&json!({})), Err("invalid-input".to_owned()));
+    let net = hex(&[5; 32]);
     assert_eq!(
-        op(&json!({"events": [{"envelope_hex": "0"}]})),
+        op(&json!({"net_hex": net, "events": [{"envelope_hex": "0"}]})),
         Err("invalid-input".to_owned())
     );
-    assert_eq!(op(&json!({"events": []})), Err("bad-signature".to_owned()));
+    assert_eq!(
+        op(&json!({"net_hex": net, "events": []})),
+        Err("bad-signature".to_owned())
+    );
+    assert_eq!(op(&json!({"events": []})), Err("invalid-input".to_owned()));
+    assert_eq!(
+        op(&json!({"net_hex": net})),
+        Err("invalid-input".to_owned())
+    );
 }

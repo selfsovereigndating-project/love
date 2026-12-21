@@ -14,6 +14,16 @@ use love_proto::{
     value::sorted_map,
 };
 
+/// The network every envelope in these tests is made for.
+const NET: [u8; 32] = [7; 32];
+/// Another network.
+const OTHER_NET: [u8; 32] = [8; 32];
+
+#[cfg(test)]
+fn net_entry(net: &[u8; 32]) -> (Value, Value) {
+    (Value::int(cose::LABEL_NET), Value::Bytes(net.to_vec()))
+}
+
 #[cfg(test)]
 fn key(alg: CompositeAlg) -> CompositeSigningKey<SoftwareEcdsa> {
     CompositeSigningKey::new(
@@ -47,8 +57,11 @@ fn signed_records_round_trip_for_every_algorithm() {
     ] {
         let k = key(alg);
         let stub = CardStub::sample();
-        let env = cose::sign(&k, &stub).unwrap();
-        assert_eq!(cose::verify::<CardStub>(&k.public_key(), &env), Ok(stub));
+        let env = cose::sign(&k, &NET, &stub).unwrap();
+        assert_eq!(
+            cose::verify::<CardStub>(&k.public_key(), &NET, &env),
+            Ok(stub)
+        );
     }
 }
 
@@ -59,13 +72,13 @@ fn a_signature_never_verifies_as_another_record_type() {
     let pk = k.public_key();
 
     // A signed endpoint record presented as a card stub, or as any other type.
-    let env = cose::sign(&k, &EndpointRecord::sample()).unwrap();
+    let env = cose::sign(&k, &NET, &EndpointRecord::sample()).unwrap();
     assert_eq!(
-        cose::verify::<CardStub>(&pk, &env),
+        cose::verify::<CardStub>(&pk, &NET, &env),
         Err(CoseError::WrongType)
     );
     for name in love_proto::records::RECORD_NAMES {
-        let r = cose::verify_payload(&pk, name, &env);
+        let r = cose::verify_payload(&pk, &NET, name, &env);
         assert_eq!(r.is_ok(), *name == EndpointRecord::NAME, "{name}");
     }
 
@@ -80,9 +93,10 @@ fn a_signature_never_verifies_as_another_record_type() {
             Value::Uint(cose::LABEL_TYP),
             Value::Text(cose::typ(CardStub::NAME)),
         ),
+        net_entry(&NET),
     ])));
     assert!(matches!(
-        cose::verify::<CardStub>(&pk, &rebuild(p)),
+        cose::verify::<CardStub>(&pk, &NET, &rebuild(p)),
         Err(CoseError::Crypto(_))
     ));
 
@@ -92,14 +106,15 @@ fn a_signature_never_verifies_as_another_record_type() {
     let mut p = parts(&env);
     p[3] = Value::Bytes(k.sign(&payload, cose::SIGN_CTX).unwrap());
     assert!(matches!(
-        cose::verify::<EndpointRecord>(&pk, &rebuild(p)),
+        cose::verify::<EndpointRecord>(&pk, &NET, &rebuild(p)),
         Err(CoseError::Crypto(_))
     ));
 
     // A payload that is not the named type fails the schema.
-    let env = cose::sign_payload(&k, CardStub::NAME, &EndpointRecord::sample().encode()).unwrap();
+    let env =
+        cose::sign_payload(&k, &NET, CardStub::NAME, &EndpointRecord::sample().encode()).unwrap();
     assert!(matches!(
-        cose::verify::<CardStub>(&pk, &env),
+        cose::verify::<CardStub>(&pk, &NET, &env),
         Err(CoseError::Schema(_))
     ));
 }
@@ -109,22 +124,22 @@ fn signed_envelopes_reject_wrong_keys_algorithms_and_shapes() {
     // spec: LP-10-R10, LP-10-R11
     let k = key(CompositeAlg::MlDsa65P384);
     let pk = k.public_key();
-    let env = cose::sign(&k, &MatchConfirm::sample()).unwrap();
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
 
     // Another key of the same algorithm.
     let other = key(CompositeAlg::MlDsa65P384).public_key();
     assert!(matches!(
-        cose::verify::<MatchConfirm>(&other, &env),
+        cose::verify::<MatchConfirm>(&other, &NET, &env),
         Err(CoseError::Crypto(_))
     ));
     // A key of another algorithm.
     let k87 = key(CompositeAlg::MlDsa87P384).public_key();
     assert_eq!(
-        cose::verify::<MatchConfirm>(&k87, &env),
+        cose::verify::<MatchConfirm>(&k87, &NET, &env),
         Err(CoseError::WrongAlg)
     );
 
-    let shape = |p: Vec<Value>| cose::verify::<MatchConfirm>(&pk, &rebuild(p));
+    let shape = |p: Vec<Value>| cose::verify::<MatchConfirm>(&pk, &NET, &rebuild(p));
     let base = parts(&env);
     let mut p = base.clone();
     p.pop();
@@ -146,10 +161,34 @@ fn signed_envelopes_reject_wrong_keys_algorithms_and_shapes() {
             (Value::Uint(1), Value::int(-65_537)),
             (Value::Uint(16), Value::Text("love/match-confirm".into())),
             (Value::Uint(99), Value::Null),
+            net_entry(&NET),
+        ])),
+        // Missing `net`.
+        codec::encode(&sorted_map(vec![
+            (Value::Uint(1), Value::int(-65_537)),
+            (Value::Uint(16), Value::Text("love/match-confirm".into())),
+        ])),
+        // A third label that is not `net`.
+        codec::encode(&sorted_map(vec![
+            (Value::Uint(1), Value::int(-65_537)),
+            (Value::Uint(16), Value::Text("love/match-confirm".into())),
+            (Value::int(-65_702), Value::Bytes(vec![7; 32])),
+        ])),
+        // `net` of the wrong length, or not bytes.
+        codec::encode(&sorted_map(vec![
+            (Value::Uint(1), Value::int(-65_537)),
+            (Value::Uint(16), Value::Text("love/match-confirm".into())),
+            (Value::int(cose::LABEL_NET), Value::Bytes(vec![7; 31])),
+        ])),
+        codec::encode(&sorted_map(vec![
+            (Value::Uint(1), Value::int(-65_537)),
+            (Value::Uint(16), Value::Text("love/match-confirm".into())),
+            (Value::int(cose::LABEL_NET), Value::Text("net".into())),
         ])),
         codec::encode(&sorted_map(vec![
             (Value::Uint(1), Value::Text("x".into())),
             (Value::Uint(16), Value::Text("love/match-confirm".into())),
+            net_entry(&NET),
         ])),
     ];
     for (i, h) in bad_headers.into_iter().enumerate() {
@@ -161,11 +200,11 @@ fn signed_envelopes_reject_wrong_keys_algorithms_and_shapes() {
         );
     }
     assert_eq!(
-        cose::verify::<MatchConfirm>(&pk, &[0x18, 0x01]),
+        cose::verify::<MatchConfirm>(&pk, &NET, &[0x18, 0x01]),
         Err(CoseError::Decode(DecodeError::NonMinimal))
     );
     assert_eq!(
-        cose::verify::<MatchConfirm>(&pk, &codec::encode(&Value::Null)),
+        cose::verify::<MatchConfirm>(&pk, &NET, &codec::encode(&Value::Null)),
         Err(CoseError::Structure)
     );
 }
@@ -176,12 +215,12 @@ fn sealed_records_round_trip_and_bind_their_type() {
     for cipher in [Cipher::ChaCha20Poly1305, Cipher::Aes256Gcm] {
         let (sk, pk) = hpke::generate();
         let like = LikeBody::sample();
-        let env = cose::seal(cipher, &pk, &like).unwrap();
-        assert_eq!(cose::open::<LikeBody>(cipher, &sk, &env), Ok(like));
+        let env = cose::seal(cipher, &pk, &NET, &like).unwrap();
+        assert_eq!(cose::open::<LikeBody>(cipher, &sk, &NET, &env), Ok(like));
 
         // Another record type, another suite, another key.
         assert_eq!(
-            cose::open::<MatchConfirm>(cipher, &sk, &env),
+            cose::open::<MatchConfirm>(cipher, &sk, &NET, &env),
             Err(CoseError::WrongType)
         );
         let other_cipher = if cipher == Cipher::Aes256Gcm {
@@ -190,12 +229,12 @@ fn sealed_records_round_trip_and_bind_their_type() {
             Cipher::Aes256Gcm
         };
         assert_eq!(
-            cose::open::<LikeBody>(other_cipher, &sk, &env),
+            cose::open::<LikeBody>(other_cipher, &sk, &NET, &env),
             Err(CoseError::WrongAlg)
         );
         let (other_sk, _) = hpke::generate();
         assert!(matches!(
-            cose::open::<LikeBody>(cipher, &other_sk, &env),
+            cose::open::<LikeBody>(cipher, &other_sk, &NET, &env),
             Err(CoseError::Crypto(_))
         ));
 
@@ -210,14 +249,15 @@ fn sealed_records_round_trip_and_bind_their_type() {
                 Value::Uint(cose::LABEL_TYP),
                 Value::Text(cose::typ(MatchConfirm::NAME)),
             ),
+            net_entry(&NET),
         ])));
         assert!(matches!(
-            cose::open::<MatchConfirm>(cipher, &sk, &rebuild(p)),
+            cose::open::<MatchConfirm>(cipher, &sk, &NET, &rebuild(p)),
             Err(CoseError::Crypto(_))
         ));
 
         // Malformed shapes.
-        let shape = |p: Vec<Value>| cose::open::<LikeBody>(cipher, &sk, &rebuild(p));
+        let shape = |p: Vec<Value>| cose::open::<LikeBody>(cipher, &sk, &NET, &rebuild(p));
         let base = parts(&env);
         let mut p = base.clone();
         p.pop();
@@ -242,9 +282,9 @@ fn sealed_records_round_trip_and_bind_their_type() {
         }
 
         // A sealed payload that is not the named type fails the schema.
-        let env = cose::seal_payload(cipher, &pk, LikeBody::NAME, &[0xa0]).unwrap();
+        let env = cose::seal_payload(cipher, &pk, &NET, LikeBody::NAME, &[0xa0]).unwrap();
         assert!(matches!(
-            cose::open::<LikeBody>(cipher, &sk, &env),
+            cose::open::<LikeBody>(cipher, &sk, &NET, &env),
             Err(CoseError::Schema(_))
         ));
     }
@@ -274,7 +314,7 @@ fn signing_failures_surface() {
     )
     .unwrap();
     assert_eq!(
-        cose::sign(&k, &MatchConfirm::sample()),
+        cose::sign(&k, &NET, &MatchConfirm::sample()),
         Err(CoseError::Crypto(love_crypto::Error::Operation))
     );
     assert_eq!(CoseError::WrongType.to_string(), "WrongType");
@@ -289,12 +329,23 @@ fn wire_format_is_pinned() {
     assert_eq!(cose::sig_alg_id(CompositeAlg::MlDsa65P256), -65_539);
     assert_eq!(cose::hpke_alg_id(Cipher::ChaCha20Poly1305), -65_601);
     assert_eq!(cose::hpke_alg_id(Cipher::Aes256Gcm), -65_602);
+    // The `net` header label (LP-10 §6), and where it sits on the wire.
+    assert_eq!(cose::LABEL_NET, -65_701);
+    let k = key(CompositeAlg::MlDsa65P384);
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
+    let Value::Bytes(prot) = &parts(&env)[0] else {
+        unreachable!()
+    };
+    let Value::Map(h) = codec::decode(prot).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(h[2], (Value::Nint(65_700), Value::Bytes(NET.to_vec())));
 
     // A sealed envelope opens with plain HPKE when the AAD is computed here
     // from RFC 9052 §5.3, independently of the library.
     let cipher = Cipher::ChaCha20Poly1305;
     let (sk, pk) = hpke::generate();
-    let env = cose::seal(cipher, &pk, &LikeBody::sample()).unwrap();
+    let env = cose::seal(cipher, &pk, &NET, &LikeBody::sample()).unwrap();
     let p = parts(&env);
     let Value::Bytes(prot) = &p[0] else {
         unreachable!()
@@ -330,7 +381,7 @@ fn algorithm_ids_round_trip_and_payloads_peek() {
     }
     assert_eq!(cose::sig_alg_from_id(-7), None);
     let k = key(CompositeAlg::MlDsa65P384);
-    let env = cose::sign(&k, &MatchConfirm::sample()).unwrap();
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
     assert_eq!(
         cose::unverified_payload(&env),
         Ok(MatchConfirm::sample().encode())
@@ -350,7 +401,7 @@ fn algorithm_ids_round_trip_and_payloads_peek() {
 #[test]
 fn envelope_types_peek() {
     let k = key(CompositeAlg::MlDsa65P384);
-    let env = cose::sign(&k, &MatchConfirm::sample()).unwrap();
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
     assert_eq!(
         cose::unverified_type(&env),
         Ok(MatchConfirm::NAME.to_owned())
@@ -363,6 +414,7 @@ fn envelope_types_peek() {
     p[0] = Value::Bytes(codec::encode(&sorted_map(vec![
         (Value::Uint(cose::LABEL_ALG), Value::int(-65_537)),
         (Value::Uint(cose::LABEL_TYP), Value::Text("other/x".into())),
+        net_entry(&NET),
     ])));
     assert_eq!(
         cose::unverified_type(&rebuild(p)),
@@ -380,4 +432,82 @@ fn envelope_types_peek() {
         cose::unverified_type(&rebuild(p)),
         Err(CoseError::Structure)
     );
+}
+
+#[test]
+fn a_record_never_verifies_or_opens_on_another_network() {
+    // spec: LP-10-R10, LP-10-R12, LP-33-R17
+    let k = key(CompositeAlg::MlDsa65P384);
+    let pk = k.public_key();
+
+    // Every record type, signed on one network, fails on another.
+    for name in love_proto::records::RECORD_NAMES {
+        let env = cose::sign_payload(&k, &NET, name, &[0xa0]).unwrap();
+        assert_eq!(
+            cose::verify_payload(&pk, &OTHER_NET, name, &env),
+            Err(CoseError::WrongNetwork),
+            "{name}"
+        );
+        assert_eq!(cose::verify_payload(&pk, &NET, name, &env), Ok(vec![0xa0]));
+        assert_eq!(cose::unverified_network(&env), Ok(NET));
+    }
+
+    // Rewriting `net` in the protected header breaks the signature.
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
+    let mut p = parts(&env);
+    p[0] = Value::Bytes(codec::encode(&sorted_map(vec![
+        (
+            Value::Uint(cose::LABEL_ALG),
+            Value::int(cose::sig_alg_id(k.alg())),
+        ),
+        (
+            Value::Uint(cose::LABEL_TYP),
+            Value::Text(cose::typ(MatchConfirm::NAME)),
+        ),
+        net_entry(&OTHER_NET),
+    ])));
+    assert!(matches!(
+        cose::verify::<MatchConfirm>(&pk, &OTHER_NET, &rebuild(p)),
+        Err(CoseError::Crypto(_))
+    ));
+    assert_eq!(
+        cose::unverified_network(&codec::encode(&Value::Null)),
+        Err(CoseError::Structure)
+    );
+    let mut p = parts(&env);
+    p[0] = Value::Null;
+    assert_eq!(
+        cose::unverified_network(&rebuild(p)),
+        Err(CoseError::Structure)
+    );
+
+    // Every record type, sealed on one network, does not open on another,
+    // and rewriting `net` breaks the AEAD.
+    let cipher = Cipher::ChaCha20Poly1305;
+    let (sk, hpk) = hpke::generate();
+    for name in love_proto::records::RECORD_NAMES {
+        let env = cose::seal_payload(cipher, &hpk, &NET, name, &[0xa0]).unwrap();
+        assert_eq!(
+            cose::open_payload(cipher, &sk, &OTHER_NET, name, &env),
+            Err(CoseError::WrongNetwork),
+            "{name}"
+        );
+    }
+    let env = cose::seal(cipher, &hpk, &NET, &LikeBody::sample()).unwrap();
+    let mut p = parts(&env);
+    p[0] = Value::Bytes(codec::encode(&sorted_map(vec![
+        (
+            Value::Uint(cose::LABEL_ALG),
+            Value::int(cose::hpke_alg_id(cipher)),
+        ),
+        (
+            Value::Uint(cose::LABEL_TYP),
+            Value::Text(cose::typ(LikeBody::NAME)),
+        ),
+        net_entry(&OTHER_NET),
+    ])));
+    assert!(matches!(
+        cose::open::<LikeBody>(cipher, &sk, &OTHER_NET, &rebuild(p)),
+        Err(CoseError::Crypto(_))
+    ));
 }

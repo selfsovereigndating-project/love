@@ -75,8 +75,15 @@ fn inception_aid(input: &Value) -> Result<Value, String> {
     Ok(json!({ "aid_hex": to_hex(&inception::aid(&ev)) }))
 }
 
+/// The network a vector runs on: `net_hex`, 32 bytes.
+fn net(input: &Value) -> Result<[u8; 32], String> {
+    <[u8; 32]>::try_from(bytes(input.get("net_hex"))?).map_err(|_| INVALID.to_owned())
+}
+
 fn inception_verify(input: &Value) -> Result<Value, String> {
-    let (aid, _) = inception::verify(&bytes(input.get("envelope_hex"))?).map_err(|e| code(&e))?;
+    let net = net(input)?;
+    let (aid, _) =
+        inception::verify(&bytes(input.get("envelope_hex"))?, &net).map_err(|e| code(&e))?;
     Ok(json!({ "aid_hex": to_hex(&aid) }))
 }
 
@@ -93,6 +100,7 @@ fn rotation_satisfies(input: &Value) -> Result<Value, String> {
 }
 
 fn kel_replay(input: &Value) -> Result<Value, String> {
+    let net = net(input)?;
     let events = input
         .get("events")
         .and_then(Value::as_array)
@@ -100,8 +108,8 @@ fn kel_replay(input: &Value) -> Result<Value, String> {
         .iter()
         .map(|e| bytes(e.get("envelope_hex")))
         .collect::<Result<Vec<_>, _>>()?;
-    let kel =
-        Kel::replay(events.iter().map(Vec::as_slice)).map_err(|e: KelError| e.code().to_owned())?;
+    let kel = Kel::replay(&net, events.iter().map(Vec::as_slice))
+        .map_err(|e: KelError| e.code().to_owned())?;
     Ok(json!({
         "aid_hex": to_hex(kel.aid()),
         "seq": kel.seq(),

@@ -151,6 +151,7 @@ pub fn approve<C: ClassicalSigner>(
     let u = TrustListUpdate::decode(update).map_err(encoding)?;
     cose::sign(
         signer,
+        net,
         &TrustApproval {
             net: *net,
             update: blake3(update),
@@ -170,7 +171,7 @@ pub fn bundle(update: &[u8], approvals: Vec<Vec<u8>>) -> Vec<u8> {
     .encode()
 }
 
-fn public_key(
+pub(crate) fn public_key(
     k: &love_proto::records::CompositeKey,
 ) -> Option<love_crypto::sig::CompositePublicKey> {
     cose::sig_alg_from_id(k.alg)
@@ -190,7 +191,7 @@ fn approved(
     let digest = blake3(update);
     let by = |pk: &love_crypto::sig::CompositePublicKey| {
         envs.iter().any(|env| {
-            cose::verify::<TrustApproval>(pk, &env.0)
+            cose::verify::<TrustApproval>(pk, net, &env.0)
                 .is_ok_and(|a| a.net == *net && a.update == digest && a.seq == seq)
         })
     };

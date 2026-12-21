@@ -313,6 +313,26 @@ fn approvals_are_bound_to_the_network() {
         Err(TrustError::Threshold)
     );
     TrustList::new(other).apply(&set, &b).unwrap();
+
+    // An approval whose envelope is for this network but whose body names
+    // another does not count either.
+    let mixed = |sig: &Signer| {
+        love_proto::cose::sign(
+            sig,
+            &NET,
+            &love_proto::records::TrustApproval {
+                net: other,
+                update: love_crypto::hash::blake3(&u),
+                seq: 1,
+            },
+        )
+        .unwrap()
+    };
+    let b = trust::bundle(&u, vec![mixed(&s[0]), mixed(&s[1])]);
+    assert_eq!(
+        TrustList::new(NET).apply(&set, &b),
+        Err(TrustError::Threshold)
+    );
 }
 
 #[test]

@@ -1320,6 +1320,8 @@ pub struct Genesis {
     pub v: u64,
     /// The `name` field.
     pub name: String,
+    /// 0 mainnet, 1 public testnet, 2 devnet.
+    pub kind: u64,
     /// The `created` field.
     pub created: Timestamp,
     /// The `trust-list` field.
@@ -1338,8 +1340,12 @@ pub struct Genesis {
     pub algs: Vec<AlgPolicy>,
     /// Seconds from UTC midnight (LP-32).
     pub epoch_offset: i64,
+    /// Registry epoch length, seconds (LP-31).
+    pub epoch: u64,
     /// 0 real documents, 1 mock (synthetic, P1.ZK.11).
     pub registration: u64,
+    /// Sign this genesis and approve trust-list updates.
+    pub signers: TrustSigners,
 }
 
 impl FromValue for Genesis {
@@ -1348,6 +1354,7 @@ impl FromValue for Genesis {
         let s = Self {
             v: r.req("v"),
             name: r.req("name"),
+            kind: r.one_of("kind", &[0, 1, 2]),
             created: r.req("created"),
             trust_list: r.non_empty("trust-list"),
             proving_keys: r.req("proving-keys"),
@@ -1357,7 +1364,9 @@ impl FromValue for Genesis {
             bootstrap: r.non_empty("bootstrap"),
             algs: r.non_empty("algs"),
             epoch_offset: r.req("epoch-offset"),
+            epoch: r.req("epoch"),
             registration: r.one_of("registration", &[0, 1]),
+            signers: r.req("signers"),
         };
         r.finish(s)
     }
@@ -1368,6 +1377,7 @@ impl ToValue for Genesis {
         MapWriter::new()
             .field("v", &self.v)
             .field("name", &self.name)
+            .field("kind", &self.kind)
             .field("created", &self.created)
             .field("trust-list", &self.trust_list)
             .field("proving-keys", &self.proving_keys)
@@ -1377,7 +1387,9 @@ impl ToValue for Genesis {
             .field("bootstrap", &self.bootstrap)
             .field("algs", &self.algs)
             .field("epoch-offset", &self.epoch_offset)
+            .field("epoch", &self.epoch)
             .field("registration", &self.registration)
+            .field("signers", &self.signers)
             .finish()
     }
 }
@@ -1389,6 +1401,7 @@ impl Record for Genesis {
         Self {
             v: 1,
             name: "sample".to_owned(),
+            kind: 2,
             created: 1,
             trust_list: vec![TrustAnchor::sample()],
             proving_keys: vec![ProvingKey::sample()],
@@ -1398,7 +1411,49 @@ impl Record for Genesis {
             bootstrap: vec![BootstrapEntry::sample()],
             algs: vec![AlgPolicy::sample()],
             epoch_offset: -2,
+            epoch: 1,
             registration: 1,
+            signers: TrustSigners::sample(),
+        }
+    }
+}
+
+/// How a genesis travels (LP-33 §1). `genesis-bundle` (LP-33).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GenesisBundle {
+    /// An encoded genesis.
+    pub genesis: Bytes,
+    /// `COSE_Sign1` envelopes of the same bytes, type genesis.
+    pub approvals: Vec<Signed>,
+}
+
+impl FromValue for GenesisBundle {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            genesis: r.req("genesis"),
+            approvals: r.non_empty("approvals"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for GenesisBundle {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("genesis", &self.genesis)
+            .field("approvals", &self.approvals)
+            .finish()
+    }
+}
+
+impl Record for GenesisBundle {
+    const NAME: &'static str = "genesis-bundle";
+
+    fn sample() -> Self {
+        Self {
+            genesis: Bytes(vec![1, 2, 3]),
+            approvals: vec![Bytes(vec![1, 2, 3])],
         }
     }
 }
@@ -1410,6 +1465,8 @@ pub struct TrustAnchor {
     pub cert: Bytes,
     /// The `suspended` field.
     pub suspended: bool,
+    /// A test CSCA whose private key is published.
+    pub test: bool,
 }
 
 impl FromValue for TrustAnchor {
@@ -1418,6 +1475,7 @@ impl FromValue for TrustAnchor {
         let s = Self {
             cert: r.req("cert"),
             suspended: r.req("suspended"),
+            test: r.req("test"),
         };
         r.finish(s)
     }
@@ -1428,6 +1486,7 @@ impl ToValue for TrustAnchor {
         MapWriter::new()
             .field("cert", &self.cert)
             .field("suspended", &self.suspended)
+            .field("test", &self.test)
             .finish()
     }
 }
@@ -1439,6 +1498,7 @@ impl Record for TrustAnchor {
         Self {
             cert: Bytes(vec![1, 2, 3]),
             suspended: true,
+            test: true,
         }
     }
 }
@@ -1452,6 +1512,8 @@ pub struct ProvingKey {
     pub circuit: String,
     /// The `vk` field.
     pub vk: Bytes,
+    /// A development key, never on mainnet.
+    pub dev: bool,
 }
 
 impl FromValue for ProvingKey {
@@ -1461,6 +1523,7 @@ impl FromValue for ProvingKey {
             sys: r.req("sys"),
             circuit: r.req("circuit"),
             vk: r.req("vk"),
+            dev: r.req("dev"),
         };
         r.finish(s)
     }
@@ -1472,6 +1535,7 @@ impl ToValue for ProvingKey {
             .field("sys", &self.sys)
             .field("circuit", &self.circuit)
             .field("vk", &self.vk)
+            .field("dev", &self.dev)
             .finish()
     }
 }
@@ -1484,6 +1548,7 @@ impl Record for ProvingKey {
             sys: 1,
             circuit: "sample".to_owned(),
             vk: Bytes(vec![1, 2, 3]),
+            dev: true,
         }
     }
 }
@@ -2830,6 +2895,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<Ballot>(),
         round_trip::<Tally>(),
         round_trip::<Genesis>(),
+        round_trip::<GenesisBundle>(),
         round_trip::<TrustAnchor>(),
         round_trip::<ProvingKey>(),
         round_trip::<Budget>(),
@@ -2898,6 +2964,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (Ballot::NAME, Ballot::sample().encode()),
         (Tally::NAME, Tally::sample().encode()),
         (Genesis::NAME, Genesis::sample().encode()),
+        (GenesisBundle::NAME, GenesisBundle::sample().encode()),
         (TrustAnchor::NAME, TrustAnchor::sample().encode()),
         (ProvingKey::NAME, ProvingKey::sample().encode()),
         (Budget::NAME, Budget::sample().encode()),
@@ -2963,6 +3030,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         Ballot::NAME => Some(re_encode::<Ballot>(bytes)),
         Tally::NAME => Some(re_encode::<Tally>(bytes)),
         Genesis::NAME => Some(re_encode::<Genesis>(bytes)),
+        GenesisBundle::NAME => Some(re_encode::<GenesisBundle>(bytes)),
         TrustAnchor::NAME => Some(re_encode::<TrustAnchor>(bytes)),
         ProvingKey::NAME => Some(re_encode::<ProvingKey>(bytes)),
         Budget::NAME => Some(re_encode::<Budget>(bytes)),
@@ -3026,6 +3094,7 @@ pub const RECORD_NAMES: &[&str] = &[
     Ballot::NAME,
     Tally::NAME,
     Genesis::NAME,
+    GenesisBundle::NAME,
     TrustAnchor::NAME,
     ProvingKey::NAME,
     Budget::NAME,
