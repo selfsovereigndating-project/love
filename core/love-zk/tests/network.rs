@@ -262,12 +262,12 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
         network::open(mainnet::BUNDLE),
         Err(NetworkError::Placeholder)
     );
-    let n = mainnet::compiled(true).unwrap();
-    assert_eq!(n.kind, Kind::Mainnet);
-    assert_eq!(n.id, mainnet::id().unwrap());
-    assert!(n.genesis.name.contains("placeholder"));
+    let g = mainnet::genesis().unwrap();
+    assert_eq!(Kind::of(&g), Some(Kind::Mainnet));
+    assert!(g.name.contains("placeholder"));
+    let id = mainnet::id().unwrap();
     // The compiled genesis is the pinned one.
-    let hex = n.id.iter().fold(String::new(), |mut h, b| {
+    let hex = id.iter().fold(String::new(), |mut h, b| {
         use std::fmt::Write as _;
         let _ = write!(h, "{b:02x}");
         h

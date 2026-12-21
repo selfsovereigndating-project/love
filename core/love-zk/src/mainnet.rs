@@ -39,16 +39,17 @@ pub fn id() -> Result<NetworkId, NetworkError> {
 /// # Errors
 /// [`NetworkError::Placeholder`], or as [`network::open`].
 pub fn network() -> Result<Network, NetworkError> {
-    compiled(false)
+    network::open(BUNDLE)
 }
 
-/// The compiled mainnet genesis, checked as any other bundle; the
-/// placeholder only if `allow_placeholder`, for tests and tooling.
+/// The compiled mainnet genesis record, checked as any other bundle,
+/// placeholder or not, for inspection only: it gives no [`Network`], so
+/// nothing can join mainnet through it.
 ///
 /// # Errors
-/// [`NetworkError::Placeholder`], or as [`network::open`].
-pub fn compiled(allow_placeholder: bool) -> Result<Network, NetworkError> {
-    network::open_with(BUNDLE, allow_placeholder)
+/// As [`network::open`], except [`NetworkError::Placeholder`].
+pub fn genesis() -> Result<love_proto::records::Genesis, NetworkError> {
+    network::open_with(BUNDLE, true).map(|n| n.genesis)
 }
 
 use love_proto::Record as _;
