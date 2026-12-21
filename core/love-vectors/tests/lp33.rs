@@ -389,8 +389,13 @@ fn genesis(kind: u64) -> love_proto::records::Genesis {
         name: format!("vector-{kind}"),
         kind,
         created: 1_797_811_200,
+        // Test networks trust the public test CSCA; mainnet a real one.
         trust_list: vec![TrustAnchor {
-            cert: Bytes(love_zk::synthetic::test_csca().unwrap()),
+            cert: Bytes(if test {
+                love_zk::synthetic::test_csca().unwrap()
+            } else {
+                trust_gen::data("k1-named.der")
+            }),
             suspended: false,
             test,
         }],
