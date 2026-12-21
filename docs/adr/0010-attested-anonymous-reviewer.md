@@ -1,6 +1,6 @@
 # ADR-0010: An attested anonymous reviewer may count as a person for document reviews
 
-- **Status:** accepted
+- **Status:** proposed (open for comment until at least 2027-01-04, as for changes that move power in docs/governance.md)
 - **Date:** 2026-12-21
 - **Rules or plan sections it backs:** "reviewed by N people" definitions of done in the [implementation plan](../IMPLEMENTATION_PLAN.md), P0.SEC.1 first; refines [ADR-0003](0003-interim-ai-second-reviewer.md)
 
@@ -16,13 +16,13 @@ What can be verified is a signed statement by someone who *is* identified and in
 
 An anonymous reviewer counts as one of the people a **document review** needs (the threat model, PLAN-level design reviews, and LP reviews other than those below) only when **both** of the following are recorded. Until then the review is recorded as input and counts for nothing.
 
-1. **The reviewer's signed statement.** A file in the pull request that records the review, naming the document's path and the commit it reviewed, the decisions taken (what was accepted, kept out of scope or left open), and the date. The reviewer signs it with an SSH or OpenPGP key used for nothing else; the detached signature and the key's fingerprint are committed beside it. The statement covers that commit only: a changed document needs a new statement.
-2. **The attestation.** A second file, signed by the attester, naming the reviewer's key fingerprint and the statement's hash, and confirming that (a) the attester knows who the reviewer is, (b) the reviewer is not the maintainer and is not controlled by them, and (c) the reviewer has no conflict the attester knows of. The attester:
+1. **The reviewer's signed statement.** A file in the pull request that records the review, naming the document's path, the commit it reviewed and the SHA-256 of the document's exact bytes at that commit, the decisions taken (what was accepted, kept out of scope or left open), and the date. The reviewer signs it with an SSH or OpenPGP key used for nothing else; the detached signature and the key's fingerprint are committed beside it. The statement covers those bytes only: a changed document needs a new statement, and the hash stays checkable after a squash or rebase merge.
+2. **The attestation.** A second file, signed by the attester, naming the reviewer's key fingerprint and the SHA-256 of the statement file, and confirming that (a) the attester knows who the reviewer is, (b) the reviewer is not the maintainer and is not controlled by them, and (c) the reviewer has no conflict the attester knows of. The attester:
    - is identified publicly by legal name, or by an established public identity with a history independent of this project, and publishes the fingerprint of their signing key on a profile of that identity;
-   - is not the maintainer, and has no family, employment, financial or close personal tie to the maintainer, or declares any tie in the attestation;
+   - is not the maintainer, and has no family, employment, financial or close personal tie to the maintainer; such a tie disqualifies them, and the attestation states that they have none;
    - keeps the reviewer's identity confidential, and discloses it only to an external auditor under the audit's confidentiality terms, if asked.
 
-Anyone can verify both signatures (`ssh-keygen -Y verify` or `gpg --verify`) against the published fingerprints.
+Signatures use SSH signatures with the namespace `love-review-statement@v1` for statements and `love-review-attestation@v1` for attestations (`ssh-keygen -Y sign -n …`), or OpenPGP detached signatures over files whose first line names the same namespace. Anyone can verify them against the published fingerprints.
 
 Further rules:
 
@@ -40,10 +40,10 @@ Further rules:
 ## Consequences
 
 - Reviewers who need to stay anonymous can do a review that counts, without the repository taking the maintainer's word for it.
-- **The attester carries the trust.** A dishonest or careless attester defeats the rule; naming them, requiring a signed attestation and a declaration of ties makes that accountable, not impossible.
+- **The attester carries the trust.** A dishonest or careless attester defeats the rule; naming them, a signed attestation and the exclusion of people tied to the maintainer make that accountable, not impossible.
 - Finding an attester is now on the critical path for an anonymous review; a finished review waits until one signs.
-- **The maintainer accepts this rule alone,** as every ADR so far; while there is one maintainer, no second person approves a governance change. Rule 5 keeps its acceptance apart from its first use, and the file is protected by CODEOWNERS, so changes to it go through the interim security review.
-- We owe: the statement and attestation files with their signatures beside each anonymous review that counts.
+- **The maintainer accepts this rule alone,** as every ADR so far; while there is one maintainer, no second person approves a governance change. Because it moves power over review, it is announced publicly and stays open for at least 14 days before it is accepted, as docs/governance.md asks of such changes. Rule 5 keeps its acceptance apart from its first use, and the file is protected by CODEOWNERS, so changes to it go through the interim security review.
+- We owe: the statement and attestation files with their signatures beside each anonymous review that counts. No tool checks them yet; a verification script in CI is a follow-up.
 
 ## Revisit when
 
