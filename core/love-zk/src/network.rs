@@ -201,9 +201,18 @@ pub fn check_policy(g: &Genesis, kind: Kind) -> Result<(), PolicyError> {
 /// that it is the compiled one; only then are signatures verified, stopping
 /// once the threshold of distinct signers is reached.
 ///
+/// The compiled mainnet genesis is refused while it is the placeholder
+/// (LP-33-R22).
+///
 /// # Errors
 /// As [`NetworkError`].
 pub fn open(bundle: &[u8]) -> Result<Network, NetworkError> {
+    open_with(bundle, false)
+}
+
+/// As [`open`], accepting the placeholder mainnet genesis if
+/// `allow_placeholder`.
+pub(crate) fn open_with(bundle: &[u8], allow_placeholder: bool) -> Result<Network, NetworkError> {
     let b = GenesisBundle::decode(bundle).map_err(|_| NetworkError::Encoding)?;
     let bytes = &b.genesis.0;
     let (genesis, kind) = Genesis::decode(bytes)
@@ -222,6 +231,9 @@ pub fn open(bundle: &[u8]) -> Result<Network, NetworkError> {
     let id = network_id(bytes);
     if kind == Kind::Mainnet && crate::mainnet::id().ok() != Some(id) {
         return Err(NetworkError::ForeignMainnet);
+    }
+    if kind == Kind::Mainnet && crate::mainnet::IS_PLACEHOLDER && !allow_placeholder {
+        return Err(NetworkError::Placeholder);
     }
     let by = |k: &&love_proto::records::CompositeKey| {
         public_key(k).is_some_and(|pk| {

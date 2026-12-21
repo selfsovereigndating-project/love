@@ -258,6 +258,10 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
     const { assert!(mainnet::IS_PLACEHOLDER) };
     // Nobody joins mainnet on the placeholder.
     assert_eq!(mainnet::network(), Err(NetworkError::Placeholder));
+    assert_eq!(
+        network::open(mainnet::BUNDLE),
+        Err(NetworkError::Placeholder)
+    );
     let n = mainnet::compiled(true).unwrap();
     assert_eq!(n.kind, Kind::Mainnet);
     assert_eq!(n.id, mainnet::id().unwrap());

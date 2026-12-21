@@ -48,10 +48,7 @@ pub fn network() -> Result<Network, NetworkError> {
 /// # Errors
 /// [`NetworkError::Placeholder`], or as [`network::open`].
 pub fn compiled(allow_placeholder: bool) -> Result<Network, NetworkError> {
-    if IS_PLACEHOLDER && !allow_placeholder {
-        return Err(NetworkError::Placeholder);
-    }
-    network::open(BUNDLE)
+    network::open_with(BUNDLE, allow_placeholder)
 }
 
 use love_proto::Record as _;
