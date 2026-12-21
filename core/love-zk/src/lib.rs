@@ -4,8 +4,13 @@
 //!   each CSCA's issuer and key class.
 //! - [`trust`] applies threshold-signed trust-list updates and checks
 //!   suspensions.
+//! - [`network`] and [`mainnet`] open genesis bundles and apply the policy
+//!   of each network kind.
+//! - [`synthetic`] issues synthetic documents and checks mock registrations
+//!   on test networks.
 
 pub mod csca;
 pub mod mainnet;
 pub mod network;
+pub mod synthetic;
 pub mod trust;
