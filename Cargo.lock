@@ -659,7 +659,6 @@ dependencies = [
  "der",
  "love-crypto",
  "love-proto",
- "sha2",
  "x509-cert",
 ]
 

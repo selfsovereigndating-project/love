@@ -18,9 +18,7 @@ use love_proto::{
 };
 use love_zk::{
     network::{Kind, Network, network_id},
-    synthetic::{
-        self, Date, ISSUER, IssueError, MOCK_SYS, MockError, Synthetic, check_digit, mrz_name,
-    },
+    synthetic::{self, Date, ISSUER, IssueError, MOCK_SYS, MockError, Synthetic, check_digit},
 };
 
 /// 2026-12-21T12:00:00Z.
@@ -96,15 +94,22 @@ fn csca() -> SoftwareEcdsa {
 }
 
 #[cfg(test)]
-fn issue_by(
-    ca: &SoftwareEcdsa,
-    surname: &str,
-    given: &str,
-    birth: Date,
-    now: u64,
-) -> Result<Synthetic, IssueError> {
-    let dsc = SoftwareEcdsa::generate(Curve::P256).unwrap();
-    synthetic::issue(ca, &dsc, surname, given, birth, now)
+fn issue_by(ca: &SoftwareEcdsa, birth: Date, now: u64) -> Result<Doc, IssueError> {
+    let key = SoftwareEcdsa::generate(Curve::P256).unwrap();
+    synthetic::issue(ca, &key, birth, now).map(|s| Doc { s, key })
+}
+
+/// A synthetic document and the DSC key the app keeps for it.
+struct Doc {
+    s: Synthetic,
+    key: SoftwareEcdsa,
+}
+
+impl std::ops::Deref for Doc {
+    type Target = Synthetic;
+    fn deref(&self) -> &Synthetic {
+        &self.s
+    }
 }
 
 /// A signer that always fails.
@@ -123,13 +128,13 @@ impl ClassicalSigner for Broken {
 }
 
 #[cfg(test)]
-fn doc() -> Synthetic {
-    issue_by(&csca(), "Ødegård-Smith", "Zoë Anne", date(1990, 6, 15), NOW).unwrap()
+fn doc() -> Doc {
+    issue_by(&csca(), date(1990, 6, 15), NOW).unwrap()
 }
 
 #[cfg(test)]
-fn mock(net: &Network, doc: &Synthetic) -> Registration {
-    synthetic::request(net, doc, 7, [9; 32]).unwrap()
+fn mock(net: &Network, doc: &Doc) -> Registration {
+    synthetic::request(net, doc, &doc.key, 7, [9; 32]).unwrap()
 }
 
 #[test]
@@ -182,7 +187,7 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
         let back = Registration::decode(&bytes).unwrap();
         let proven = synthetic::verify(&net, &back, NOW).unwrap();
         assert!(t.elapsed().as_secs_f64() < 2.0, "{:?}", t.elapsed());
-        assert_eq!(proven, d.doc);
+        assert_eq!(proven, d.s.doc);
         assert_eq!(reg.reg.sys, MOCK_SYS);
         assert_eq!(reg.epoch, 7);
         assert_eq!(reg.c, [9; 32]);
@@ -190,7 +195,7 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
         assert_eq!(reg.hdr.exp, Some(d.doc.expiry.timestamp()));
     }
     let d = doc();
-    assert_eq!(d.doc.name, "OEDEGAARD<SMITH<<ZOE<ANNE");
+    assert_eq!(d.doc.name, synthetic::NAME);
     assert_eq!(d.doc.birth, date(1990, 6, 15));
     assert_eq!(d.doc.expiry, date(2031, 12, 21));
     assert_eq!(d.doc.number.len(), 9);
@@ -198,7 +203,7 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
     assert_ne!(doc().doc.number, d.doc.number);
     assert_eq!(&d.dg1[..5], &[0x61, 0x5b, 0x5f, 0x1f, 0x58]);
     let mrz = core::str::from_utf8(&d.dg1[5..]).unwrap();
-    assert!(mrz.starts_with(&format!("P<{ISSUER}OEDEGAARD<SMITH<<ZOE<ANNE<")));
+    assert!(mrz.starts_with(&format!("P<{ISSUER}TESTER<<SYNTHETIC<")));
     assert_eq!(&mrz[44 + 13..44 + 19], "900615");
     assert_eq!(&mrz[44 + 21..44 + 27], "311221");
     assert_eq!(d.sod[0], 0x77);
@@ -208,8 +213,8 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
 fn a_document_is_fixed_by_its_signer_key() {
     // spec: LP-31-R14
     let dsc = SoftwareEcdsa::from_scalar(Curve::P256, &[7; 32]).unwrap();
-    let a = synthetic::issue(&csca(), &dsc, "Doe", "Jo", date(1990, 1, 2), NOW).unwrap();
-    let b = synthetic::issue(&csca(), &dsc, "Doe", "Jo", date(1990, 1, 2), NOW).unwrap();
+    let a = synthetic::issue(&csca(), &dsc, date(1990, 1, 2), NOW).unwrap();
+    let b = synthetic::issue(&csca(), &dsc, date(1990, 1, 2), NOW).unwrap();
     assert_eq!(a.doc.number, "48E2OWGYO");
     assert_eq!(a.dsc, b.dsc, "the DSC certificate is deterministic");
     let cert = x509_cert::Certificate::from_der(&a.dsc).unwrap();
@@ -219,9 +224,9 @@ fn a_document_is_fixed_by_its_signer_key() {
 }
 
 #[test]
-fn issuing_refuses_bad_dates_minors_and_empty_names() {
+fn issuing_refuses_bad_dates_and_minors() {
     // spec: LP-31-R14
-    let issue = |b| issue_by(&csca(), "Doe", "Jo", b, NOW).map(|_| ());
+    let issue = |b| issue_by(&csca(), b, NOW).map(|_| ());
     assert_eq!(issue(date(2001, 2, 30)), Err(IssueError::BirthDate));
     assert_eq!(issue(date(2001, 13, 1)), Err(IssueError::BirthDate));
     assert_eq!(issue(date(2001, 1, 0)), Err(IssueError::BirthDate));
@@ -235,37 +240,33 @@ fn issuing_refuses_bad_dates_minors_and_empty_names() {
     assert_eq!(issue(date(2020, 1, 1)), Err(IssueError::Underage));
     assert_eq!(issue(date(1926, 12, 22)), Ok(()));
     assert_eq!(issue(date(1926, 12, 21)), Err(IssueError::TooOld));
-    assert_eq!(
-        issue_by(&csca(), "Δ", "", date(1990, 1, 1), NOW).map(|_| ()),
-        Err(IssueError::Name)
-    );
     // Keys must be P-256, and a failing signer surfaces.
     let ok = SoftwareEcdsa::generate(Curve::P256).unwrap();
     let p384 = SoftwareEcdsa::generate(Curve::P384).unwrap();
     let born = date(1990, 1, 1);
     let try_issue = |ca: &dyn Fn() -> Result<Synthetic, IssueError>| ca().map(|_| ());
     assert_eq!(
-        try_issue(&|| synthetic::issue(&p384, &ok, "Doe", "Jo", born, NOW)),
+        try_issue(&|| synthetic::issue(&p384, &ok, born, NOW)),
         Err(IssueError::KeyType)
     );
     assert_eq!(
-        try_issue(&|| synthetic::issue(&csca(), &p384, "Doe", "Jo", born, NOW)),
+        try_issue(&|| synthetic::issue(&csca(), &p384, born, NOW)),
         Err(IssueError::KeyType)
     );
     assert_eq!(
-        try_issue(&|| synthetic::issue(&Broken, &ok, "Doe", "Jo", born, NOW)),
+        try_issue(&|| synthetic::issue(&Broken, &ok, born, NOW)),
         Err(IssueError::Crypto)
     );
     assert_eq!(
-        try_issue(&|| synthetic::issue(&csca(), &Broken, "Doe", "Jo", born, NOW)),
+        try_issue(&|| synthetic::issue(&csca(), &Broken, born, NOW)),
         Err(IssueError::Crypto)
     );
     // Born 29 February: adult on 1 March of the 18th year.
     let leap = date(2004, 2, 29);
     let mar1 = date(2022, 3, 1).timestamp();
-    assert!(issue_by(&csca(), "Doe", "Jo", leap, mar1).is_ok());
+    assert!(issue_by(&csca(), leap, mar1).is_ok());
     assert_eq!(
-        issue_by(&csca(), "Doe", "Jo", leap, mar1 - DAY).map(|_| ()),
+        issue_by(&csca(), leap, mar1 - DAY).map(|_| ()),
         Err(IssueError::Underage)
     );
 }
@@ -276,12 +277,12 @@ fn mainnet_and_real_registration_networks_refuse_mock_requests() {
     let d = doc();
     let main = net_with(Kind::Mainnet, 0, vec![csca_anchor(true, false)]);
     assert_eq!(
-        synthetic::request(&main, &d, 1, [0; 32]),
+        synthetic::request(&main, &d, &d.key, 1, [0; 32]),
         Err(MockError::Mainnet)
     );
     let real = net_with(Kind::Testnet, 0, vec![csca_anchor(true, false)]);
     assert_eq!(
-        synthetic::request(&real, &d, 1, [0; 32]),
+        synthetic::request(&real, &d, &d.key, 1, [0; 32]),
         Err(MockError::NotMock)
     );
     let reg = mock(&testnet(), &d);
@@ -343,17 +344,20 @@ fn verification_refuses_anything_off_the_chain() {
         }],
     ] {
         let n = net_with(Kind::Testnet, 1, list);
-        let r = synthetic::request(&n, &d, 7, [9; 32]).unwrap();
+        let r = synthetic::request(&n, &d, &d.key, 7, [9; 32]).unwrap();
         assert_eq!(synthetic::verify(&n, &r, NOW), Err(MockError::Chain));
     }
     // A document from a CSCA whose key is not the test CSCA's.
     let rogue = SoftwareEcdsa::generate(Curve::P256).unwrap();
-    let forged = issue_by(&rogue, "Doe", "Jo", date(1990, 1, 1), NOW).unwrap();
+    let forged = issue_by(&rogue, date(1990, 1, 1), NOW).unwrap();
     assert_eq!(v(&mock(&net, &forged)), Err(MockError::Chain));
     // The test CSCA's own certificate chains, to itself, but did not sign
     // this SOD.
     assert_eq!(
-        v(&with_pi(&reg, |p| p.dsc = Bytes(synthetic::test_csca().unwrap()))),
+        v(&with_pi(
+            &synthetic::request(&net, &d, &csca(), 7, [9; 32]).unwrap(),
+            |p| p.dsc = Bytes(synthetic::test_csca().unwrap())
+        )),
         Err(MockError::Sod)
     );
     // Another document's SOD, or a damaged one.
@@ -391,9 +395,53 @@ fn verification_refuses_anything_off_the_chain() {
         synthetic::verify(&net, &reg, d.doc.expiry.timestamp()),
         Err(MockError::Expired)
     );
+    // The nullifier is bound too: changing it breaks the binding.
     let mut r = reg.clone();
     r.n_doc = [0; 32];
-    assert_eq!(v(&r), Err(MockError::NDoc));
+    assert_eq!(v(&r), Err(MockError::Binding));
+    // A nullifier that is not the document's, bound by its DSC.
+    let r = synthetic::request(&net, &d, &d.key, 7, [9; 32]).unwrap();
+    let mut wrong = r.clone();
+    wrong.n_doc = [0; 32];
+    let sig = d
+        .key
+        .sign(&synthetic::binding(&net.id, &wrong.c, &wrong.n_doc, 7))
+        .unwrap();
+    let wrong = with_pi(&wrong, |p| p.bind = Bytes(sig));
+    assert_eq!(v(&wrong), Err(MockError::NDoc));
+}
+
+#[test]
+fn a_published_proof_cannot_be_replayed() {
+    // spec: LP-31-R13
+    let net = testnet();
+    let d = doc();
+    let reg = mock(&net, &d);
+    // Someone copies the proof with their own commitment or epoch.
+    let mut copy = reg.clone();
+    copy.c = [1; 32];
+    assert_eq!(synthetic::verify(&net, &copy, NOW), Err(MockError::Binding));
+    let mut copy = reg.clone();
+    copy.epoch = 8;
+    assert_eq!(synthetic::verify(&net, &copy, NOW), Err(MockError::Binding));
+    // A binding by another key.
+    let other = SoftwareEcdsa::generate(Curve::P256).unwrap();
+    let r = synthetic::request(&net, &d, &other, 7, [9; 32]).unwrap();
+    assert_eq!(synthetic::verify(&net, &r, NOW), Err(MockError::Binding));
+    // A failing signer surfaces.
+    assert_eq!(
+        synthetic::request(&net, &d, &Broken, 7, [9; 32]),
+        Err(MockError::Signing)
+    );
+    // The binding names the network: the same proof on another mock
+    // network is refused even with the header rewritten.
+    let other_net = net_with(Kind::Devnet, 1, vec![csca_anchor(true, false)]);
+    let mut moved = reg.clone();
+    moved.hdr.net = other_net.id;
+    assert_eq!(
+        synthetic::verify(&other_net, &moved, NOW),
+        Err(MockError::Binding)
+    );
 }
 
 #[test]
@@ -402,15 +450,7 @@ fn birth_years_read_in_the_right_century() {
     let net = testnet();
     let v = |r: &Registration| synthetic::verify(&net, r, NOW);
     // Two-digit birth years after this year's are in the last century.
-    let old = synthetic::issue(
-        &csca(),
-        &SoftwareEcdsa::generate(Curve::P256).unwrap(),
-        "Doe",
-        "Jo",
-        date(1918, 5, 5),
-        date(2013, 1, 1).timestamp(),
-    )
-    .unwrap();
+    let old = issue_by(&csca(), date(1918, 5, 5), date(2013, 1, 1).timestamp()).unwrap();
     let r = mock(&net, &old);
     assert_eq!(
         synthetic::verify(&net, &r, date(2014, 1, 1).timestamp())
@@ -419,7 +459,7 @@ fn birth_years_read_in_the_right_century() {
         date(1918, 5, 5)
     );
     // A birth year in this century reads as such.
-    let young = issue_by(&csca(), "Doe", "Jo", date(2005, 3, 4), NOW).unwrap();
+    let young = issue_by(&csca(), date(2005, 3, 4), NOW).unwrap();
     assert_eq!(v(&mock(&net, &young)).unwrap().birth, date(2005, 3, 4));
 }
 
@@ -430,15 +470,6 @@ fn mrz_fields_follow_doc_9303() {
     assert_eq!(check_digit("740812"), '2');
     assert_eq!(check_digit("120415"), '9');
     assert_eq!(check_digit("ZE184226B<<<<<"), '1');
-    assert_eq!(mrz_name("Ødegård"), "OEDEGAARD");
-    assert_eq!(mrz_name("Müller-Lüdenscheidt"), "MUELLER<LUEDENSCHEIDT");
-    assert_eq!(mrz_name("Straße"), "STRASSE");
-    assert_eq!(mrz_name("O'Brien Þór"), "O<BRIEN<THOR");
-    assert_eq!(mrz_name("Δ1"), "");
-    assert_eq!(
-        mrz_name("ÀÁÂÃĀĂĄǍÇĆČĎĐÐÈÉÊËĒĖĘĚĞĠĢÌÍÎÏĪİĹĻĽŁÑŃŅŇÒÓÔÕŌƠŘŚŞŠȘŤȚÙÚÛŪŬŮƯÝŹŻŽÆŐŰ"),
-        "AAAAAAAACCCDDDEEEEEEEEGGGIIIIIILLLLNNNNOOOOOORSSSSTTUUUUUUUYZZZAEOEUE"
-    );
 }
 
 #[test]

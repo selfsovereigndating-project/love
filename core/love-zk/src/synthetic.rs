@@ -23,15 +23,14 @@ use der::{
     asn1::{Any, ObjectIdentifier, OctetString, SetOfVec},
 };
 use love_crypto::{
-    hash::blake3,
+    hash::{blake3, sha256},
     sig::{ClassicalSigner, Curve, SoftwareEcdsa, ecdsa_verify},
 };
 use love_proto::{
     Record,
-    records::{Digest, Header, MockReg, Proof, Registration, Timestamp},
+    records::{Digest, Header, MockReg, NetworkId, Proof, Registration, Timestamp},
     schema::Bytes,
 };
-use sha2::{Digest as _, Sha256};
 use x509_cert::Certificate;
 
 use crate::network::{Kind, Network};
@@ -45,6 +44,9 @@ pub const MOCK_SYS: u64 = 0;
 /// The issuing state and nationality of every synthetic document: ICAO's
 /// specimen code.
 pub const ISSUER: &str = "UTO";
+
+/// The name field of every synthetic document's MRZ (LP-31-R17).
+pub const NAME: &str = "TESTER<<SYNTHETIC";
 
 /// How long a synthetic document is valid, in years.
 pub const VALID_YEARS: u16 = 5;
@@ -165,8 +167,6 @@ pub enum IssueError {
     /// The holder is 100 or older, which the MRZ's two-digit years cannot
     /// tell apart from a child.
     TooOld,
-    /// The name has no letter the MRZ can carry.
-    Name,
     /// A key is not a P-256 key.
     KeyType,
     /// Signing failed.
@@ -194,6 +194,9 @@ pub enum MockError {
     Encoding,
     /// The DSC does not chain to a test CSCA of the genesis.
     Chain,
+    /// The DSC's signature does not bind the proof to this network,
+    /// commitment, document nullifier and epoch.
+    Binding,
     /// The SOD is malformed, or its signature or digests do not check out.
     Sod,
     /// The DG1 is not the one the SOD covers, or its MRZ is malformed.
@@ -204,6 +207,8 @@ pub enum MockError {
     Expired,
     /// The document nullifier is not the document's.
     NDoc,
+    /// Signing the binding failed (when requesting).
+    Signing,
 }
 
 /// A synthetic document: what the app keeps after [`issue`].
@@ -410,45 +415,6 @@ fn p256(key: &dyn ClassicalSigner) -> Result<(), IssueError> {
     }
 }
 
-/// The MRZ form of a name part: upper case, letters A to Z, ICAO Doc 9303
-/// transliteration for the Latin letters of the name lists, `<` for spaces,
-/// hyphens and apostrophes, and nothing for anything else.
-#[must_use]
-pub fn mrz_name(part: &str) -> String {
-    let mut out = String::new();
-    for c in part.chars().flat_map(char::to_uppercase) {
-        let t: &str = match c {
-            'A'..='Z' => {
-                out.push(c);
-                continue;
-            }
-            ' ' | '-' | '\'' | '’' => "<",
-            'À' | 'Á' | 'Â' | 'Ã' | 'Ā' | 'Ă' | 'Ą' | 'Ǎ' => "A",
-            'Ä' | 'Æ' => "AE",
-            'Å' => "AA",
-            'Ç' | 'Ć' | 'Č' => "C",
-            'Ď' | 'Đ' | 'Ð' => "D",
-            'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ė' | 'Ę' | 'Ě' => "E",
-            'Ğ' | 'Ġ' | 'Ģ' => "G",
-            'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' | 'İ' => "I",
-            'Ĺ' | 'Ļ' | 'Ľ' | 'Ł' => "L",
-            'Ñ' | 'Ń' | 'Ņ' | 'Ň' => "N",
-            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ō' | 'Ơ' => "O",
-            'Ö' | 'Ø' | 'Ő' => "OE",
-            'Ř' => "R",
-            'Ś' | 'Ş' | 'Š' | 'Ș' => "S",
-            'Ť' | 'Ț' => "T",
-            'Ù' | 'Ú' | 'Û' | 'Ū' | 'Ŭ' | 'Ů' | 'Ư' => "U",
-            'Ü' | 'Ű' => "UE",
-            'Ý' => "Y",
-            'Ź' | 'Ż' | 'Ž' => "Z",
-            'Þ' => "TH",
-            _ => "",
-        };
-        out.push_str(t);
-    }
-    out
-}
 /// The ICAO Doc 9303 check digit of an MRZ field.
 #[must_use]
 pub fn check_digit(field: &str) -> char {
@@ -537,19 +503,21 @@ fn read_dg1(dg1: &[u8], today: Date) -> Option<Document> {
 
 /// Issues a synthetic document (PLAN §8.5) under `csca`, the test CSCA's
 /// key for a real test document: a certificate for the document signer
-/// `dsc`, which must be a fresh P-256 key, a DG1 with `birth`, the name
-/// (`surname` and `given` as generated for the identity, LP-33 §4) and an
-/// expiry [`VALID_YEARS`] after `now`, and an SOD over the DG1 signed by
-/// `dsc`. The document number and certificate serial come from the DSC's
-/// fresh key.
+/// `dsc`, which must be a fresh P-256 key that the app keeps for
+/// [`request`], a DG1 with `birth`, the placeholder [`NAME`] and an expiry
+/// [`VALID_YEARS`] after `now`, and an SOD over the DG1 signed by `dsc`.
+/// The document number and certificate serial come from the DSC's fresh
+/// key.
+///
+/// The DG1 never holds the name generated for the identity: a mock
+/// registration publishes the DG1, and the generated name is never
+/// transmitted (LP-33 §4, LP-31-R17).
 ///
 /// # Errors
 /// As [`IssueError`].
 pub fn issue(
     csca: &dyn ClassicalSigner,
     dsc: &dyn ClassicalSigner,
-    surname: &str,
-    given: &str,
     birth: Date,
     now: Timestamp,
 ) -> Result<Synthetic, IssueError> {
@@ -562,10 +530,6 @@ pub fn issue(
     }
     if birth.plus_years(100) <= today {
         return Err(IssueError::TooOld);
-    }
-    let (sn, gn) = (mrz_name(surname), mrz_name(given));
-    if !sn.chars().chain(gn.chars()).any(|c| c.is_ascii_uppercase()) {
-        return Err(IssueError::Name);
     }
     p256(csca)?;
     p256(dsc)?;
@@ -581,9 +545,7 @@ pub fn issue(
         number,
         birth,
         expiry: today.plus_years(VALID_YEARS),
-        name: pad(&format!("{sn}<<{gn}"), 39)
-            .trim_end_matches('<')
-            .to_owned(),
+        name: NAME.to_owned(),
     };
     let dsc_cert = certificate(
         &CertSpec {
@@ -618,12 +580,12 @@ fn sod(
     let lds = seq(&[
         &int(&[0]),
         &alg(&SHA256),
-        &seq(&[&seq(&[&int(&[1]), &octets(&Sha256::digest(dg1))])]),
+        &seq(&[&seq(&[&int(&[1]), &octets(&sha256(dg1))])]),
     ]);
     let attr = |o: &ObjectIdentifier, v: &[u8]| seq(&[&oid(o), &set(&[v])]);
     let attrs = set_content(&[
         &attr(&CONTENT_TYPE, &oid(&LDS_SECURITY_OBJECT)),
-        &attr(&MESSAGE_DIGEST, &octets(&Sha256::digest(&lds))),
+        &attr(&MESSAGE_DIGEST, &octets(&sha256(&lds))),
     ]);
     // The signature covers the attributes with their SET tag.
     let sig = key.sign(&tlv(0x31, &attrs))?;
@@ -668,24 +630,47 @@ fn allows_mock(net: &Network) -> Result<(), MockError> {
     Ok(())
 }
 
+/// What a mock registration's `bind` signs (LP-31-R13): the network, the
+/// commitment, the document nullifier and the registry epoch, so that a
+/// published proof cannot be reused for another commitment.
+#[must_use]
+pub fn binding(net: &NetworkId, c: &Digest, n_doc: &Digest, epoch: u64) -> Vec<u8> {
+    [
+        &b"love/v1/mock-bind"[..],
+        net,
+        c,
+        n_doc,
+        &epoch.to_be_bytes(),
+    ]
+    .concat()
+}
+
 /// A mock registration request for `doc` on `net` (LP-31-R13): the
 /// registration record for registry `epoch`, with commitment `c`, carrying
-/// the chain in the clear as its proof.
+/// the chain in the clear as its proof and bound to `c` by a signature of
+/// the document signer `dsc` that issued `doc`.
 ///
 /// # Errors
-/// [`MockError::Mainnet`] on mainnet and [`MockError::NotMock`] on a
-/// network whose genesis does not select mock registration.
+/// [`MockError::Mainnet`] on mainnet, [`MockError::NotMock`] on a network
+/// whose genesis does not select mock registration, and
+/// [`MockError::Signing`] if signing fails.
 pub fn request(
     net: &Network,
     doc: &Synthetic,
+    dsc: &dyn ClassicalSigner,
     epoch: u64,
     c: Digest,
 ) -> Result<Registration, MockError> {
     allows_mock(net)?;
+    let n_doc = mock_n_doc(&doc.doc);
+    let bind = dsc
+        .sign(&binding(&net.id, &c, &n_doc, epoch))
+        .map_err(|_| MockError::Signing)?;
     let pi = MockReg {
         dsc: Bytes(doc.dsc.clone()),
         sod: Bytes(doc.sod.clone()),
         dg1: Bytes(doc.dg1.clone()),
+        bind: Bytes(bind),
     };
     Ok(Registration {
         hdr: Header {
@@ -695,7 +680,7 @@ pub fn request(
             exp: Some(doc.doc.expiry.timestamp()),
         },
         epoch,
-        n_doc: mock_n_doc(&doc.doc),
+        n_doc,
         c,
         issuer: None,
         reg: Proof {
@@ -834,7 +819,7 @@ fn check_sod(sod: &[u8], point: &[u8]) -> Option<Vec<u8>> {
         })
         .filter(|(lds, si)| {
             message_digest(&si.signed_attrs)
-                .is_some_and(|md| md.as_bytes() == Sha256::digest(lds.as_bytes()).as_slice())
+                .is_some_and(|md| md.as_bytes() == sha256(lds.as_bytes()).as_slice())
         })
         .and_then(|(lds, _)| LdsSecurityObject::from_der(lds.as_bytes()).ok())
         .and_then(|lds| lds.hashes.into_iter().find(|h| h.number == 1))
@@ -859,10 +844,19 @@ pub fn verify(net: &Network, reg: &Registration, now: Timestamp) -> Result<Docum
     let point = p256_point(&dsc)
         .filter(|_| chains(net, &dsc))
         .ok_or(MockError::Chain)?;
+    let bound = ecdsa_verify(
+        Curve::P256,
+        &point,
+        &binding(&net.id, &reg.c, &reg.n_doc, reg.epoch),
+        &pi.bind.0,
+    );
+    if bound.is_err() {
+        return Err(MockError::Binding);
+    }
     let dg1_hash = check_sod(&pi.sod.0, &point).ok_or(MockError::Sod)?;
     let today = Date::of(now);
     let doc = Some(&pi.dg1.0)
-        .filter(|dg1| dg1_hash == Sha256::digest(dg1).as_slice())
+        .filter(|dg1| dg1_hash == sha256(dg1).as_slice())
         .and_then(|dg1| read_dg1(dg1, today))
         .ok_or(MockError::Dg1)?;
     if !doc.birth.adult_on(today) {

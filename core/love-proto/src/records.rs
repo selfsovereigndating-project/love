@@ -1017,6 +1017,8 @@ pub struct MockReg {
     pub sod: Bytes,
     /// EF.DG1.
     pub dg1: Bytes,
+    /// DSC signature binding the proof (LP-31-R13).
+    pub bind: Bytes,
 }
 
 impl FromValue for MockReg {
@@ -1026,6 +1028,7 @@ impl FromValue for MockReg {
             dsc: r.req("dsc"),
             sod: r.req("sod"),
             dg1: r.req("dg1"),
+            bind: r.req("bind"),
         };
         r.finish(s)
     }
@@ -1037,6 +1040,7 @@ impl ToValue for MockReg {
             .field("dsc", &self.dsc)
             .field("sod", &self.sod)
             .field("dg1", &self.dg1)
+            .field("bind", &self.bind)
             .finish()
     }
 }
@@ -1049,6 +1053,7 @@ impl Record for MockReg {
             dsc: Bytes(vec![1, 2, 3]),
             sod: Bytes(vec![1, 2, 3]),
             dg1: Bytes(vec![1, 2, 3]),
+            bind: Bytes(vec![1, 2, 3]),
         }
     }
 }
