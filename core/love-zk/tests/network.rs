@@ -170,6 +170,9 @@ fn malformed_bundles_and_signer_sets_are_refused() {
         network::open(&signed(&g, &[&a])),
         Err(NetworkError::Signers)
     );
+    // Exactly MAX_SIGNERS keys is fine.
+    let g = genesis(Kind::Devnet, &refs[..network::MAX_SIGNERS], 1);
+    assert!(network::open(&signed(&g, &[&a])).is_ok());
     let g = genesis(Kind::Devnet, &[&a, &a], 1);
     assert_eq!(
         network::open(&signed(&g, &[&a])),
