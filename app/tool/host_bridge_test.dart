@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'bridge_checks.dart';
+import '../integration_test/bridge_checks.dart';
 
 void main() {
   testWidgets('desktop engine loads and displays the native Rust core', (
