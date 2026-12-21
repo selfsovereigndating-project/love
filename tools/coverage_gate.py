@@ -46,6 +46,34 @@ def totals(toolchain, items, branch):
     return json.loads(out.stdout)["data"][0]["totals"]
 
 
+def missing_branches(toolchain, items):
+    """Print every branch side no test reached, merged over instantiations.
+
+    Run after a failed gate, from the same profile data, so a branch that is
+    covered only in some runs (#311) is named in the CI log.
+    """
+    cmd = ["cargo"] + ([f"+{toolchain}"] if toolchain else []) + [
+        "llvm-cov", "report", "--json", "--branch"]
+    if items:
+        cmd += ["--ignore-filename-regex", "|".join(re.escape(i["path"]) for i in items)]
+    env = dict(os.environ, CARGO_LLVM_COV_TARGET_DIR=f"target/llvm-cov-{toolchain or 'stable'}")
+    out = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if out.returncode != 0:
+        print(out.stderr)
+        return
+    seen = {}
+    for f in json.loads(out.stdout)["data"][0]["files"]:
+        for b in f.get("branches", []):
+            key = (os.path.relpath(f["filename"]), b[0], b[1])
+            true, false = seen.get(key, (0, 0))
+            seen[key] = (max(true, b[4]), max(false, b[5]))
+    print("Branch sides no test reached:")
+    for (name, line, col), (true, false) in sorted(seen.items()):
+        if 0 in (true, false):
+            side = "true" if true == 0 else "false"
+            print(f"  {name}:{line}:{col}  {side} side never taken (true {true}, false {false})")
+
+
 def main() -> int:
     toolchain = sys.argv[sys.argv.index("--toolchain") + 1] if "--toolchain" in sys.argv else None
     items = load_exclusions()
@@ -66,6 +94,8 @@ def main() -> int:
         ok = covered == count
         failed |= not ok
         print(f"  {kind:9} {covered}/{count} = {pct:.2f} %  {'ok' if ok else 'BELOW 100 %'}")
+        if kind == "branches" and not ok:
+            missing_branches(toolchain, items)
     return 1 if failed else 0
 
 
