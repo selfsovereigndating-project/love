@@ -6,7 +6,10 @@
 //! mechanism, the policy checks and the refusal of any other mainnet genesis
 //! are built and tested now. [`IS_PLACEHOLDER`] stays `true` until the real
 //! genesis replaces it, and clients MUST NOT join mainnet while it is.
-//! Regenerate with `LOVE_WRITE_MAINNET=1 cargo test -p love-zk --test network`.
+//! Regenerate with
+//! `LOVE_WRITE_MAINNET=1 cargo test -p love-zk --test network write_mainnet_placeholder`,
+//! then update [`ID_HEX`]: a test fails while the two disagree, so the
+//! compiled genesis cannot change unnoticed.
 
 use crate::network::{self, Network, NetworkError};
 use love_proto::records::NetworkId;
@@ -16,6 +19,9 @@ pub const BUNDLE: &[u8] = include_bytes!("mainnet-genesis.cbor");
 
 /// Whether [`BUNDLE`] is the placeholder rather than the real mainnet genesis.
 pub const IS_PLACEHOLDER: bool = true;
+
+/// The pinned mainnet network ID, in lowercase hex.
+pub const ID_HEX: &str = "d3b1f4faecbfe7b190a189a89044ce89ec5b87b3a3643387a058a202ceaab3a5";
 
 /// The mainnet network ID: BLAKE3 of the genesis inside [`BUNDLE`].
 ///
@@ -27,11 +33,24 @@ pub fn id() -> Result<NetworkId, NetworkError> {
         .map_err(|_| NetworkError::Encoding)
 }
 
-/// The compiled mainnet genesis, checked as any other bundle.
+/// The compiled mainnet genesis, for joining mainnet: refused while it is
+/// the placeholder (LP-33-R22).
 ///
 /// # Errors
-/// As [`network::open`].
+/// [`NetworkError::Placeholder`], or as [`network::open`].
 pub fn network() -> Result<Network, NetworkError> {
+    compiled(false)
+}
+
+/// The compiled mainnet genesis, checked as any other bundle; the
+/// placeholder only if `allow_placeholder`, for tests and tooling.
+///
+/// # Errors
+/// [`NetworkError::Placeholder`], or as [`network::open`].
+pub fn compiled(allow_placeholder: bool) -> Result<Network, NetworkError> {
+    if IS_PLACEHOLDER && !allow_placeholder {
+        return Err(NetworkError::Placeholder);
+    }
     id().and_then(|id| network::open(BUNDLE, &id))
 }
 

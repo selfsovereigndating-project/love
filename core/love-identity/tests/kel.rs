@@ -74,7 +74,7 @@ fn incept() -> (Vec<u8>, Kel) {
         style: None,
     };
     let (env, _) = inception::incept(&pool()[0], &ev).unwrap();
-    let kel = Kel::incept(&env).unwrap();
+    let kel = Kel::incept(&[5u8; 32], &env).unwrap();
     (env, kel)
 }
 
@@ -272,7 +272,7 @@ proptest! {
             prop_assert_eq!(kel.keys(), &[key(m.current)][..]);
         }
         // Replaying exactly the accepted events gives the same state.
-        let replayed = Kel::replay(accepted.iter().map(Vec::as_slice)).unwrap();
+        let replayed = Kel::replay(&[5u8; 32], accepted.iter().map(Vec::as_slice)).unwrap();
         prop_assert_eq!(replayed, kel);
     }
 }
@@ -324,8 +324,16 @@ fn other_envelopes_and_empty_logs() {
     // An inception event is not a next event.
     assert_eq!(kel.apply(&inc), Err(KelError::NotKeyEvent));
     assert!(matches!(kel.apply(&[0xa0]), Err(KelError::Event(_))));
-    assert!(Kel::replay(std::iter::empty()).is_err());
-    assert_eq!(Kel::replay([inc.as_slice()]), Ok(kel.clone()));
+    assert!(Kel::replay(&[5u8; 32], std::iter::empty()).is_err());
+    // A log from another network does not replay here (LP-33-R17).
+    assert_eq!(
+        Kel::replay(&[6u8; 32], [inc.as_slice()]),
+        Err(KelError::Event(
+            love_identity::inception::IdError::WrongNetwork
+        ))
+    );
+    assert_eq!(kel.net(), &[5u8; 32]);
+    assert_eq!(Kel::replay(&[5u8; 32], [inc.as_slice()]), Ok(kel.clone()));
     assert_eq!(kel.seq(), 0);
     assert_eq!(kel.witnesses().ws.len(), 1);
     assert_eq!(kel.next(), &commit_to(1));
@@ -430,7 +438,7 @@ fn malformed_events() {
 #[test]
 fn rotation_onto_a_device_key_is_refused() {
     // spec: LP-30-R11
-    let mut kel2 = Kel::replay([incept().0.as_slice()]).unwrap();
+    let mut kel2 = Kel::replay(&[5u8; 32], [incept().0.as_slice()]).unwrap();
     let m0 = Model {
         current: 0,
         committed: 1,

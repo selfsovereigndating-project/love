@@ -14,6 +14,9 @@ use love_proto::{
 use love_vectors::{Registry, Verdict, load_dir, lp30, run_vector};
 use serde_json::{Value, json};
 
+/// The network the LP-30 vectors' events belong to.
+const NET: [u8; 32] = [7; 32];
+
 #[cfg(test)]
 mod support {
     use super::*;
@@ -245,8 +248,15 @@ fn signed_vectors() -> Vec<Value> {
         "verify-signed",
         &["LP-30-R1", "LP-30-R7"],
         "inception.verify",
-        &json!({"envelope_hex": hex(&env)}),
+        &json!({"envelope_hex": hex(&env), "net_hex": hex(&NET)}),
         &json!({"aid_hex": hex(&aid)}),
+    ));
+    vs.push(reject(
+        "verify-other-network",
+        &["LP-33-R17"],
+        "inception.verify",
+        &json!({"envelope_hex": hex(&env), "net_hex": hex(&[8; 32])}),
+        "wrong-network",
     ));
     let mut bad = env.clone();
     *bad.last_mut().unwrap() ^= 1;
@@ -254,7 +264,7 @@ fn signed_vectors() -> Vec<Value> {
         "verify-tampered",
         &["LP-30-R7"],
         "inception.verify",
-        &json!({"envelope_hex": hex(&bad)}),
+        &json!({"envelope_hex": hex(&bad), "net_hex": hex(&NET)}),
         "bad-signature",
     ));
     let other = signer(a65, 8);
@@ -263,7 +273,7 @@ fn signed_vectors() -> Vec<Value> {
         "verify-other-signer",
         &["LP-30-R7"],
         "inception.verify",
-        &json!({"envelope_hex": hex(&forged)}),
+        &json!({"envelope_hex": hex(&forged), "net_hex": hex(&NET)}),
         "bad-signature",
     ));
 
@@ -335,13 +345,23 @@ fn malformed_inputs_are_invalid() {
         ("inception.aid", json!({"event_hex": "a0"}), "bad-record"),
         (
             "inception.verify",
-            json!({"envelope_hex": 1}),
+            json!({"envelope_hex": 1, "net_hex": hex(&NET)}),
             "invalid-input",
         ),
         (
             "inception.verify",
-            json!({"envelope_hex": "a0"}),
+            json!({"envelope_hex": "a0", "net_hex": hex(&NET)}),
             "bad-signature",
+        ),
+        (
+            "inception.verify",
+            json!({"envelope_hex": "a0"}),
+            "invalid-input",
+        ),
+        (
+            "inception.verify",
+            json!({"envelope_hex": "a0", "net_hex": "07"}),
+            "invalid-input",
         ),
         (
             "rotation.satisfies",

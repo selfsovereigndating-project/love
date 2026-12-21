@@ -252,14 +252,20 @@ fn test_networks_refuse_real_trust_anchors() {
 #[test]
 fn only_the_compiled_mainnet_genesis_is_mainnet() {
     // spec: LP-33-R22
-    if std::env::var_os("LOVE_WRITE_MAINNET").is_some() {
-        write_placeholder();
-    }
     const { assert!(mainnet::IS_PLACEHOLDER) };
-    let n = mainnet::network().unwrap();
+    // Nobody joins mainnet on the placeholder.
+    assert_eq!(mainnet::network(), Err(NetworkError::Placeholder));
+    let n = mainnet::compiled(true).unwrap();
     assert_eq!(n.kind, Kind::Mainnet);
     assert_eq!(n.id, mainnet::id().unwrap());
     assert!(n.genesis.name.contains("placeholder"));
+    // The compiled genesis is the pinned one.
+    let hex = n.id.iter().fold(String::new(), |mut h, b| {
+        use std::fmt::Write as _;
+        let _ = write!(h, "{b:02x}");
+        h
+    });
+    assert_eq!(hex, mainnet::ID_HEX, "update mainnet::ID_HEX");
 
     // Any other mainnet genesis, however well signed, is refused.
     let a = signer(1);
@@ -268,6 +274,16 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
         network::open(&signed(&g, &[&a]), &mainnet::id().unwrap()),
         Err(NetworkError::ForeignMainnet)
     );
+}
+
+/// Regenerates the compiled placeholder, only when `LOVE_WRITE_MAINNET` is
+/// set; `only_the_compiled_mainnet_genesis_is_mainnet` then fails until
+/// `mainnet::ID_HEX` is updated, so a stray run cannot go unnoticed.
+#[test]
+fn write_mainnet_placeholder() {
+    if std::env::var_os("LOVE_WRITE_MAINNET").is_some() {
+        write_placeholder();
+    }
 }
 
 #[test]

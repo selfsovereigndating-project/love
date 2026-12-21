@@ -16,7 +16,9 @@ use love_crypto::{
 use love_proto::{
     Record, SchemaError,
     cose::{self, CoseError},
-    records::{Aid, CompositeKey, Digest, InceptionEvent, KeyCommitment, NextKeys, WitnessSet},
+    records::{
+        Aid, CompositeKey, Digest, InceptionEvent, KeyCommitment, NetworkId, NextKeys, WitnessSet,
+    },
     schema::Bytes,
 };
 
@@ -42,6 +44,8 @@ pub enum IdError {
     WrongSigner,
     /// `style` is not 0, 1 or 2.
     BadStyle,
+    /// The event is for another network than the one expected (LP-33-R17).
+    WrongNetwork,
 }
 
 impl IdError {
@@ -58,6 +62,7 @@ impl IdError {
             Self::Schema(_) => "bad-record",
             Self::WrongSigner => "wrong-signer",
             Self::BadStyle => "bad-style",
+            Self::WrongNetwork => "wrong-network",
         }
     }
 }
@@ -216,19 +221,21 @@ pub fn incept<C: ClassicalSigner>(
         .map_err(IdError::Cose)
 }
 
-/// Verifies a signed inception event and returns its AID and the event
-/// (LP-30-R1 to R7).
+/// Verifies a signed inception event for the network `net` and returns its
+/// AID and the event (LP-30-R1 to R7, LP-33-R17).
 ///
 /// # Errors
 /// [`IdError::Cose`] or [`IdError::Schema`] for a malformed or badly
-/// signed envelope, or as [`validate`].
-pub fn verify(envelope: &[u8]) -> Result<(Aid, InceptionEvent), IdError> {
+/// signed envelope, [`IdError::WrongNetwork`] if its header names another
+/// network, or as [`validate`].
+pub fn verify(envelope: &[u8], net: &NetworkId) -> Result<(Aid, InceptionEvent), IdError> {
     let payload = cose::unverified_payload(envelope).map_err(IdError::Cose)?;
     let event = InceptionEvent::decode(&payload).map_err(IdError::Schema)?;
     validate(&event)?;
+    if event.hdr.net != *net {
+        return Err(IdError::WrongNetwork);
+    }
     public_key(&event.keys[0])
-        .and_then(|pk| {
-            cose::verify::<InceptionEvent>(&pk, &event.hdr.net, envelope).map_err(IdError::Cose)
-        })
+        .and_then(|pk| cose::verify::<InceptionEvent>(&pk, net, envelope).map_err(IdError::Cose))
         .map(|_| (blake3(&payload), event))
 }

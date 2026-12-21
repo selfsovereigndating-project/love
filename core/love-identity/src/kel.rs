@@ -107,15 +107,16 @@ pub struct Kel {
 }
 
 impl Kel {
-    /// Starts a log from a signed inception event (LP-30 §1).
+    /// Starts a log on the network `net` from a signed inception event
+    /// (LP-30 §1, LP-33-R17).
     ///
     /// # Errors
     /// As [`inception::verify`].
-    pub fn incept(envelope: &[u8]) -> Result<Self, KelError> {
-        let (aid, ev) = inception::verify(envelope)?;
+    pub fn incept(net: &NetworkId, envelope: &[u8]) -> Result<Self, KelError> {
+        let (aid, ev) = inception::verify(envelope, net)?;
         Ok(Self {
             aid,
-            net: ev.hdr.net,
+            net: *net,
             seq: 0,
             last: aid,
             keys: ev.keys,
@@ -126,17 +127,26 @@ impl Kel {
         })
     }
 
-    /// Replays a whole log, inception first.
+    /// Replays a whole log on the network `net`, inception first.
     ///
     /// # Errors
     /// The first event refused, as [`Kel::incept`] or [`Kel::apply`].
-    pub fn replay<'a>(events: impl IntoIterator<Item = &'a [u8]>) -> Result<Self, KelError> {
+    pub fn replay<'a>(
+        net: &NetworkId,
+        events: impl IntoIterator<Item = &'a [u8]>,
+    ) -> Result<Self, KelError> {
         let mut it = events.into_iter();
-        let mut kel = Self::incept(it.next().unwrap_or_default())?;
+        let mut kel = Self::incept(net, it.next().unwrap_or_default())?;
         for ev in it {
             kel.apply(ev)?;
         }
         Ok(kel)
+    }
+
+    /// The network this log belongs to.
+    #[must_use]
+    pub fn net(&self) -> &NetworkId {
+        &self.net
     }
 
     /// The AID.

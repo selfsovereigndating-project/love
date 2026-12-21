@@ -59,7 +59,7 @@ fn incept_and_verify_round_trip() {
         let (env, aid) = inception::incept(&s, &ev).unwrap();
         assert_eq!(aid, inception::aid(&ev));
         assert_eq!(aid, love_crypto::hash::blake3(&ev.encode()));
-        assert_eq!(inception::verify(&env), Ok((aid, ev.clone())));
+        assert_eq!(inception::verify(&env, &[1u8; 32]), Ok((aid, ev.clone())));
         // Stable: decoding and re-encoding gives the same AID.
         let again = InceptionEvent::decode(&ev.encode()).unwrap();
         assert_eq!(inception::aid(&again), aid);
@@ -84,16 +84,36 @@ fn verify_rejects_bad_envelopes() {
     let s = signer(CompositeAlg::MlDsa65P384);
     let mut ev = event_for(&s.public_key());
     assert!(matches!(
-        inception::verify(&[0xa0]),
+        inception::verify(&[0xa0], &[1u8; 32]),
         Err(IdError::Cose(CoseError::Structure))
     ));
     // A signed record of another type.
     let env = cose::sign_payload(&s, &[1u8; 32], InceptionEvent::NAME, &[0xa0]).unwrap();
-    assert!(matches!(inception::verify(&env), Err(IdError::Schema(_))));
+    assert!(matches!(
+        inception::verify(&env, &[1u8; 32]),
+        Err(IdError::Schema(_))
+    ));
     // A signed but invalid event.
     ev.th = 0;
     let env = cose::sign(&s, &[1u8; 32], &ev).unwrap();
-    assert_eq!(inception::verify(&env), Err(IdError::Threshold));
+    assert_eq!(inception::verify(&env, &[1u8; 32]), Err(IdError::Threshold));
+
+    // A valid event for one network does not verify on another, whether
+    // the signer names the other network in the header or in the envelope.
+    let ev = event_for(&s.public_key());
+    let (env, _) = inception::incept(&s, &ev).unwrap();
+    assert_eq!(
+        inception::verify(&env, &[2u8; 32]),
+        Err(IdError::WrongNetwork)
+    );
+    let mut moved = ev.clone();
+    moved.hdr.net = [2; 32];
+    let env = cose::sign(&s, &[1u8; 32], &moved).unwrap();
+    assert_eq!(
+        inception::verify(&env, &[2u8; 32]),
+        Err(IdError::Cose(CoseError::WrongNetwork))
+    );
+    assert_eq!(IdError::WrongNetwork.code(), "wrong-network");
 }
 
 #[test]

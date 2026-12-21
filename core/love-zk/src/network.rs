@@ -98,6 +98,8 @@ pub enum NetworkError {
     Policy(PolicyError),
     /// A mainnet genesis that is not the one compiled into this release.
     ForeignMainnet,
+    /// The compiled mainnet genesis is still the placeholder (LP-33-R22).
+    Placeholder,
 }
 
 impl core::fmt::Display for NetworkError {
