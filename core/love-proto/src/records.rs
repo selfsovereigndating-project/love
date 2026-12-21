@@ -1008,6 +1008,56 @@ impl Record for Registration {
     }
 }
 
+/// Pi of a mock `pi_reg` (sys 0), test networks only (§7). `mock-reg` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MockReg {
+    /// Document signer certificate (DER).
+    pub dsc: Bytes,
+    /// EF.SOD.
+    pub sod: Bytes,
+    /// EF.DG1.
+    pub dg1: Bytes,
+    /// DSC signature binding the proof (LP-31-R13).
+    pub bind: Bytes,
+}
+
+impl FromValue for MockReg {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            dsc: r.req("dsc"),
+            sod: r.req("sod"),
+            dg1: r.req("dg1"),
+            bind: r.req("bind"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for MockReg {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("dsc", &self.dsc)
+            .field("sod", &self.sod)
+            .field("dg1", &self.dg1)
+            .field("bind", &self.bind)
+            .finish()
+    }
+}
+
+impl Record for MockReg {
+    const NAME: &'static str = "mock-reg";
+
+    fn sample() -> Self {
+        Self {
+            dsc: Bytes(vec![1, 2, 3]),
+            sod: Bytes(vec![1, 2, 3]),
+            dg1: Bytes(vec![1, 2, 3]),
+            bind: Bytes(vec![1, 2, 3]),
+        }
+    }
+}
+
 /// In each card stub. `personhood-binding` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersonhoodBinding {
@@ -2888,6 +2938,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<DeletionEvent>(),
         round_trip::<WitnessReceipt>(),
         round_trip::<Registration>(),
+        round_trip::<MockReg>(),
         round_trip::<PersonhoodBinding>(),
         round_trip::<EpochRoot>(),
         round_trip::<RlnProof>(),
@@ -2954,6 +3005,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (DeletionEvent::NAME, DeletionEvent::sample().encode()),
         (WitnessReceipt::NAME, WitnessReceipt::sample().encode()),
         (Registration::NAME, Registration::sample().encode()),
+        (MockReg::NAME, MockReg::sample().encode()),
         (
             PersonhoodBinding::NAME,
             PersonhoodBinding::sample().encode(),
@@ -3023,6 +3075,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         DeletionEvent::NAME => Some(re_encode::<DeletionEvent>(bytes)),
         WitnessReceipt::NAME => Some(re_encode::<WitnessReceipt>(bytes)),
         Registration::NAME => Some(re_encode::<Registration>(bytes)),
+        MockReg::NAME => Some(re_encode::<MockReg>(bytes)),
         PersonhoodBinding::NAME => Some(re_encode::<PersonhoodBinding>(bytes)),
         EpochRoot::NAME => Some(re_encode::<EpochRoot>(bytes)),
         RlnProof::NAME => Some(re_encode::<RlnProof>(bytes)),
@@ -3087,6 +3140,7 @@ pub const RECORD_NAMES: &[&str] = &[
     DeletionEvent::NAME,
     WitnessReceipt::NAME,
     Registration::NAME,
+    MockReg::NAME,
     PersonhoodBinding::NAME,
     EpochRoot::NAME,
     RlnProof::NAME,

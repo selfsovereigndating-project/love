@@ -356,3 +356,23 @@ fn blake3_upstream_vectors() {
         );
     }
 }
+
+#[test]
+fn sha256_matches_fips_180_4() {
+    // FIPS 180-4 examples: "abc" and the empty string.
+    let hex = |d: [u8; 32]| {
+        d.iter().fold(String::new(), |mut h, b| {
+            use std::fmt::Write as _;
+            let _ = write!(h, "{b:02x}");
+            h
+        })
+    };
+    assert_eq!(
+        hex(hash::sha256(b"abc")),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    assert_eq!(
+        hex(hash::sha256(b"")),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+}
