@@ -25,4 +25,5 @@
   - [ADR-0006: Flutter for the reference app](adr/0006-flutter-reference-app.md)
   - [ADR-0007: dCBOR, COSE and CDDL](adr/0007-wire-format.md)
   - [ADR-0008: licensing and the patent pledge](adr/0008-licensing.md)
+  - [ADR-0010: attested anonymous reviewers](adr/0010-attested-anonymous-reviewer.md)
   - [ADR template](adr/TEMPLATE.md)
