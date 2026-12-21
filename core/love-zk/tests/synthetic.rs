@@ -191,7 +191,10 @@ fn a_synthetic_document_registers_on_a_mock_network_in_two_seconds() {
         assert_eq!(reg.reg.sys, MOCK_SYS);
         assert_eq!(reg.epoch, 7);
         assert_eq!(reg.c, [9; 32]);
-        assert_eq!(reg.n_doc, synthetic::mock_n_doc(&d.doc));
+        assert_eq!(
+            reg.n_doc,
+            synthetic::mock_n_doc(&d.doc, &d.key.public_key())
+        );
         assert_eq!(reg.hdr.exp, Some(d.doc.expiry.timestamp()));
     }
     let d = doc();
@@ -443,6 +446,29 @@ fn a_published_proof_cannot_be_replayed() {
         synthetic::verify(&other_net, &moved, NOW),
         Err(MockError::Binding)
     );
+}
+
+#[test]
+fn a_copied_document_cannot_take_over_a_registration() {
+    // spec: LP-31-R15
+    // Anyone can issue under the test CSCA; a copy of a published document
+    // under another DSC key gets another nullifier.
+    let net = testnet();
+    let d = doc();
+    let copy = issue_by(&csca(), d.doc.birth, NOW).unwrap();
+    assert_ne!(
+        synthetic::mock_n_doc(&d.doc, &d.key.public_key()),
+        synthetic::mock_n_doc(&d.doc, &copy.key.public_key())
+    );
+    // Claiming the victim's nullifier with the attacker's DSC fails.
+    let mut r = mock(&net, &copy);
+    r.n_doc = mock(&net, &d).n_doc;
+    let sig = copy
+        .key
+        .sign(&synthetic::binding(&net.id, &r.c, &r.n_doc, r.epoch))
+        .unwrap();
+    let r = with_pi(&r, |p| p.bind = Bytes(sig));
+    assert_eq!(synthetic::verify(&net, &r, NOW), Err(MockError::NDoc));
 }
 
 #[test]

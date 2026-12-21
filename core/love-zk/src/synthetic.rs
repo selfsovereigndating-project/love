@@ -610,14 +610,18 @@ fn sod(
 }
 
 /// The mock document nullifier: BLAKE3 over a domain tag, the issuing
-/// state, the document number and the birth date as in the MRZ
-/// (LP-31-R15). The real `N_doc` of P1.ZK.3 replaces it.
+/// state, the document number and the birth date as in the MRZ, and the
+/// BLAKE3 of the document signer's key (LP-31-R15). The key matters because
+/// anyone can issue under the test CSCA: without it, a document copied
+/// from a published registration would replace the original. The real
+/// `N_doc` of P1.ZK.3 replaces it.
 #[must_use]
-pub fn mock_n_doc(doc: &Document) -> Digest {
+pub fn mock_n_doc(doc: &Document, dsc_point: &[u8]) -> Digest {
     let mut m = b"love/v1/n-doc/mock".to_vec();
     m.extend_from_slice(ISSUER.as_bytes());
     m.extend_from_slice(doc.number.as_bytes());
     m.extend_from_slice(doc.birth.yymmdd().as_bytes());
+    m.extend_from_slice(&blake3(dsc_point));
     blake3(&m)
 }
 
@@ -663,7 +667,7 @@ pub fn request(
     c: Digest,
 ) -> Result<Registration, MockError> {
     allows_mock(net)?;
-    let n_doc = mock_n_doc(&doc.doc);
+    let n_doc = mock_n_doc(&doc.doc, &dsc.public_key());
     let bind = dsc
         .sign(&binding(&net.id, &c, &n_doc, epoch))
         .map_err(|_| MockError::Signing)?;
@@ -866,7 +870,7 @@ pub fn verify(net: &Network, reg: &Registration, now: Timestamp) -> Result<Docum
     if doc.expiry <= today {
         return Err(MockError::Expired);
     }
-    if reg.n_doc != mock_n_doc(&doc) {
+    if reg.n_doc != mock_n_doc(&doc, &point) {
         return Err(MockError::NDoc);
     }
     Ok(doc)
