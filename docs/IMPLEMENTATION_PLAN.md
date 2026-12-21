@@ -367,7 +367,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 |---|---|---|---|---|
 | P3.SEC.1 | Formal models (ProVerif or Tamarin): like/match handshake including blind matching, mailbox capabilities, KEL rotation, threshold key release | Phase 1 LPs | L | models and results published; any flaw fixed in spec and code |
 | P3.SEC.2 | Proof sketches and external review of novel constructions (binding unlinkability, locked media, RLN scopes) by academic partners | P1.ZK.*, P1.DISC.8 | M | written review; issues closed |
-| P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high |
+| P3.SEC.3 | External audit #1: cryptography and protocol core | SEC.1 | L | report published; no open critical/high; started only once no review it relies on is provisional under ADR-0010 |
 | P3.SEC.4 | External audit #2: app, platform keystores, push and call paths, supply chain | P2 complete | L | report published; no open critical/high |
 | P3.SEC.5 | Bug bounty (funded by donations), `security.txt`, 90-day disclosure policy, security advisories process | — | S | first external report handled end-to-end |
 | P3.SEC.6 | Privacy review and DPIA (GDPR Art. 9), with legal counsel; questions from the supervising data protection authority answered | P0.GOV.1 | M | DPIA signed off |
@@ -423,7 +423,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P4.GOV.1 | First transparency report ("we hold no user data", requests received, labeler stats) | — | S | published |
 | P4.GOV.2 | Next-city selection using PLAN §16.4 criteria; partner outreach | P3.GOV.3 | S | city chosen, waitlist open |
 | P4.GOV.3 | Retrospective and roadmap for 1.x; maintainer rotation | — | S | published |
-| P4.SEC.1 | Pre-1.0 audit of everything changed since the beta audits (PLAN §11.4) | P3 | M | report published; no open critical/high |
+| P4.SEC.1 | Pre-1.0 audit of everything changed since the beta audits (PLAN §11.4) | P3 | M | report published; no open critical/high; started only once no review it relies on is provisional under ADR-0010 |
 | P4.OPS.2 | Bootstrap list for 1.0: ≈ 20 anchors from ≥ 8 independent operators in ≥ 5 countries (PLAN §6.6) | P3.OPS.1 | S | list compiled into the release; operators named |
 | P4.OPS.3 | Submit `love` to the official Umbrel App Store: PR to `getumbrel/umbrel-apps` (one app, upstream and image source, testing, host ports, permissions, project age and release history; screenshots and logo in the PR body, not committed); per-release update PRs with migration hooks for new bind-mount dirs | P3.OPS.5, P4.OPS.1 | S | listed in the official store; first update shipped through it |
 | P4.QA.1 | Signed conformance reports published for every Tier 1 SDK and for the second implementation's covered LPs | SPEC.1 | S | reports in the LP index |
