@@ -2,43 +2,50 @@
 
 - **Status:** accepted
 - **Date:** 2026-12-21
-- **Rules or plan sections it backs:** [IMPLEMENTATION_PLAN](../IMPLEMENTATION_PLAN.md) P0.SEC.1 and P3.SEC.3; [threat model, Review](../threat-model.md#review); refines [ADR-0003](0003-interim-ai-second-reviewer.md)
+- **Rules or plan sections it backs:** "reviewed by N people" definitions of done in the [implementation plan](../IMPLEMENTATION_PLAN.md), P0.SEC.1 first; refines [ADR-0003](0003-interim-ai-second-reviewer.md)
 
 ## Context
 
 Some tasks are done when a document is "reviewed by 2 people", P0.SEC.1 (the threat model) first among them. The project has one maintainer. People with the most useful experience for these reviews, in safety for LGBTQ+ people, in domestic violence or in dating, often have good reasons not to be named in a public repository of a dating protocol.
 
-ADR-0003 rules out a second account that approves, because the repository cannot tell such an account from one the maintainer made. An anonymous reviewer has the same problem: an approval from an account nobody can identify proves nothing about who is behind it. A pseudonym fixes continuity, not independence.
+ADR-0003 rules out a second account that approves, because the repository cannot tell such an account from one the maintainer made. An anonymous reviewer has the same problem, and a pseudonym or a fresh signing key fixes continuity, not independence: the maintainer could make either.
 
-What can be verified is a statement by someone who *is* identified: a person who knows the reviewer, confirms they are not the maintainer, and is accountable for saying so.
+What can be verified is a signed statement by someone who *is* identified and independent: a person who knows the reviewer, confirms they are not the maintainer, and is accountable for saying so.
 
 ## Decision
 
-We will count an anonymous reviewer as one of the people a **document review** needs (the threat model, LPs, PLAN-level design reviews) when the review is attested as below. This does not change code review: the two approvals of docs/quality.md §1.4 and the CODEOWNERS paths stay under ADR-0003.
+An anonymous reviewer counts as one of the people a **document review** needs (the threat model, PLAN-level design reviews, and LP reviews other than those below) only when **both** of the following are recorded. Until then the review is recorded as input and counts for nothing.
 
-1. **The review.** The reviewer's decisions are recorded in the document's review section: what they accepted, kept out of scope or left open. The reviewer signs a short statement of those decisions with an SSH or OpenPGP key they use for nothing else, and its fingerprint is recorded beside the review. Later reviews signed by the same key are by the same person.
-2. **The attestation.** An attester confirms, in a signed comment on the pull request that records the review, that (a) they know who the reviewer is, (b) the reviewer is not the maintainer and is not controlled by them, and (c) the reviewer has no conflict they know of. The attester is identified publicly by name or by an established handle with its own history, and is not the maintainer. The attester keeps the reviewer's identity confidential and discloses it only to an external auditor under the audit's confidentiality terms, if asked.
-3. **Provisional until attested.** A review with its signed statement and key fingerprint recorded, but no attestation yet, counts **provisionally**: the task may close and the review row says "provisional". A review without the signed statement and fingerprint does not count at all.
-4. **Hard gate before each external audit.** An external audit (P3.SEC.3, P4.SEC.1) does not start while any review it relies on is still provisional. Before it starts, each such review is either attested, or replaced by a fresh review from an identified person; reopening the task is not enough.
-5. The maintainer may not attest, sign for, or choose the key of an anonymous reviewer.
-6. **Separate changes.** This rule, and any later change to it, lands on its own; a review is recorded under it only in a later pull request, so no change both loosens the gate and uses it.
+1. **The reviewer's signed statement.** A file in the pull request that records the review, naming the document's path and the commit it reviewed, the decisions taken (what was accepted, kept out of scope or left open), and the date. The reviewer signs it with an SSH or OpenPGP key used for nothing else; the detached signature and the key's fingerprint are committed beside it. The statement covers that commit only: a changed document needs a new statement.
+2. **The attestation.** A second file, signed by the attester, naming the reviewer's key fingerprint and the statement's hash, and confirming that (a) the attester knows who the reviewer is, (b) the reviewer is not the maintainer and is not controlled by them, and (c) the reviewer has no conflict the attester knows of. The attester:
+   - is identified publicly by legal name, or by an established public identity with a history independent of this project, and publishes the fingerprint of their signing key on a profile of that identity;
+   - is not the maintainer, and has no family, employment, financial or close personal tie to the maintainer, or declares any tie in the attestation;
+   - keeps the reviewer's identity confidential, and discloses it only to an external auditor under the audit's confidentiality terms, if asked.
+
+Anyone can verify both signatures (`ssh-keygen -Y verify` or `gpg --verify`) against the published fingerprints.
+
+Further rules:
+
+3. **Not for cryptographic review.** Reviews that LP-1 R19 requires (cryptographic constructions, by someone with cryptographic expertise) are excluded: they need an identified reviewer.
+4. The maintainer may not attest, sign for, or choose the key of an anonymous reviewer.
+5. **Separate changes.** This rule, and any later change to it, lands on its own; a review is recorded under it only in a later pull request, so no change both loosens the gate and uses it.
 
 ## Alternatives considered
 
-- **Require named reviewers only.** Simplest to verify, but it excludes many of the reviewers whose experience the threat model asks for, and it keeps P0.SEC.1 open indefinitely.
-- **Count an anonymous GitHub approval.** Ruled out by ADR-0003: indistinguishable from a second account made by the maintainer.
-- **Require the attestation before the review counts at all.** Stronger, but it blocks a finished review on finding an attester. The provisional state, with a hard gate before every external audit, bounds the risk instead.
-- **Let the external auditor attest.** Possible, and allowed by this rule, but it ties the review to the audit timetable; any identified attester is accepted.
+- **Require named reviewers only.** Simplest to verify, but it excludes many of the reviewers whose experience the threat model asks for, and keeps P0.SEC.1 open until such a person agrees to be named.
+- **Count an anonymous GitHub approval, or a review signed with a fresh key.** Ruled out: the maintainer could make either (ADR-0003).
+- **Count a signed review provisionally and attest it later, before the next external audit.** Rejected: until attested it rests on the maintainer's word, which is the case ADR-0003 rules out, and a gate tied to audits leaves gaps between them.
+- **Let only the external auditor attest.** Allowed by this rule, but it ties every review to the audit timetable; any identified, independent attester is accepted.
 
 ## Consequences
 
-- Reviewers who need to stay anonymous can do a review that counts, and the record says how far it can be trusted.
-- **Weaker than a named review while provisional.** Until the attestation is recorded, a provisional review rests on the maintainer's word, as ADR-0003 warns. Marking it provisional and gating the first external audit on it limits that window but does not remove it.
-- **The attester carries the trust.** A dishonest or careless attester defeats the rule; naming them makes that accountable, not impossible.
-- We owe: a "provisional" marker in review rows until attested; the audit gate in the definitions of done of P3.SEC.3 and P4.SEC.1; the reviewer's key fingerprint and signed statement beside each anonymous review.
-- **The maintainer accepts this rule alone,** as every ADR so far; while there is one maintainer, no second person approves a governance change. Rule 6 keeps the acceptance apart from its first use, and the audit gate makes the external auditor the backstop.
+- Reviewers who need to stay anonymous can do a review that counts, without the repository taking the maintainer's word for it.
+- **The attester carries the trust.** A dishonest or careless attester defeats the rule; naming them, requiring a signed attestation and a declaration of ties makes that accountable, not impossible.
+- Finding an attester is now on the critical path for an anonymous review; a finished review waits until one signs.
+- **The maintainer accepts this rule alone,** as every ADR so far; while there is one maintainer, no second person approves a governance change. Rule 5 keeps its acceptance apart from its first use, and the file is protected by CODEOWNERS, so changes to it go through the interim security review.
+- We owe: the statement and attestation files with their signatures beside each anonymous review that counts.
 
 ## Revisit when
 
 - A second human maintainer joins (ADR-0003's exit), or the foundation exists and can appoint attesters.
-- An attestation turns out false, or no attester can be found before P3.SEC.3.
+- An attestation turns out false.
