@@ -211,7 +211,7 @@ pub fn incept<C: ClassicalSigner>(
     if event.keys != [composite_key(&signer.public_key())] {
         return Err(IdError::WrongSigner);
     }
-    cose::sign(signer, event)
+    cose::sign(signer, &event.hdr.net, event)
         .map(|env| (env, aid(event)))
         .map_err(IdError::Cose)
 }
@@ -227,6 +227,8 @@ pub fn verify(envelope: &[u8]) -> Result<(Aid, InceptionEvent), IdError> {
     let event = InceptionEvent::decode(&payload).map_err(IdError::Schema)?;
     validate(&event)?;
     public_key(&event.keys[0])
-        .and_then(|pk| cose::verify::<InceptionEvent>(&pk, envelope).map_err(IdError::Cose))
+        .and_then(|pk| {
+            cose::verify::<InceptionEvent>(&pk, &event.hdr.net, envelope).map_err(IdError::Cose)
+        })
         .map(|_| (blake3(&payload), event))
 }

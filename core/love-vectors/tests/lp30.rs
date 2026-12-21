@@ -258,7 +258,7 @@ fn signed_vectors() -> Vec<Value> {
         "bad-signature",
     ));
     let other = signer(a65, 8);
-    let forged = love_proto::cose::sign(&other, &ev).unwrap();
+    let forged = love_proto::cose::sign(&other, &[7u8; 32], &ev).unwrap();
     vs.push(reject(
         "verify-other-signer",
         &["LP-30-R7"],

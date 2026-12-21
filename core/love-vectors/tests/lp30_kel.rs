@@ -103,6 +103,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     };
     let delegate = cose::sign(
         &k0,
+        &[5u8; 32],
         &DelegationEvent {
             hdr: next_header(&kel),
             aid,
@@ -115,6 +116,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, delegate, &mut log);
     let rotate = cose::sign(
         &k1,
+        &[5u8; 32],
         &RotationEvent {
             hdr: next_header(&kel),
             aid,
@@ -129,6 +131,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, rotate, &mut log);
     let revoke = cose::sign(
         &k1,
+        &[5u8; 32],
         &RevocationEvent {
             hdr: next_header(&kel),
             aid,
@@ -140,6 +143,7 @@ fn valid_log() -> (Vec<Vec<u8>>, [u8; 32], [Signer; 3]) {
     push(&mut kel, revoke, &mut log);
     let delete = cose::sign(
         &k1,
+        &[5u8; 32],
         &DeletionEvent {
             hdr: next_header(&kel),
             aid,
@@ -171,6 +175,7 @@ fn write_vectors() {
     // Rotation signed by the old key, with the old key revealed.
     let k0_rot = cose::sign(
         &k0,
+        &[5u8; 32],
         &RotationEvent {
             hdr: Header {
                 v: 1,
@@ -200,6 +205,7 @@ fn write_vectors() {
     let mut tmp = Kel::replay(log[..3].iter().map(Vec::as_slice)).unwrap();
     let old_signed = cose::sign(
         &k0,
+        &[5u8; 32],
         &DeletionEvent {
             hdr: next_header(&tmp),
             aid,

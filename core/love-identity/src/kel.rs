@@ -225,10 +225,10 @@ impl Kel {
     }
 
     /// Verifies `envelope` as a record of type `R` signed by `key`.
-    fn signed_by<R: Record>(key: &CompositeKey, envelope: &[u8]) -> Result<R, KelError> {
+    fn signed_by<R: Record>(&self, key: &CompositeKey, envelope: &[u8]) -> Result<R, KelError> {
         inception::public_key(key)
             .map_err(KelError::Event)
-            .and_then(|pk| cose::verify::<R>(&pk, envelope).map_err(cose_err))
+            .and_then(|pk| cose::verify::<R>(&pk, &self.net, envelope).map_err(cose_err))
     }
 
     fn decode<R: Record>(payload: &[u8]) -> Result<R, KelError> {
@@ -251,7 +251,7 @@ impl Kel {
         {
             return Err(KelError::DeviceExists);
         }
-        Self::signed_by::<RotationEvent>(&ev.keys[0], envelope)?;
+        self.signed_by::<RotationEvent>(&ev.keys[0], envelope)?;
         self.keys = ev.keys;
         self.next = ev.next;
         if let Some(w) = ev.wit {
@@ -268,7 +268,7 @@ impl Kel {
         if self.devices.contains_key(&d) || self.keys.contains(&ev.device) {
             return Err(KelError::DeviceExists);
         }
-        Self::signed_by::<DelegationEvent>(&self.keys[0], envelope)?;
+        self.signed_by::<DelegationEvent>(&self.keys[0], envelope)?;
         self.devices.insert(
             d,
             Device {
@@ -285,7 +285,7 @@ impl Kel {
         if !self.devices.contains_key(&ev.device) {
             return Err(KelError::UnknownDevice);
         }
-        Self::signed_by::<RevocationEvent>(&self.keys[0], envelope)?;
+        self.signed_by::<RevocationEvent>(&self.keys[0], envelope)?;
         self.devices.remove(&ev.device);
         Ok(())
     }
@@ -293,7 +293,7 @@ impl Kel {
     fn delete(&mut self, envelope: &[u8], payload: &[u8]) -> Result<(), KelError> {
         let ev: DeletionEvent = Self::decode(payload)?;
         self.chain(&ev.hdr, &ev.aid, &ev.prior)?;
-        Self::signed_by::<DeletionEvent>(&self.keys[0], envelope)?;
+        self.signed_by::<DeletionEvent>(&self.keys[0], envelope)?;
         self.deleted = true;
         Ok(())
     }

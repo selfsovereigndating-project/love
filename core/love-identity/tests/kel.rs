@@ -152,7 +152,7 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 next: commit_to(revealed + 1),
                 wit: None,
             };
-            cose::sign(&pool()[signer_idx(revealed) % POOL], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(revealed) % POOL], &[5u8; 32], &ev).unwrap()
         }
         Op::Delegate(d) => {
             let ev = DelegationEvent {
@@ -162,7 +162,7 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 device: key(d),
                 hw: 0,
             };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
         Op::Revoke(d) => {
             let ev = RevocationEvent {
@@ -171,11 +171,11 @@ fn build(kel: &Kel, m: &Model, op: Op, fault: Fault) -> Vec<u8> {
                 prior,
                 device: inception::key_digest(&key(d)),
             };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
         Op::Delete => {
             let ev = DeletionEvent { hdr, aid, prior };
-            cose::sign(&pool()[signer_idx(m.current)], &ev).unwrap()
+            cose::sign(&pool()[signer_idx(m.current)], &[5u8; 32], &ev).unwrap()
         }
     };
     if fault == Fault::Tamper {
@@ -333,7 +333,7 @@ fn other_envelopes_and_empty_logs() {
 
 #[cfg(test)]
 fn sign_raw(signer: usize, name: &str, payload: &[u8]) -> Vec<u8> {
-    cose::sign_payload(&pool()[signer], name, payload).unwrap()
+    cose::sign_payload(&pool()[signer], &[5u8; 32], name, payload).unwrap()
 }
 
 #[test]
@@ -367,6 +367,7 @@ fn malformed_events() {
     let rot = |keys: Vec<CompositeKey>, th: u64, next: NextKeys, wit: Option<WitnessSet>| {
         cose::sign(
             &pool()[1],
+            &[5u8; 32],
             &RotationEvent {
                 hdr: hdr.clone(),
                 aid,
@@ -403,6 +404,7 @@ fn malformed_events() {
     dev.pk.0.pop();
     let env = cose::sign(
         &pool()[0],
+        &[5u8; 32],
         &DelegationEvent {
             hdr: hdr.clone(),
             aid,
@@ -458,7 +460,8 @@ fn revocation_by_a_wrong_key_is_refused() {
         next: commit_to(2),
         wit: None,
     };
-    kel.apply(&cose::sign(&pool()[1], &ev).unwrap()).unwrap();
+    kel.apply(&cose::sign(&pool()[1], &[5u8; 32], &ev).unwrap())
+        .unwrap();
     // A revocation signed by a device-less, wrong key.
     let m = Model {
         current: 1,

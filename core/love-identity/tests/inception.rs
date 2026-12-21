@@ -88,11 +88,11 @@ fn verify_rejects_bad_envelopes() {
         Err(IdError::Cose(CoseError::Structure))
     ));
     // A signed record of another type.
-    let env = cose::sign_payload(&s, InceptionEvent::NAME, &[0xa0]).unwrap();
+    let env = cose::sign_payload(&s, &[1u8; 32], InceptionEvent::NAME, &[0xa0]).unwrap();
     assert!(matches!(inception::verify(&env), Err(IdError::Schema(_))));
     // A signed but invalid event.
     ev.th = 0;
-    let env = cose::sign(&s, &ev).unwrap();
+    let env = cose::sign(&s, &[1u8; 32], &ev).unwrap();
     assert_eq!(inception::verify(&env), Err(IdError::Threshold));
 }
 

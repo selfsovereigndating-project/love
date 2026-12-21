@@ -6,4 +6,6 @@
 //!   suspensions.
 
 pub mod csca;
+pub mod mainnet;
+pub mod network;
 pub mod trust;
