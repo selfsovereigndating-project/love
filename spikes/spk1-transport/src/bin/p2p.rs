@@ -75,7 +75,8 @@ async fn relay_server(ip: &str, port: &str, out: &str) -> Result<()> {
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(600)))
         .build();
     let addr: Multiaddr = format!("/ip4/{ip}/udp/{port}/quic-v1").parse()?;
-    swarm.listen_on(addr.clone())?;
+    // Bind every interface; advertise the given (public) address.
+    swarm.listen_on(format!("/ip4/0.0.0.0/udp/{port}/quic-v1").parse()?)?;
     swarm.add_external_address(addr.clone());
     let full = addr.with(Protocol::P2p(*swarm.local_peer_id()));
     publish(out, &full.to_string())?;

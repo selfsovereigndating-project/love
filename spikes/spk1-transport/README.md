@@ -41,7 +41,7 @@ python3 analyze.py results/matrix.jsonl results/idle.jsonl
 
 You need a host with a public IPv4 address for the relay, plus two machines or phones on the networks under test. Pass the relay address and the listener's id as literal values: an argument that starts with `=` is taken as the value itself, not a file to wait for.
 
-1. Start the relay on the public host. iroh needs ports 80, 443 and 7842; libp2p needs UDP 4001.
+1. Start the relay on the public host. iroh needs TCP 80 and 443 and UDP 7842; libp2p needs UDP 4001. Both relays listen on every interface and advertise the address you pass, so the host can sit behind a port forward. If 80 and 443 are taken, set `SPK1_HTTP_PORT` and `SPK1_HTTPS_PORT` (for example 8480 and 8443) and use `https://<public-ip>:<https-port>` as the relay address below; the relays need no root for ports above 1023.
 
    ```bash
    sudo ./iroh relay <public-ip> relay.txt
@@ -61,14 +61,14 @@ You need a host with a public IPv4 address for the relay, plus two machines or p
    ./p2p listen =/ip4/<public-ip>/udp/4001/quic-v1/p2p/<relay-id> id.txt
    ```
 
-3. Run the dialer on network A, ten times per network pair.
+3. Run the dialer on network A. Each call makes one run and prints one JSON line; the last argument is the timeout in seconds, not a count. Run it ten times per network pair.
 
    ```bash
-   ./iroh dial =https://<public-ip> =<listener-id> "<network-a>><network-b>" 10
+   ./iroh dial =https://<public-ip> =<listener-id> "<network-a>><network-b>" 20
    ```
 
    ```bash
-   ./p2p dial =/ip4/<public-ip>/udp/4001/quic-v1/p2p/<relay-id> =<listener-id> "<network-a>><network-b>" 10
+   ./p2p dial =/ip4/<public-ip>/udp/4001/quic-v1/p2p/<relay-id> =<listener-id> "<network-a>><network-b>" 20
    ```
 
-Collect the JSON lines into `results/real.jsonl`. The iroh client skips verification of the relay's certificate, because the relay uses a self-signed one: this is fine for a spike, never for anything else.
+Collect the JSON lines into `results/real.jsonl`. Label networks by kind only (for example `eduroam`, `mobile-carrier1`, `home-fiber`), never by address, and keep the relay's address out of the repository. The iroh client skips verification of the relay's certificate, because the relay uses a self-signed one: this is fine for a spike, never for anything else.
