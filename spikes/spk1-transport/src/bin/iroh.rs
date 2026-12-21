@@ -1,5 +1,6 @@
 //! iroh side of the spike: QUIC with a home relay and hole punching to a direct path.
-//!   iroh relay  <ip> <addr-file>            HTTPS relay on :443, QUIC address discovery on :7842
+//!   iroh relay  <ip> <addr-file>            HTTPS relay on :443 (SPK1_HTTPS_PORT), HTTP on :80 (SPK1_HTTP_PORT),
+//!                                           QUIC address discovery on :7842; binds every interface, advertises <ip>
 //!   iroh listen <relay-file> <id-file>
 //!   iroh dial   <relay-file> <id-file> <pair> <timeout-s>
 //! Every TLS session, relay included, offers only SecP384r1MLKEM1024 (ADR-0002).
@@ -32,11 +33,16 @@ async fn relay(ip: &str, out: &str) -> Result<()> {
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
         .with_single_cert(vec![cert.cert.der().clone()], key)?;
-    let url: RelayUrl = format!("https://{ip}").parse()?;
-    let mut relay = rs::RelayConfig::new(SocketAddr::new(ip, 80));
-    relay.tls = Some(rs::TlsConfig::new(SocketAddr::new(ip, 443), rs::CertConfig::Manual { server_config: tls.clone() }));
+    // Real networks: bind every interface (the host may sit behind a port
+    // forward) and take the ports from the environment when 80/443 are taken.
+    let port = |k: &str, d: u16| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (http, https) = (port("SPK1_HTTP_PORT", 80), port("SPK1_HTTPS_PORT", 443));
+    let any: std::net::IpAddr = std::net::Ipv4Addr::UNSPECIFIED.into();
+    let url: RelayUrl = if https == 443 { format!("https://{ip}") } else { format!("https://{ip}:{https}") }.parse()?;
+    let mut relay = rs::RelayConfig::new(SocketAddr::new(any, http));
+    relay.tls = Some(rs::TlsConfig::new(SocketAddr::new(any, https), rs::CertConfig::Manual { server_config: tls.clone() }));
     relay.relay_urls = Some(rs::RelayUrls::new([url.clone().into()]).map_err(|e| anyhow::anyhow!("{e:?}"))?);
-    let mut quic = rs::QuicConfig::new(SocketAddr::new(ip, QUIC_PORT));
+    let mut quic = rs::QuicConfig::new(SocketAddr::new(any, QUIC_PORT));
     quic.server_config = Some(tls);
     let mut config = rs::ServerConfig::default();
     config.relay = Some(relay);
