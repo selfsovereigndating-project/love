@@ -238,8 +238,9 @@ fn issuing_refuses_bad_dates_and_minors() {
     assert_eq!(issue(date(2008, 12, 21)), Ok(()));
     assert_eq!(issue(date(2008, 12, 22)), Err(IssueError::Underage));
     assert_eq!(issue(date(2020, 1, 1)), Err(IssueError::Underage));
-    assert_eq!(issue(date(1926, 12, 22)), Ok(()));
-    assert_eq!(issue(date(1926, 12, 21)), Err(IssueError::TooOld));
+    // Documents expire in 2031: a 1931 birth year would read as 2031.
+    assert_eq!(issue(date(1932, 1, 1)), Ok(()));
+    assert_eq!(issue(date(1931, 12, 31)), Err(IssueError::TooOld));
     // Keys must be P-256, and a failing signer surfaces.
     let ok = SoftwareEcdsa::generate(Curve::P256).unwrap();
     let p384 = SoftwareEcdsa::generate(Curve::P384).unwrap();
@@ -450,13 +451,22 @@ fn birth_years_read_in_the_right_century() {
     let net = testnet();
     let v = |r: &Registration| synthetic::verify(&net, r, NOW);
     // Two-digit birth years after this year's are in the last century.
-    let old = issue_by(&csca(), date(1918, 5, 5), date(2013, 1, 1).timestamp()).unwrap();
+    let old = issue_by(&csca(), date(1919, 5, 5), date(2013, 1, 1).timestamp()).unwrap();
     let r = mock(&net, &old);
     assert_eq!(
         synthetic::verify(&net, &r, date(2014, 1, 1).timestamp())
             .unwrap()
             .birth,
-        date(1918, 5, 5)
+        date(1919, 5, 5)
+    );
+    // The oldest holder issued a document still verifies on its last day.
+    let oldest = issue_by(&csca(), date(1932, 1, 1), NOW).unwrap();
+    let last = oldest.doc.expiry.timestamp() - 1;
+    assert_eq!(
+        synthetic::verify(&net, &mock(&net, &oldest), last)
+            .unwrap()
+            .birth,
+        date(1932, 1, 1)
     );
     // A birth year in this century reads as such.
     let young = issue_by(&csca(), date(2005, 3, 4), NOW).unwrap();

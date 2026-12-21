@@ -164,8 +164,9 @@ pub enum IssueError {
     BirthDate,
     /// The holder is under 18.
     Underage,
-    /// The holder is 100 or older, which the MRZ's two-digit years cannot
-    /// tell apart from a child.
+    /// The holder's birth year is 100 or more years before the expiry year:
+    /// the MRZ's two-digit years could not tell them apart from a child
+    /// before the document expires.
     TooOld,
     /// A key is not a P-256 key.
     KeyType,
@@ -528,7 +529,7 @@ pub fn issue(
     if !birth.adult_on(today) {
         return Err(IssueError::Underage);
     }
-    if birth.plus_years(100) <= today {
+    if birth.year + 100 <= today.year + VALID_YEARS {
         return Err(IssueError::TooOld);
     }
     p256(csca)?;
