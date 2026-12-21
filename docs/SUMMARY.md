@@ -15,6 +15,7 @@
 - [Device lab](device-lab.md)
 - [Spike reports](spikes/README.md)
   - [P0.SPK.1: rust-libp2p or iroh?](spikes/spk1-transport.md)
+  - [P0.SPK.5: Flutter and Rust across platforms](spikes/spk5-bridge.md)
 - [Decision records](adr/README.md)
   - [ADR-0001: toolchain and quality gates](adr/0001-toolchain-and-quality-gates.md)
   - [ADR-0002: cryptographic agility and the post-quantum response](adr/0002-crypto-agility-and-post-quantum.md)
