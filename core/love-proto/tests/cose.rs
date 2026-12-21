@@ -329,6 +329,17 @@ fn wire_format_is_pinned() {
     assert_eq!(cose::sig_alg_id(CompositeAlg::MlDsa65P256), -65_539);
     assert_eq!(cose::hpke_alg_id(Cipher::ChaCha20Poly1305), -65_601);
     assert_eq!(cose::hpke_alg_id(Cipher::Aes256Gcm), -65_602);
+    // The `net` header label (LP-10 §6), and where it sits on the wire.
+    assert_eq!(cose::LABEL_NET, -65_701);
+    let k = key(CompositeAlg::MlDsa65P384);
+    let env = cose::sign(&k, &NET, &MatchConfirm::sample()).unwrap();
+    let Value::Bytes(prot) = &parts(&env)[0] else {
+        unreachable!()
+    };
+    let Value::Map(h) = codec::decode(prot).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(h[2], (Value::Nint(65_700), Value::Bytes(NET.to_vec())));
 
     // A sealed envelope opens with plain HPKE when the AAD is computed here
     // from RFC 9052 §5.3, independently of the library.
