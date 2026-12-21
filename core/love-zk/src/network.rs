@@ -26,6 +26,10 @@ use love_proto::{
 
 use crate::trust::{check_signers, public_key};
 
+/// The most signer keys a genesis may name (LP-33-R18), which bounds the
+/// signatures [`open`] verifies.
+pub const MAX_SIGNERS: usize = 16;
+
 /// The shortest registry epoch mainnet accepts, in seconds (LP-33-R20).
 pub const MIN_MAINNET_EPOCH: u64 = 3600;
 
@@ -191,40 +195,44 @@ pub fn check_policy(g: &Genesis, kind: Kind) -> Result<(), PolicyError> {
     }
 }
 
-/// Opens a genesis bundle (LP-33-R18 to R22): checks the signer set, that at
-/// least its threshold of distinct signers approved these exact bytes for
-/// their network ID, the policy of the genesis's kind, and that a mainnet
-/// genesis is the one whose ID is `mainnet`.
+/// Opens a genesis bundle (LP-33-R18 to R22). Cheap checks come first: the
+/// encoding, the signer set (at most [`MAX_SIGNERS`] keys), the number of
+/// approvals, the policy of the genesis's kind and, for a mainnet genesis,
+/// that it is the compiled one; only then are signatures verified, stopping
+/// once the threshold of distinct signers is reached.
 ///
 /// # Errors
 /// As [`NetworkError`].
-pub fn open(bundle: &[u8], mainnet: &NetworkId) -> Result<Network, NetworkError> {
+pub fn open(bundle: &[u8]) -> Result<Network, NetworkError> {
     let b = GenesisBundle::decode(bundle).map_err(|_| NetworkError::Encoding)?;
     let bytes = &b.genesis.0;
     let (genesis, kind) = Genesis::decode(bytes)
         .ok()
         .and_then(|g| Kind::of(&g).map(|k| (g, k)))
         .ok_or(NetworkError::Encoding)?;
+    if genesis.signers.keys.len() > MAX_SIGNERS {
+        return Err(NetworkError::Signers);
+    }
     // `check_signers` refuses only with `TrustError::Signers`.
     check_signers(&genesis.signers).map_err(|_| NetworkError::Signers)?;
     if b.approvals.len() > genesis.signers.keys.len() {
         return Err(NetworkError::TooManyApprovals);
     }
+    check_policy(&genesis, kind).map_err(NetworkError::Policy)?;
     let id = network_id(bytes);
-    let by = |k: &love_proto::records::CompositeKey| {
+    if kind == Kind::Mainnet && crate::mainnet::id().ok() != Some(id) {
+        return Err(NetworkError::ForeignMainnet);
+    }
+    let by = |k: &&love_proto::records::CompositeKey| {
         public_key(k).is_some_and(|pk| {
             b.approvals.iter().any(|env| {
                 cose::verify_payload(&pk, &id, Genesis::NAME, &env.0).is_ok_and(|p| p == *bytes)
             })
         })
     };
-    let approved = genesis.signers.keys.iter().filter(|k| by(k)).count() as u64;
-    if approved < genesis.signers.th {
+    let th = usize::try_from(genesis.signers.th).unwrap_or(usize::MAX);
+    if genesis.signers.keys.iter().filter(by).take(th).count() < th {
         return Err(NetworkError::Threshold);
-    }
-    check_policy(&genesis, kind).map_err(NetworkError::Policy)?;
-    if kind == Kind::Mainnet && id != *mainnet {
-        return Err(NetworkError::ForeignMainnet);
     }
     Ok(Network { id, genesis, kind })
 }

@@ -51,7 +51,7 @@ pub fn compiled(allow_placeholder: bool) -> Result<Network, NetworkError> {
     if IS_PLACEHOLDER && !allow_placeholder {
         return Err(NetworkError::Placeholder);
     }
-    id().and_then(|id| network::open(BUNDLE, &id))
+    network::open(BUNDLE)
 }
 
 use love_proto::Record as _;

@@ -106,28 +106,27 @@ fn a_genesis_needs_its_threshold_of_distinct_signers() {
     let (sa, sb, sc) = (signer(1), signer(2), signer(3));
     let g = genesis(Kind::Testnet, &[&sa, &sb, &sc], 2);
     let id = network::network_id(&g.encode());
-    let mainnet = mainnet::id().unwrap();
 
-    let n = network::open(&signed(&g, &[&sa, &sb]), &mainnet).unwrap();
+    let n = network::open(&signed(&g, &[&sa, &sb])).unwrap();
     assert_eq!((n.id, n.kind, &n.genesis), (id, Kind::Testnet, &g));
 
     // One approval, or the same signer twice, is not enough.
     assert_eq!(
-        network::open(&signed(&g, &[&sa]), &mainnet),
+        network::open(&signed(&g, &[&sa])),
         Err(NetworkError::Threshold)
     );
     assert_eq!(
-        network::open(&signed(&g, &[&sa, &sa]), &mainnet),
+        network::open(&signed(&g, &[&sa, &sa])),
         Err(NetworkError::Threshold)
     );
     // An outsider's approval does not count.
     assert_eq!(
-        network::open(&signed(&g, &[&sa, &signer(9)]), &mainnet),
+        network::open(&signed(&g, &[&sa, &signer(9)])),
         Err(NetworkError::Threshold)
     );
     // More approvals than signer keys.
     assert_eq!(
-        network::open(&signed(&g, &[&sa, &sb, &sc, &sa]), &mainnet),
+        network::open(&signed(&g, &[&sa, &sb, &sc, &sa])),
         Err(NetworkError::TooManyApprovals)
     );
 
@@ -140,10 +139,7 @@ fn a_genesis_needs_its_threshold_of_distinct_signers() {
     let wrong_net = cose::sign_payload(&sb, &[0; 32], Genesis::NAME, &bytes).unwrap();
     for stray in [foreign, wrong_net] {
         let bundle = network::bundle(&bytes, vec![network::approve(&sa, &bytes).unwrap(), stray]);
-        assert_eq!(
-            network::open(&bundle, &mainnet),
-            Err(NetworkError::Threshold)
-        );
+        assert_eq!(network::open(&bundle), Err(NetworkError::Threshold));
     }
 }
 
@@ -151,13 +147,9 @@ fn a_genesis_needs_its_threshold_of_distinct_signers() {
 fn malformed_bundles_and_signer_sets_are_refused() {
     // spec: LP-33-R18
     let a = signer(1);
-    let mainnet = mainnet::id().unwrap();
+    assert_eq!(network::open(&[0xa0]), Err(NetworkError::Encoding));
     assert_eq!(
-        network::open(&[0xa0], &mainnet),
-        Err(NetworkError::Encoding)
-    );
-    assert_eq!(
-        network::open(&network::bundle(&[0xa0], vec![vec![0xa0]]), &mainnet),
+        network::open(&network::bundle(&[0xa0], vec![vec![0xa0]])),
         Err(NetworkError::Encoding)
     );
     assert_eq!(network::approve(&a, &[0xa0]), Err(NetworkError::Encoding));
@@ -165,14 +157,22 @@ fn malformed_bundles_and_signer_sets_are_refused() {
     for th in [0, 2] {
         let g = genesis(Kind::Devnet, &[&a], th);
         assert_eq!(
-            network::open(&signed(&g, &[&a]), &mainnet),
+            network::open(&signed(&g, &[&a])),
             Err(NetworkError::Signers),
             "th {th}"
         );
     }
+    // More than MAX_SIGNERS keys.
+    let many: Vec<Signer> = (1..=17).map(signer).collect();
+    let refs: Vec<&Signer> = many.iter().collect();
+    let g = genesis(Kind::Devnet, &refs, 1);
+    assert_eq!(
+        network::open(&signed(&g, &[&a])),
+        Err(NetworkError::Signers)
+    );
     let g = genesis(Kind::Devnet, &[&a, &a], 1);
     assert_eq!(
-        network::open(&signed(&g, &[&a]), &mainnet),
+        network::open(&signed(&g, &[&a])),
         Err(NetworkError::Signers)
     );
     assert_eq!(NetworkError::Threshold.to_string(), "Threshold");
@@ -209,7 +209,7 @@ fn mainnet_refuses_test_material_and_fast_epochs() {
     let mut g = ok;
     g.registration = 1;
     assert_eq!(
-        network::open(&signed(&g, &[&a]), &mainnet::id().unwrap()),
+        network::open(&signed(&g, &[&a])),
         Err(NetworkError::Policy(PolicyError::MockRegistration))
     );
 }
@@ -271,7 +271,7 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
     let a = signer(1);
     let g = genesis(Kind::Mainnet, &[&a], 1);
     assert_eq!(
-        network::open(&signed(&g, &[&a]), &mainnet::id().unwrap()),
+        network::open(&signed(&g, &[&a])),
         Err(NetworkError::ForeignMainnet)
     );
 }
@@ -291,10 +291,9 @@ fn a_record_from_one_network_fails_on_another() {
     // spec: LP-33-R17
     let a = signer(1);
     let testnet = network::network_id(&genesis(Kind::Testnet, &[&a], 1).encode());
-    let mainnet = mainnet::id().unwrap();
     let env = cose::sign(&a, &testnet, &CardStub::sample()).unwrap();
     assert_eq!(
-        cose::verify::<CardStub>(&a.public_key(), &mainnet, &env),
+        cose::verify::<CardStub>(&a.public_key(), &mainnet::id().unwrap(), &env),
         Err(cose::CoseError::WrongNetwork)
     );
     assert_eq!(
