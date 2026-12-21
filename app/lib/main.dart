@@ -8,5 +8,10 @@ import 'src/rust/frb_generated.dart';
 /// native library; everything it starts lives in lib/src/ and is unit-tested.
 Future<void> main() async {
   await RustLib.init();
-  runApp(LoveApp(info: coreInfo()));
+  final info = await coreInfo();
+  if (info.compatible) {
+    await startupEvents(expectedAbi: info.abiVersion)
+        .firstWhere((event) => event == StartupEvent.abiVerified);
+  }
+  runApp(LoveApp(info: info));
 }

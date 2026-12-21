@@ -99,12 +99,19 @@ miri:
 # widget tests with coverage, and the Rust bridge's own tests and lints.
 app:
     cd app && flutter pub get
-    cd app && dart format --output=none --set-exit-if-changed lib test integration_test
+    cd app && dart format --output=none --set-exit-if-changed lib test integration_test test_driver tool
     cd app && flutter analyze --fatal-infos
     cd app && flutter test --coverage
+    python3 -m unittest discover -s spikes/spk5-bridge
     python3 tools/dart_coverage_gate.py
     cd app/rust && cargo clippy --all-targets -- -D warnings
     cd app/rust && cargo test
+    just app-host
+
+# Run the actual shell and bridge on the desktop Flutter test engine.
+app-host:
+    cd app/rust && cargo build --locked
+    cd app && FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR="$PWD/rust/target/debug/" flutter test tool/host_bridge_test.dart
 
 # The app against the real core on a device: macos, linux, windows, an
 # emulator id or a simulator UDID (see `flutter devices`).

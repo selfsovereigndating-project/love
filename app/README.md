@@ -2,7 +2,7 @@
 
 Flutter app over the Rust core (flutter_rust_bridge), for iOS, Android, macOS, Windows, Linux and the web.
 
-For now it is a shell (P0.QA.1): it loads `love-ffi` and shows the core's version, which proves the bridge works on every platform.
+The [P0.SPK.5 shell](../docs/spikes/spk5-bridge.md) awaits the Rust core version and listens for startup events before showing the compatible core. An incompatible core gets a warning.
 
 ## Layout
 
@@ -16,6 +16,7 @@ For now it is a shell (P0.QA.1): it loads `love-ffi` and shows the core's versio
 From the repository root:
 
 - `just app`: format check, strict analysis, widget tests with coverage, bridge lints and tests.
+- `just app-host`: build the Rust dynamic library and run the same bridge checks in the desktop Flutter test engine without Xcode or an emulator. Included in `just app`.
 - `just app-it <device>`: integration tests on `macos`, `linux`, `windows`, an emulator or a simulator.
 - `just app-gen`: regenerate the bridge after changing `rust/src/api/`.
 - `just app-web`: build the bridge to wasm and the web app. It needs the pinned nightly and `wasm-pack`, and the page must be served with cross-origin isolation headers (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`).

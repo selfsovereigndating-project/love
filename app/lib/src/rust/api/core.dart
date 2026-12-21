@@ -7,8 +7,15 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `loaded_core`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+
 /// Reports the version of the loaded core and whether the app can use it.
-CoreInfo coreInfo() => RustLib.instance.api.crateApiCoreCoreInfo();
+Future<CoreInfo> coreInfo() => RustLib.instance.api.crateApiCoreCoreInfo();
+
+/// Close after the ABI check. A disconnected listener ends the probe early.
+Stream<StartupEvent> startupEvents({required int expectedAbi}) =>
+    RustLib.instance.api.crateApiCoreStartupEvents(expectedAbi: expectedAbi);
 
 /// Facts about the loaded core library.
 class CoreInfo {
@@ -40,3 +47,6 @@ class CoreInfo {
           abiVersion == other.abiVersion &&
           compatible == other.compatible;
 }
+
+/// Ordered milestones for a single bridge startup check.
+enum StartupEvent { loaded, abiVerified }

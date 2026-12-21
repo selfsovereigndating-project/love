@@ -1,0 +1,1 @@
+The Flutter shell now loads core information asynchronously and checks ABI compatibility over a Rust event stream. P0.SPK.5 adds browser integration testing, a FreeBSD headless build probe and an Android cold-start benchmark. The desktop Flutter test engine now runs the same native bridge checks without requiring a platform app build.

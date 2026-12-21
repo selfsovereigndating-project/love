@@ -77,6 +77,10 @@ jobs:
             tools: ""
             setup: rustup target add x86_64-unknown-linux-musl
             run: cargo test --workspace --all-features --target x86_64-unknown-linux-musl
+          - name: freebsd-amd64
+            tools: cross@0.2.5
+            setup: "true"
+            run: cross build --locked -p love-ffi --example daemon_probe --target x86_64-unknown-freebsd
           - name: android-arm64
             tools: cross@0.2.5
             setup: "true"
@@ -140,6 +144,15 @@ jobs:
             run: |
               rustup toolchain install nightly-2026-12-01 --profile minimal --component rust-src --target wasm32-unknown-unknown
               just app-web
+              cd app
+              chromedriver --port=4444 &
+              driver=$!
+              trap 'kill "$driver" 2>/dev/null || true' EXIT
+              curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:4444/status
+              flutter drive -d web-server --headless --browser-name=chrome \
+                --driver=test_driver/integration_test.dart --target=integration_test/core_test.dart \
+                --web-header=Cross-Origin-Opener-Policy=same-origin \
+                --web-header=Cross-Origin-Embedder-Policy=require-corp
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
