@@ -63,6 +63,7 @@ fn net_with(kind: Kind, registration: u64, trust_list: Vec<TrustAnchor>) -> Netw
         epoch_offset: 0,
         epoch: 15,
         registration,
+        browser_signup: false,
         signers: TrustSigners {
             th: 1,
             keys: Vec::new(),

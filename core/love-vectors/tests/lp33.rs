@@ -377,11 +377,139 @@ fn write_trust_vectors() {
     std::fs::write(dir().join("trust.json"), text).unwrap();
 }
 
+/// A genesis of `kind` that meets its policy, with mock registration on
+/// test networks.
+#[cfg(test)]
+fn genesis(kind: u64) -> love_proto::records::Genesis {
+    use love_proto::{records::*, schema::Bytes};
+    let test = kind != 0;
+    let key = trust_gen::signer(1);
+    Genesis {
+        v: 1,
+        name: format!("vector-{kind}"),
+        kind,
+        created: 1_797_811_200,
+        // Test networks trust the public test CSCA; mainnet a real one.
+        trust_list: vec![TrustAnchor {
+            cert: Bytes(if test {
+                love_zk::synthetic::test_csca().unwrap()
+            } else {
+                trust_gen::data("k1-named.der")
+            }),
+            suspended: false,
+            test,
+        }],
+        proving_keys: Vec::new(),
+        budgets: Vec::new(),
+        anchors: AnchorRules {
+            any: kind == 2,
+            min_uptime: 950,
+        },
+        reset: (kind == 1).then_some(1_805_587_200),
+        bootstrap: vec![BootstrapEntry {
+            node: [1; 32],
+            addrs: vec![Bytes(b"/dns/anchor.invalid/udp/443/quic-v1".to_vec())],
+        }],
+        algs: vec![AlgPolicy {
+            alg: love_proto::cose::sig_alg_id(key.alg()),
+            sunset: None,
+        }],
+        epoch_offset: 0,
+        epoch: if test { 15 } else { 3600 },
+        registration: u64::from(test),
+        browser_signup: false,
+        signers: TrustSigners {
+            th: 1,
+            keys: vec![CompositeKey {
+                alg: love_proto::cose::sig_alg_id(key.alg()),
+                pk: Bytes(key.public_key().as_bytes().to_vec()),
+            }],
+        },
+    }
+}
+
+#[cfg(test)]
+fn write_genesis_vectors() {
+    use love_proto::Record;
+    let reg = registry();
+    let policy = reg.get("genesis.policy").unwrap();
+    let cases: [(&str, &str, u64, bool, u64, &str); 6] = [
+        (
+            "testnet-signup",
+            "LP-33-R24",
+            1,
+            true,
+            1,
+            "A mock testnet lets browsers sign up",
+        ),
+        (
+            "devnet-signup",
+            "LP-33-R24",
+            2,
+            true,
+            1,
+            "A mock devnet lets browsers sign up",
+        ),
+        (
+            "testnet-no-signup",
+            "LP-33-R25",
+            1,
+            false,
+            1,
+            "Without the flag browsers join only as linked devices",
+        ),
+        (
+            "mainnet",
+            "LP-33-R20",
+            0,
+            false,
+            0,
+            "Mainnet without browser sign-up",
+        ),
+        (
+            "mainnet-signup",
+            "LP-33-R20",
+            0,
+            true,
+            0,
+            "Mainnet refuses browser sign-up",
+        ),
+        (
+            "signup-without-mock",
+            "LP-33-R24",
+            1,
+            true,
+            0,
+            "Browser sign-up needs mock registration",
+        ),
+    ];
+    let vs: Vec<Value> = cases
+        .iter()
+        .map(|&(id, spec, kind, signup, registration, desc)| {
+            let mut g = genesis(kind);
+            g.browser_signup = signup;
+            g.registration = registration;
+            let input = json!({"genesis_hex": hex(&g.encode())});
+            let expected = match policy(&input) {
+                Ok(out) => json!({"outcome": "accept", "output": out}),
+                Err(e) => json!({"outcome": "reject", "error": e}),
+            };
+            json!({"id": format!("LP-33/genesis-{id}"), "spec": [spec], "operation": "genesis.policy",
+                   "description": desc, "input": input, "expected": expected})
+        })
+        .collect();
+    let file = json!({"format": "love-vector/1", "lp": 33, "vectors": vs});
+    let mut text = serde_json::to_string_pretty(&file).unwrap();
+    text.push('\n');
+    std::fs::write(dir().join("genesis.json"), text).unwrap();
+}
+
 #[test]
 fn every_lp33_vector_passes() {
-    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16
+    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16, LP-33-R20, LP-33-R24, LP-33-R25
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write_vectors();
+        write_genesis_vectors();
     }
     let (vectors, problems) = load_dir(&dir());
     assert!(problems.is_empty(), "{problems:?}");
@@ -408,6 +536,18 @@ fn malformed_inputs_are_invalid() {
         reg.get("name.lists").unwrap()(&json!([])),
         Err("invalid-input".to_owned())
     );
+}
+
+#[test]
+fn malformed_genesis_inputs_are_invalid() {
+    use love_proto::Record;
+    let policy = registry().get("genesis.policy").unwrap();
+    let invalid = Err("invalid-input".to_owned());
+    assert_eq!(policy(&json!({})), invalid);
+    assert_eq!(policy(&json!({"genesis_hex": "00"})), invalid);
+    let mut g = genesis(1);
+    g.kind = 3;
+    assert_eq!(policy(&json!({"genesis_hex": hex(&g.encode())})), invalid);
 }
 
 #[test]
