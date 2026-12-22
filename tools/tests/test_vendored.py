@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "third_party"
-ADDED = {"LICENSE"}  # from the upstream repository; not in the published crate
+# Licence files taken from the upstream repository: the published crates lack them.
+ADDED = {"openmls_traits": {"LICENSE"}, "netwatch-0.20.3": {"LICENSE-APACHE"}}
 
 
 class VendoredTest(unittest.TestCase):
@@ -32,7 +33,7 @@ class VendoredTest(unittest.TestCase):
                     for p in copy.rglob("*")
                     if p.is_file()
                 }
-                for name in ADDED:
+                for name in ADDED.get(crate.name, ()):
                     self.assertIsNotNone(actual.pop(name, None))
                 self.assertEqual(actual, expected)
 

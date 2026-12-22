@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>LP-20 browser carrier check</title>
+<p id="result">RUNNING</p>
+<script type="module">
+import { rtcStreams } from "./carriers.js";
+const result = document.getElementById("result");
+let stage = "initializing";
+function progress(label) {
+  stage = label;
+  result.textContent = "RUNNING: " + label;
+}
+// Optional loopback-only test relay. These fixed credentials are disposable
+// fixtures and must never be reused by an actual anchor or peer.
+const useRelay = new URLSearchParams(location.search).get("relay") === "1";
+const config = useRelay ? {
+  iceTransportPolicy: "relay",
+  iceServers: [{
+    urls: "turn:127.0.0.1:13478?transport=tcp",
+    username: "love-local-test",
+    credential: "love-local-test-only",
+  }],
+} : { iceServers: [] };
+const mode = useRelay ? "relay" : "direct";
+const a = new RTCPeerConnection(config);
+const b = new RTCPeerConnection(config);
+let candidatesA = 0;
+let candidatesB = 0;
+a.addEventListener("icecandidate", e => { if (e.candidate) candidatesA += 1; });
+b.addEventListener("icecandidate", e => { if (e.candidate) candidatesB += 1; });
+const diagnostics = () =>
+  `ICE ${a.iceConnectionState}/${b.iceConnectionState}, gathering ${a.iceGatheringState}/${b.iceGatheringState}, candidate counts ${candidatesA}/${candidatesB}`;
+const wait = (target, event) => new Promise(resolve =>
+  target.addEventListener(event, resolve, { once: true }));
+async function gather(peer) {
+  if (peer.iceGatheringState === "complete") return;
+  await new Promise(resolve => {
+    const changed = () => {
+      if (peer.iceGatheringState === "complete") {
+        peer.removeEventListener("icegatheringstatechange", changed);
+        resolve();
+      }
+    };
+    peer.addEventListener("icegatheringstatechange", changed);
+    changed();
+  });
+}
+async function run() {
+  const local = a.createDataChannel("lp20");
+  const remoteChannel = wait(b, "datachannel").then(e => e.channel);
+  progress("gathering offer candidates");
+  await a.setLocalDescription(await a.createOffer());
+  await gather(a);
+  await b.setRemoteDescription(a.localDescription);
+  progress("gathering answer candidates");
+  await b.setLocalDescription(await b.createAnswer());
+  await gather(b);
+  progress("connecting channels");
+  await a.setRemoteDescription(b.localDescription);
+  const remote = await remoteChannel;
+  await Promise.all([local, remote].map(ch =>
+    ch.readyState === "open" ? Promise.resolve() : wait(ch, "open")));
+
+  progress("transferring ordered bytes");
+  const [rxA, txA] = rtcStreams(local);
+  const [rxB, txB] = rtcStreams(remote);
+  const reader = rxB.getReader({ mode: "byob" });
+  const replyReader = rxA.getReader({ mode: "byob" });
+  const writer = txA.getWriter();
+  const replyWriter = txB.getWriter();
+  const expected = Uint8Array.from({ length: 65537 }, (_, i) => i % 251);
+  const write = async () => {
+    for (let i = 0; i < expected.length; i += 16384) {
+      await writer.write(expected.slice(i, i + 16384));
+    }
+  };
+  const read = async () => {
+    const actual = new Uint8Array(expected.length);
+    let at = 0;
+    while (at < actual.length) {
+      const { done, value } = await reader.read(new Uint8Array(Math.min(997, actual.length - at)));
+      if (done || value.length === 0) throw new Error("Early EOF");
+      actual.set(value, at);
+      at += value.length;
+    }
+    if (!actual.every((v, i) => v === expected[i])) throw new Error("Byte mismatch");
+  };
+  await Promise.all([write(), read()]);
+  progress("receiving reply");
+  await replyWriter.write(new Uint8Array([42]));
+  if ((await replyReader.read(new Uint8Array(1))).value[0] !== 42) {
+    throw new Error("Reply mismatch");
+  }
+  progress("waiting for EOF");
+  const eof = reader.read(new Uint8Array(1));
+  await writer.close();
+  if (!(await eof).done) throw new Error("Missing EOF");
+  result.textContent = "PASS: real RTCDataChannel (" + mode + "), 65537 ordered bytes, reply, EOF";
+}
+let timer;
+try {
+  await Promise.race([
+    run(),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Timed out at " + stage)), 30000);
+    }),
+  ]);
+} catch (error) {
+  result.textContent = "FAIL: " + mode + ", " + error.message + " (" + diagnostics() + ")";
+} finally {
+  clearTimeout(timer);
+  a.close();
+  b.close();
+}
+</script>

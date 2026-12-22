@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>LP-20 experimental authenticated WebTransport check</title>
+<p id="result">RUNNING</p>
+<script type="module">
+import init, { probe } from "./pkg-web/love_browser_provider_probe.js";
+const result = document.getElementById("result");
+let stage = "loading experimental WASM provider";
+let transport;
+let timer;
+
+async function run() {
+  result.textContent = "RUNNING: " + stage;
+  await init();
+  stage = "reading the ephemeral server certificate pin";
+  result.textContent = "RUNNING: " + stage;
+  const response = await fetch("./webtransport-pin.txt", { cache: "no-store" });
+  if (!response.ok) throw new Error("Missing test certificate pin");
+  const hex = (await response.text()).trim();
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error("Malformed SHA-256 pin");
+  const pin = Uint8Array.from(hex.match(/../g), byte => parseInt(byte, 16));
+  stage = "connecting certificate-pinned WebTransport";
+  result.textContent = "RUNNING: " + stage;
+  transport = new WebTransport("https://127.0.0.1:18443/love/1", {
+    serverCertificateHashes: [{ algorithm: "sha-256", value: pin }],
+  });
+  // A failed session can reject both ready and closed.
+  transport.closed.catch(() => {});
+  await transport.ready;
+  const stream = await transport.createBidirectionalStream();
+  stage = "negotiating hybrid TLS and exchanging composite bindings";
+  result.textContent = "RUNNING: " + stage;
+  const checked = await probe(stream.readable, stream.writable, "ok");
+  if (checked !== "authenticated TLS and composite binding") {
+    throw new Error("Missing authenticated result");
+  }
+  result.textContent = "PASS: experimental authenticated WASM WebTransport to native AWS-LC, hybrid TLS, composite proofs, message and reply";
+}
+try {
+  await Promise.race([
+    run(),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Timed out at " + stage)), 45000);
+    }),
+  ]);
+} catch (error) {
+  result.textContent = "FAIL: " + stage + ", " + String(error);
+} finally {
+  clearTimeout(timer);
+  transport?.close();
+}
+</script>

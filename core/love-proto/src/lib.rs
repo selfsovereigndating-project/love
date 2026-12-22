@@ -22,3 +22,4 @@ pub mod value;
 pub use codec::{DecodeError, decode, encode};
 pub use schema::{Record, SchemaError};
 pub use value::Value;
+pub mod transport;

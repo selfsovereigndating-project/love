@@ -10,13 +10,32 @@ yanked = "deny"
 version = 2
 allow = ["0BSD", "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "CC0-1.0", "Unlicense", "BSL-1.0"]
 confidence-threshold = 0.9
+# Mozilla trust data only. Ship core/love-net/CDLA-Permissive-2.0.txt with it.
+exceptions = [
+    { crate = "webpki-roots@=1.0.12", allow = ["CDLA-Permissive-2.0"] },
+    { crate = "webpki-root-certs@=1.0.12", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 # syn 2 and 3 coexist until the proc-macro crates move to syn 3 (#280).
-skip = [{ crate = "syn@2.0.119", reason = "proc-macro deps still on syn 2 (#280)" }]
+skip = [
+    { crate = "syn@2.0.119", reason = "proc-macro deps still on syn 2 (#280)" },
+    # P1.NET.1. Remove each exception when the named constraints converge.
+    { crate = "base64@=0.22.1", reason = "tokio-websockets 0.13 requires 0.22 while reqwest 0.13 requires 0.23" },
+    { crate = "lru@=0.18.5", reason = "n0-dns-resolver 0.1 requires 0.18 while iroh-relay 1.7 requires 0.19" },
+    { crate = "jni@=0.21.1", reason = "netdev 0.48 requires 0.21 while n0-dns-resolver requires 0.22 on Android" },
+    { crate = "jni-sys@=0.3.1", reason = "jni 0.21 requires the 0.3 compatibility wrapper over jni-sys 0.4" },
+    { crate = "thiserror@=1.0.69", reason = "jni 0.21 requires 1 while jni 0.22 requires 2" },
+    { crate = "thiserror-impl@=1.0.69", reason = "thiserror 1.0.69 pins its matching macro until netdev moves to jni 0.22" },
+    { crate = "windows-sys@=0.45.0", reason = "jni 0.21 requires 0.45 while tokio and netdev require 0.61" },
+    { crate = "windows-link@=0.2.1", reason = "windows-core 0.62 and windows-sys 0.61 require 0.2 while ipconfig requires 0.101" },
+    { crate = "windows-link@=0.100.0", reason = "jni 0.22 requires 0.100 while ipconfig requires 0.101" },
+    { crate = "windows-result@=0.4.1", reason = "netwatch and windows-core 0.62 require 0.4 while ipconfig requires 0.101" },
+    { crate = "windows-strings@=0.5.1", reason = "windows-core 0.62 requires 0.5 while windows-registry requires 0.101" },
+]
 
 [sources]
 unknown-registry = "deny"

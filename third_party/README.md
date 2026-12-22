@@ -25,3 +25,31 @@ cargo-deny and cargo-vet look at registry crates only. Check RustSec for
 To upgrade, replace the copy with the new release, apply the patch again,
 rebuild the hash list and raise the versions pinned in `core/love-chat/Cargo.toml`. Drop the copy once
 OpenMLS accepts private-use suites.
+
+## netwatch
+
+`netwatch` 0.20.3 from crates.io (MIT or Apache 2.0), plus
+[netwatch-0.20.3.patch](netwatch-0.20.3.patch). `netwatch-0.20.3.sha256` lists
+the published files it keeps, and the same test checks the copy.
+
+The source is the [crates.io release](https://crates.io/crates/netwatch/0.20.3)
+from n0 team, repository revision `900a2e64d244f21bbf0dfd610506d511fae5a45a`.
+The original archive has SHA-256
+`e3e277344dc7e07c1e91ed254bf5cbc944feb2ab523caa9a7067de21ac6a0c18`.
+This copy uses the [Apache 2.0 option](netwatch-0.20.3/LICENSE-APACHE). The upstream README's
+MIT link points to the online text because the archive omitted the licence files.
+
+The Rust source, tests and build script match the archive byte for byte.
+The normalized Cargo manifest drops the Windows chrono version floor and
+disables WMI default features to remove both paths to the unmaintained crate
+([RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)).
+The route query in `src/interfaces/windows.rs` reads only a string called
+`Name`. It needs no datetime conversion. Two unused direct dependencies,
+`bytes` and `tokio-util`, are omitted. The upstream lockfile, original manifest
+and VCS metadata are unnecessary for this path dependency.
+
+The root cargo-vet policy keeps netwatch under third-party review. Review
+the manifest changes separately from the upstream code. Remove the path
+patch and its cargo-vet policy together once a compatible registry version
+drops chrono. Verify with `cargo tree -p love-net --target all -i chrono`,
+the Windows test job and the root dependency checks.

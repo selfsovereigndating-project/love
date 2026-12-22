@@ -3,9 +3,12 @@
 
     python3 analyze.py results/matrix.jsonl [results/idle.jsonl]
 """
+import argparse
 import json
+import math
+import re
+from collections import defaultdict
 import statistics
-import sys
 
 TYPES = ["public", "full-cone", "restricted-cone", "port-restricted", "symmetric"]
 SHORT = {"public": "pub", "full-cone": "FC", "restricted-cone": "RC", "port-restricted": "PRC", "symmetric": "sym"}
@@ -16,16 +19,87 @@ def pct(xs, p):
     if not xs:
         return None
     xs = sorted(xs)
-    k = max(0, min(len(xs) - 1, round(p / 100 * len(xs) + 0.5) - 1))
+    k = max(0, min(len(xs) - 1, math.ceil(p * len(xs) / 100) - 1))
     return xs[k]
 
 
 def fmt(v, unit=""):
+    if v == math.inf:
+        return "timeout"
     return "–" if v is None else f"{v:g}{unit}"
 
 
+FIELD_STACKS = ("iroh", "libp2p")
+
+
+def field_p95(group):
+    # Both dialers mark a connection before waiting for the echo.
+    return pct([r["ttfb_ms"] if r.get("ttfb_ms") is not None else math.inf
+                for r in group if r["connected"]], 95)
+
+
+def field_report(runs):
+    pairs = defaultdict(lambda: {stack: [] for stack in FIELD_STACKS})
+    networks = set()
+    for i, run in enumerate(runs, 1):
+        pair = run["pair"]
+        if not re.fullmatch(r"[a-z0-9-]+>[a-z0-9-]+", pair):
+            raise ValueError(f"line {i}: expected a directed pair like home-01>mobile-02")
+        a, b = pair.split(">")
+        if a == b or run["stack"] not in FIELD_STACKS:
+            raise ValueError(f"line {i}: expected distinct networks and iroh or libp2p")
+        connected, direct = run["connected"], run["direct"]
+        if type(connected) is not bool or type(direct) is not bool or (direct and not connected):
+            raise ValueError(f"line {i}: inconsistent connection flags")
+        ms = run.get("ttfb_ms")
+        if ms is not None and (not connected or type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0):
+            raise ValueError(f"line {i}: invalid TTFB")
+        networks.update((a, b))
+        pairs[pair][run["stack"]].append(run)
+
+    complete = len(networks) >= 20 and all(
+        len(group) == 10 for stacks in pairs.values() for group in stacks.values()
+    )
+    print(f"### Field coverage — {len(networks)} networks, {len(pairs)} directed pairs\n")
+    print("| Pair | Stack | Attempts | Connected | Direct | TTFB p95 |")
+    print("|---|---|---|---|---|---|")
+    for pair, stacks in sorted(pairs.items()):
+        for stack, group in stacks.items():
+            connected = sum(r["connected"] for r in group)
+            direct = sum(r["direct"] for r in group)
+            print(f"| {pair} | {stack} | {len(group)} | {connected} | {direct} | {fmt(field_p95(group), ' ms')} |")
+    if not complete:
+        print("\nIncomplete comparison. Need ≥20 networks and 10 attempts per stack per directed pair.")
+        return False
+
+    print("\n### Field thresholds (phone battery still requires a separate measurement)\n")
+    for stack in FIELD_STACKS:
+        group = [r for r in runs if r["stack"] == stack]
+        direct = sum(r["direct"] for r in group)
+        p95 = field_p95(group)
+        rate_ok = 100 * direct >= 70 * len(group)
+        time_ok = p95 is not None and p95 < 2000
+        print(f"- {stack} — direct {direct}/{len(group)} ({'pass' if rate_ok else 'fail'}), "
+              f"TTFB p95 {fmt(p95, ' ms')} ({'pass' if time_ok else 'fail'})")
+    return True
+
+
 def main():
-    runs = [json.loads(line) for line in open(sys.argv[1]) if line.startswith("{")]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs")
+    parser.add_argument("idle", nargs="?")
+    parser.add_argument("--field", action="store_true")
+    args = parser.parse_args()
+    with open(args.runs) as source:
+        if args.field:
+            if args.idle:
+                parser.error("--field takes just the field JSONL file")
+            try:
+                complete = field_report([json.loads(line) for line in source])
+            except (KeyError, TypeError, ValueError) as error:
+                parser.error(str(error))
+            raise SystemExit(0 if complete else 1)
+        runs = [json.loads(line) for line in source if line.startswith("{")]
     stacks = sorted({r["stack"] for r in runs})
     print("### Summary\n")
     print("| Stack | Runs | Connected | Direct | TTFB p50 | TTFB p95 | Direct after p50 | Direct after p95 | File, direct (median) | File, relay (median) | Errors |")
@@ -58,11 +132,11 @@ def main():
         print("\n### Errors\n")
         for r in errors:
             print(f"- {r['stack']} {r['pair']}: {r['error']}")
-    if len(sys.argv) > 2:
+    if args.idle:
         print("\n### Idle traffic of a reachable listener\n")
         print("| Stack | NAT | Window | Sent | Received | Packets sent | Packets received | Packets per minute |")
         print("|---|---|---|---|---|---|---|---|")
-        for line in open(sys.argv[2]):
+        for line in open(args.idle):
             if not line.startswith("{"):
                 continue
             i = json.loads(line)

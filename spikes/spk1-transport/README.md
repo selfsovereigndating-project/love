@@ -72,3 +72,24 @@ You need a host with a public IPv4 address for the relay, plus two machines or p
    ```
 
 Collect the JSON lines into `results/real.jsonl`. Label networks by kind only (for example `eduroam`, `mobile-carrier1`, `home-fiber`), never by address, and keep the relay's address out of the repository. The iroh client skips verification of the relay's certificate, because the relay uses a self-signed one: this is fine for a spike, never for anything else.
+
+### Compare field runs
+
+Use stable anonymous network labels (lowercase letters, digits and hyphens).
+For example, use `home-01>mobile-02` for both stacks on the same dialer and
+listener networks. The reverse direction is a separate pair. Keep one JSON
+object per line, including failures. Keep lab runs separate.
+
+```bash
+python3 analyze.py --field results/real.jsonl
+python3 -m unittest test_analyze
+```
+
+The report shows missing stacks and attempt counts. It exits 1 and withholds
+overall thresholds until there are at least 20 distinct network labels and
+exactly ten attempts per stack in each direction tested. Exit 0 means the
+comparison is complete even if a stack misses a threshold. Check that the
+labels represent distinct real networks and the runs are independent before
+using the results. Direct rate includes failed dials in the denominator.
+First-byte p95 uses connected attempts, counting a missing echo as a timeout.
+Phone battery drain and NAT mapping lifetimes still need separate measurements.

@@ -1,4 +1,1150 @@
 
 # cargo-vet audits file
 
-[audits]
+[[audits.android_system_properties]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.1.7"
+notes = "Read all source. No build script. Resolves property functions from the already loaded libc.so; signatures match bionic from knowledge. The callback writes to an initialised Option, and the legacy buffer is 92 bytes with a length assertion. Off Android it is a stub. Not run on Android."
+
+[[audits.async_io_stream]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.3"
+notes = "Reviewed the locked registry archive. Forbids unsafe code. Adapts a byte-chunk stream and sink to async read and write traits. Reads are bounded by the caller's buffer. Each write copies the caller's buffer into one item. A flush error after a write is reported on the next write. The build script only asks the active compiler for its release channel."
+
+[[audits.cesu8]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.1.0"
+notes = "Reviewed the locked registry archive. The decoder uses checked UTF-8 or validates continuation bytes and surrogate ranges before constructing a string. Encoding starts from a Rust str and preserves character boundaries. No build script or dependencies. Both round trips passed for all Unicode scalar values. The decoders also accept ordinary UTF-8 and should not be used to enforce canonical wire encodings."
+
+[[audits.cfg_aliases]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.2.2"
+notes = "Reviewed the locked registry archive. The declarative macro evaluates caller-supplied predicates against Cargo configuration variables and emits cfg and check-cfg directives. No unsafe code, build script, subprocess or runtime dependencies."
+
+[[audits.convert_case]]
+who = "OpenAI Codex (AI source review, GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.10.0"
+notes = "Reviewed all published executable source against the locked archive. Unicode case conversion uses a separate grapheme segmenter. No unsafe code or build script. The active derive_more use uses built-in casing. Custom boundary ranges must not overlap. The custom delimiter macro should be limited to ASCII delimiters."
+
+[[audits.data-encoding-macro]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.1.21"
+notes = "Reviewed the locked registry archive. Declarative forwarding macros and fixed encoding definitions. No unsafe code or build script. The separately published proc macros and encoding library require their own audits."
+
+[[audits.data-encoding-macro-internal]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.1.19"
+notes = "Reviewed the locked registry archive. The three procedural macros parse caller-controlled source literals, delegate compile-time encoding and decoding to data-encoding, and emit literals or declarations. Array names come from caller-authored macro input. No unsafe code, build script or filesystem, environment, process or network access in the implementation. The encoding library requires its own audit."
+
+[[audits.derive_more]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "2.1.1"
+notes = "Runtime helper types and re-exports only. Forbids unsafe code, and has no build script or I/O. First reader read all source; second reviewer read the error helpers and crate root. The macros live in derive_more-impl, which this audit does not cover."
+
+[[audits.displaydoc]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.2.7"
+notes = "Reviewed the locked registry archive. The derive turns caller-authored documentation and literals into Display implementations. Standard path types are displayed without filesystem access. Malformed attributes can produce compile-time errors. No unsafe code or build script. Release metadata hooks are outside Cargo's build path."
+
+[[audits.ed25519]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "3.0.0"
+notes = "Forbids unsafe code. Signature container and PKCS#8 encoding with fixed lengths and OID, parameter and length checks. It does not verify signatures. Secret keys are only wiped with the zeroize feature, and are left out of debug output. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.ed25519-dalek]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "3.0.0"
+notes = "No unsafe code. Signing, strict and ordinary verification follow RFC 8032: the verifying key is always derived from or checked against the secret, and non-canonical s is refused unless legacy_compatibility is on. verify_strict refuses small-order keys and R values; ordinary verify does not. Prehash verification checks the context length only in debug builds. Group arithmetic is in curve25519-dalek and was not reviewed here. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.either]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.19.0"
+notes = "Reviewed the locked registry archive. Enum combinators and trait implementations forward to one active variant. The two pin projections preserve the address of the active field and expose no move from the pinned enum. Optional Serde adapters delegate to Serde. No build script. Eight upstream standard-library tests passed."
+
+[[audits.enum-assoc]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "1.5.0"
+notes = "Reviewed the locked registry archive. The procedural macro parses caller-authored attributes and emits enum association match arms and default field constructors. It preserves unsafe qualifiers explicitly supplied by the caller. No build script or host runtime I/O. The documentation includes a fixed README from the package."
+
+[[audits.equivalent]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "Reviewed the locked registry archive. The two comparison traits delegate to Borrow, PartialEq and Ord. No unsafe code, build script or runtime dependencies."
+
+[[audits.errno]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.15"
+notes = "Read all source. No build script or I/O. Thread-local errno access and strerror_r/FormatMessageW with correctly sized, initialised buffers; UTF-8 conversion covers only the validated prefix. Platform symbol names and signatures were checked from knowledge, not against headers."
+
+[[audits.fastrand]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "2.5.0"
+notes = "Reviewed the locked registry archive. Safe Rust implements bounded sampling, scalar conversion and thread-local state restoration. Observed consumers use it for retry jitter and randomized poll order. Optional browser seeding delegates to getrandom. No build script or FFI. This assessment applies to its documented nonsecurity uses."
+
+[[audits.fixedbitset]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.5.9"
+notes = "Second reviewer read the core bit set, the default and SSE2 blocks and every caller of unchecked access; first reader read all source including the AVX and WebAssembly blocks. No build script or I/O. Safe methods check the bit or range against the length before unchecked access, and buffer ownership holds on reading. Known limits: bits set beyond the length through raw block access show up in iteration and comparison, and the optional serde feature can panic or allocate heavily on bad input."
+
+[[audits.form_urlencoded]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Astra)"
+criteria = "safe-to-deploy"
+version = "1.2.3"
+notes = "Reviewed all published Rust sources against the locked archive. Percent encoding and decoding perform no I/O. The unchecked UTF-8 conversion paths use inspected ASCII or bytes already validated by from_utf8_lossy. Callers must supply a UTF-8 boundary to the suffix serializer."
+
+[[audits.futures-buffered]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.2.14"
+notes = "Read all unsafe code: the reference-counted waker allocation, pinned slot map and join output buffer. No build script or I/O. Queue consumption needs exclusive access, wakers keep the allocation alive, and join results are taken only after every slot was written, including on panic paths. Not run under Miri or Loom. Known limits: ordered types panic with capacity 0, and unbounded sets need a caller limit. This audit does not cover cordyceps or spin, on which it relies."
+
+[[audits.futures-lite]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "2.7.0"
+notes = "First reader read all source; second reviewer confirmed the unsafe-code ban and the main findings. Forbids unsafe code and has no build script. Known limits: read_to_string replaces a non-empty string instead of appending, the byte stream can stall after an interrupted read, and line and read-to-end helpers have no size limit, so callers must bound untrusted input."
+
+[[audits.futures-task]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.34"
+notes = "Reviewed the locked registry archive. Waker vtable functions balance Arc reference counts. FutureObj erases a lifetime that its marker retains, and requires Send at construction. Borrowed, boxed and pinned implementations pair each raw pointer with the matching drop. No build script or I/O. No tests or Miri runs were performed."
+
+[[audits.getrandom]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.2.17"
+notes = "Every platform backend fills the whole buffer or returns an error, and short reads are retried. The Linux fallback waits for the kernel generator before it reads /dev/urandom. The custom backend trusts the function the application registers. The rdrand and custom features need a deliberate choice. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.gloo-timers]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.0"
+notes = "Reviewed the locked registry archive. Browser timer bindings with no unsafe code or build script. Dropping a timer clears it. Delays above i32::MAX milliseconds wrap negative and fire at once. Interval ticks queue without a bound when the stream is not polled. Browser targets only."
+
+[[audits.http-body]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "1.1.0"
+notes = "Reviewed the locked registry archive. Body trait, frame and size hint types with forwarding implementations. Two unsafe pin projections reach the body field of http Request and Response values and do not move it. No build script or I/O. Adding size hints uses unchecked addition."
+
+[[audits.http-body-util]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.1.5"
+notes = "The only unsafe code is a standard structural pin projection. Limited enforces its byte limit before passing data on; collect has no limit of its own. In the optional channel feature a frame sent at the moment the sender is dropped can be lost and look like a normal end; that feature is off in Love. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.httpdate]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Astra)"
+criteria = "safe-to-deploy"
+version = "1.0.4"
+notes = "Reviewed all published Rust sources against the locked archive. The parser guards fixed slices by format length and validates date fields by round trip. Forbids unsafe code. No build script or runtime dependencies. All eight library tests passed."
+
+[[audits.hyper-rustls]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.27.11"
+notes = "No unsafe code. Certificate and host name checks stay with rustls; the server name comes from the URI host and an invalid one is refused. Plain HTTP is refused only with https_only. Setting ALPN on the supplied configuration panics by design. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.identity-hash]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.1.0"
+notes = "Reviewed the locked registry archive. Passes one integer through as its hash. No unsafe code, build script or dependencies. It gives no collision resistance, so maps keyed by peer-influenced values need a size bound. In noq-proto 1.7.0, one such map is keyed by stream ID, and received IDs are checked against the stream limit."
+
+[[audits.idna_adapter]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "1.2.2"
+notes = "Reviewed the locked registry archive. Maps ICU4X properties to bit masks and forwards normalization. No unsafe code or build script. The ICU4X crates and their data require their own audits."
+
+[[audits.ipconfig]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.5"
+notes = "Read the adapter and registry code and the adapter structures. No build script; reads network adapter data and registry values. Lists are walked with unaligned reads until null and socket addresses are length checked. Layouts checked from knowledge of the Windows headers, not on Windows. Known defects: registry lookups pass a full key path as a value name, so search domains and the DNS domain are probably never found; an unknown adapter status panics; the byte buffer relies on allocator alignment."
+
+[[audits.ipnet]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Astra)"
+criteria = "safe-to-deploy"
+version = "2.12.3"
+notes = "Reviewed the locked registry archive. Safe Rust implements IP network parsing, masks, subnet arithmetic and iterators. No I/O or build script. All 34 library tests passed with Love's std and alloc features. Raw subnet iterator constructors require a prefix within the address family range to avoid a panic during iteration. No calls to those constructors were found in Love or its direct ipnet consumers."
+
+[[audits.iroh-base]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.7.0"
+notes = "No unsafe code. Public keys are checked for point validity when parsed, and signatures use strict Ed25519 verification. Secret keys are wiped on drop and left out of debug output. A relay URL without a trailing slash is logged in full at info level, so secrets must not be put in relay URLs. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.iroh-dns]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.7.0"
+notes = "No unsafe code apart from forwarding the Android JNI setup. Signed packets are limited to 1104 bytes, and key, strict signature and DNS syntax are checked before use; the two functions named unchecked skip that, and a bad key given to them panics later. Plain TXT lookups are not signed: they only suggest addresses, and the endpoint ID still has to be proven in the handshake. Freshness is left to the caller. The default resolver falls back to public DNS servers unless that is disabled, which reveals looked-up names to them. A stagger delay of 1 or 2 ms panics. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.iroh-metrics]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "Read all production source, including the disabled service and global-registry features. No unsafe code outside tests and no build script. Counters, gauges, histograms, label families, registry and text encoding use ordinary collections, locks and atomics; label and help text is escaped, but metric and label names are written as supplied. Nothing is sent or served unless the application enables the service feature and starts it. Limits: that service has no authentication, connection limit or timeout, so it must stay on a private address; label families grow with each distinct label set and must not use peer-controlled labels; a deserialized histogram with mismatched lengths can panic when used. Upstream tests were not run."
+
+[[audits.iroh-metrics-derive]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "1.0.1"
+notes = "Reviewed the locked registry archive. The derive emits metric field and group accessors, names, help and labels from caller-authored inputs and defaults. No networking, upload behavior, unsafe code or build script in this package. The metrics runtime requires its own audit."
+
+[[audits.jni-sys]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.3.1"
+notes = "Type definitions and function tables only, without unsafe blocks. The build script does nothing unless the test variable _JNI_SYS_TEST is set, when it links libjvm. First reader compared all 234 table entries by script with the start of the 0.4.1 table and checked positions against the JNI specification from memory. Callers must uphold every JNI contract."
+
+[[audits.jni-sys-macros]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.4.1"
+notes = "Reviewed the locked registry archive. Attribute macro that turns the JNI function table struct into a repr(C) union of versioned structs. Unavailable entries become pointer-sized padding, which keeps offsets only while every field is pointer-sized. No unsafe code, build script or host I/O during expansion. The table declared in jni-sys requires its own audit."
+
+[[audits.lazy_static]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.5.1"
+notes = "Reviewed the locked registry archive. The std implementation publishes initialized storage through Once before returning a shared reference to a Sync value. The optional no-std backend delegates to spin::Once. No build script. Nine upstream std tests passed with dependency lint levels capped at warn."
+
+[[audits.mac-addr]]
+who = "OpenAI Codex (AI source review, GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.3.0"
+notes = "Reviewed the locked archive and all library feature paths. Fixed-length EUI-48 and EUI-64 formatting and parsing. Borrowed array views match the length and alignment of contiguous repr(C) byte fields. No hardware access or build script. FromStr reports invalid input."
+
+[[audits.manyhow]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.14.1"
+notes = "Reviewed the locked registry archive. Error collection and dispatch helpers for procedural macros. Works on in-memory tokens. No unsafe code, build script or host I/O."
+
+[[audits.manyhow-macros]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.14.1"
+notes = "Reviewed the locked registry archive. Generates procedural macro signatures and context dispatch around source-authored functions. Handles diagnostics and optional dummy tokens. Adds no unsafe code or host I/O during expansion. No build script."
+
+[[audits.n0-dns-resolver]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.1.2"
+notes = "Read the build script and all production source, including the disabled encrypted transports and the Android, Apple, Linux and Windows configuration readers. The build script only turns enabled features into cfg names. Unsafe code is limited to a typed view of the Apple DNS dictionary and the Android JNI context, which the caller must install. Replies are checked for sender address, random transaction id, response flag and the echoed question, and records are used only along the alias chain. Name decoding work, alias depth, sockets, attempts, body size, cache entries and cache bytes are limited, and stream reads have timeouts. Limits: plain DNS answers are unauthenticated; queries and results are logged at debug level; public fallback servers are used only when the caller adds them; a very large serve-stale window can overflow and panic, which is caller configuration; the Android reader depends on an initialized context and on unwinding panics. It limits work before calling simple-dns, which has no such limit itself. Upstream tests were not run."
+
+[[audits.n0-error]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "No unsafe code, no build script. Error wrappers, formatting and macros. Source locations are recorded only when an environment variable asks for them. The derive macros are in a separate crate. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.n0-error-macros]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "Reviewed the locked registry archive. Macros emit error conversions, metadata constructors and formatting implementations. Formatting writes to the caller's formatter and can include caller-defined fields. No host I/O, unsafe code or build script. Callers remain responsible for redacting sensitive error fields."
+
+[[audits.ndk-context]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.1.1"
+notes = "Reviewed the locked registry archive. Stores two Android pointers in a static. Initialization and release are unsafe and must not race with reads. Reading before initialization panics. The caller must keep both pointers valid. No build script or dependencies."
+
+[[audits.netdev]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.48.1"
+notes = "Read the full locked source for every platform and all features. Unsafe code calls system interfaces. Struct sizes and ioctl numbers match the installed macOS headers, and the resolver structures match the iOS SDK. Routing, netlink and socket address parsers check lengths before reading. Helpers that take raw system structures are private. The build script only links SystemConfiguration. No network traffic except neighbour lookups on Windows; local address discovery connects UDP sockets without sending. Limits: relies on the kernel and system libraries for valid lists. The optional Android context path calls Java and depends on ndk-context being initialised; with panic=abort a missing context aborts. iOS lookups can block for 800 ms. Some failures print to stderr. Dependencies were reviewed separately. Not run on Linux, Android, Windows, iOS or BSD, and upstream tests were not run."
+
+[[audits.netlink-packet-core]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.9.0"
+notes = "Read all parsing code. No unsafe code, build script or I/O. Checked constructors validate length fields before slicing and the attribute iterator always advances. Known limits: unchecked constructors and serialising before finalize panic, attribute values above 65531 bytes truncate the length, setting the nested flag drops the byte order flag, and an error code of i32::MIN overflows."
+
+[[audits.netlink-proto]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.13.0"
+notes = "Read all source. No unsafe code or build script; I/O only through netlink-sys. Replies are matched on sequence number and sender port, so another process cannot answer a kernel request. Unsolicited messages are forwarded with their source, which the caller must check. Known limits: queues are unbounded, whole undecodable datagrams are logged, message padding is not skipped, and an overrun that matches a pending request panics."
+
+[[audits.num-conv]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.2.2"
+notes = "Reviewed the locked registry archive. Sealed same-sign integer conversions use compile-time size assertions and explicit bounds for checked and saturating truncation. No unsafe code, build script or runtime dependencies."
+
+[[audits.num_enum]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.7.6"
+notes = "Reviewed the locked registry archive. The library defines conversion traits, reexports derive macros and formats errors. The deprecated unchecked conversion delegates to an unsafe trait method with the same valid-discriminant precondition. No build script or direct transmute in the library. Proc macros and their generated conversions require separate review."
+
+[[audits.num_enum_derive]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.7.6"
+notes = "Reviewed the locked registry archive. Derives emit checked matches from source literals. The catch-all conversion reads the tag through a pointer cast, which the required primitive repr permits. The explicitly unsafe derive emits a transmute whose contract stays with the caller. With proc-macro-crate enabled, expansion reads Cargo manifests through that crate. No build script."
+
+[[audits.openssl-probe]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.2.2"
+notes = "Checks fixed certificate paths and two environment variables. The function that changes the environment is unsafe and states so. No network, parsing or build script. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.pem-rfc7468]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.0"
+notes = "Strict PEM parser with checked slicing and length arithmetic; boundaries and labels must match. The one unsafe conversion follows an ASCII check of the same bytes that release builds keep. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.pharos]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.5.3"
+notes = "Read all source. Forbids unsafe code. The build script runs rustc to detect its channel. In-process event channels without I/O. Known limits: formatting a Closed error or using the hidden Channel variant panics, slots dropped in poll_ready are not reused, and a full bounded observer blocks all others."
+
+[[audits.postcard]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.2.0"
+notes = "Read all production source, including the I/O and checksum flavours and disabled features. No build script. The unsafe code is limited to cursor-based slice readers and writers; every advance is checked against the remaining length, borrowed regions do not overlap, and indexing is bounds-checked. Variable-length integers, booleans, options, characters and text are validated, truncated input returns an error, and length prefixes are not used to allocate directly. Limits: from_bytes ignores trailing bytes, non-canonical integer encodings are accepted, nesting depth is not limited, and a sequence of zero-sized elements can declare a very large count, so callers must choose bounded, non-recursive types for untrusted data. The derive macro is a separate crate. Upstream tests were not run."
+
+[[audits.postcard-derive]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.2.3"
+notes = "Reviewed the locked registry archive. Derives emit compile-time size calculations and static schema descriptions. No decoding, unsafe code, host I/O during expansion or build script. The separately published decoder retains its own review requirement."
+
+[[audits.potential_utf]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.1.6"
+notes = "Reviewed the locked registry archive. Transparent wrappers over byte and u16 slices for text that may be invalid. Reference and Box casts preserve layout. Unchecked UTF-8 conversion uses the prefix that from_utf8 reported as valid. Length hints multiply by three without an overflow check, which only matters for slices above a third of the address space. No build script or I/O. The zerovec traits it implements require their own audit."
+
+[[audits.powerfmt]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.2.1"
+notes = "Reviewed the locked registry archive. Formatting metadata and a fixed-size string buffer. The initialized length advances only after a bounds-checked copy from a str. Optional width and precision are read only when their flags are set. No build script or I/O. The optional macros crate is separate."
+
+[[audits.proc-macro-crate]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "3.5.0"
+notes = "Reviewed the locked registry archive. Finds a dependency's local name during macro expansion. Reads Cargo.toml files and runs the program named by the CARGO variable with fixed locate-project arguments and no shell. The build environment is trusted. No unsafe code or build script."
+
+[[audits.proc-macro-utils]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.10.0"
+notes = "Reviewed the locked registry archive. In-memory token iteration, lookahead and matching, literal unescaping and assertion macros. Malformed tokens can cause compilation errors or macro panics. No unsafe code, build script or host I/O."
+
+[[audits.rand]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.10.5"
+notes = "Read all production source, including the disabled SIMD and serde code; there is no build script. The unsafe code is limited to converting byte arrays to integer vectors, building characters from a checked range, appending ASCII to strings, filling integer slices and the thread-local generator cell, and each use was checked. The thread generator is ChaCha with 12 rounds, seeded from the operating system and reseeded after 64 KiB; it panics rather than continue if seeding fails. The block generator in rand_core 0.10.1 that it relies on was read as well. Limits: the thread generator is not reseeded after a process fork and its state is not wiped on drop; SmallRng and the Xoshiro generators are not suitable for secrets; without the unbiased feature, single range samples carry a very small documented bias. Invalid ranges and probabilities panic. Upstream tests were not run."
+
+[[audits.rand_pcg]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.10.3"
+notes = "Reviewed the locked registry archive. Safe Rust uses fixed-size seed buffers, bounded advance loops and wrapping arithmetic. Filling byte slices delegates to rand_core. Noq uses Pcg32 for congestion-probe scheduling and deterministic tests. No build script or FFI. This assessment applies to its documented nonsecurity uses."
+
+[[audits.rustc-hash]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "2.1.5"
+notes = "Reviewed all published library modules and the manifest against the locked archive. Noncryptographic hash-table plumbing uses deliberate wrapping arithmetic and length-guarded byte reads. No unsafe code, build script, FFI or I/O. Review covered local-key uses in iroh. This audit assumes callers use an appropriate hasher for adversarial keys."
+
+[[audits.rustls-native-certs]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.8.5"
+notes = "No unsafe code. Loads PEM files, the macOS trust settings or the Windows ROOT store; bad entries become errors beside the good ones. SSL_CERT_FILE and SSL_CERT_DIR replace the platform store, so whoever controls the environment controls trust. On Windows an error reading a certificate's uses or validity panics. The FFI is in schannel and security-framework, which need their own review. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.rustls-pki-types]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.16.0"
+notes = "The unsafe code removes one ASCII byte from a string and converts an array of the same size. The PEM reader bounds a section at 256 MB, though not a single line before that check. Private keys are decoded without table lookups and left out of debug output. All 19 embedded algorithm identifiers were decoded and match their standard OIDs and parameters. Owned private keys are not wiped automatically. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.rustls-platform-verifier]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.7.1"
+notes = "Passes the chain, host name, time and stapled OCSP response to the Apple, Windows or Android verifier and returns success only when the platform does; Android checks the host name again in Rust. Handshake signatures always use rustls. The Windows FFI structures are zeroed and sized, and every handle has one owner. Other systems use the native or bundled roots through webpki. Unknown revocation status is accepted on Windows. Android must initialise the crate first and ship the matching Kotlin class: a missing setup, a failed JNI read or an unknown status panics rather than accepts. The dbg and ffi-testing features replace trust roots and must stay off. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.rustls-platform-verifier-android]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.2.0"
+notes = "Reviewed the locked registry archive. Contains documentation only. No code, build script, dependencies or bundled binaries. The Android archive that this version number selects is distributed separately and is not covered by this audit."
+
+[[audits.rustls-webpki]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.103.17"
+notes = "Read all production source: DER reader, certificate, CRL, name and name-constraint checks, path building and the algorithm tables. No unsafe code and no build script. Lengths, encodings, dates and bit strings are checked and malformed input returns an error; the remaining unwraps and asserts are guarded. Signature, path-building and name-constraint work is limited by fixed budgets, and path depth by a fixed array. Issuer, validity, CA flag, path length, key purpose, signature, name constraints and distrusted keys are checked for every candidate path; directory and URI constraints fail closed. Wildcard names are not accepted as inside a permitted subtree and are expanded for excluded subtrees. Limits: revocation is checked only when the caller supplies CRLs, CRL expiry is ignored by default, certificate key usage is checked only for CRL signing, and decoded key-purpose numbers in error text can be wrong for multi-byte components, which does not affect the comparison. The three embedded algorithm identifiers were decoded; the embedded distrusted keys were not matched to an outside list. Upstream tests were not run."
+
+[[audits.security-framework-sys]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "2.17.0"
+notes = "Read all production source. The crate declares Apple Security framework types, constants and functions and has no build script or executable logic beyond one constant lookup. On arm64 macOS, 423 constants and structure sizes and the argument count of 195 functions were compared with the installed SDK headers by a script, with no difference; return types matched too. Argument types were reviewed by reading only. AuthorizationCopyRightsAsync is declared with a function pointer where the header expects a block, so calling it would be wrong; security-framework does not call it. All functions are unsafe to call and correctness depends on the caller. Other Apple targets were not compared."
+
+[[audits.send_wrapper]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.6.0"
+notes = "Reviewed the locked registry archive. Thread identity is checked before every access, poll and drop that can touch the value. A drop on another thread panics, or leaks the value while already panicking. Pin projections do not move the value. No build script or I/O."
+
+[[audits.serde_bytes]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.11.19"
+notes = "Reviewed the locked registry archive. Byte wrappers use transparent layouts that preserve pointer metadata, ownership and borrow lifetimes. Fixed-size byte inputs are length checked. Sequence visitors read elements through Serde and variable-length visitors cap initial allocation hints. Total input bounds remain the caller's responsibility. No build script."
+
+[[audits.signal-hook-registry]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "1.4.9"
+notes = "Read all source. No build script. Checked the SeqCst half-lock: a reader registers before loading the pointer and the writer waits for both slots to reach zero before freeing. The handler neither locks nor allocates and preserves errno. Callers of the unsafe register functions must supply async-signal-safe actions that do not panic. Known limits: chained handler flags and masks are not honoured, SA_ONSTACK is not set, removing all actions does not restore the default disposition, and an action whose Drop registers a signal can deadlock. Ordering reviewed by reading, not model checked."
+
+[[audits.simd_cesu8]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "1.2.1"
+notes = "Read all source, including nightly SIMD. No build script or I/O. Every unchecked read follows a bounds check, the word scan covers the tail, and the surrogate mask admits only valid pairs, so output is valid UTF-8. Relies on simdutf8 for validation. Lossy decoding reserves three times the input length. Non-strict decoding accepts ordinary UTF-8."
+
+[[audits.simple-dns]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.13.1"
+notes = "Read all production source. It contains no unsafe code and has no build script. Every read is bounds-checked against the message or the record; compression pointers may only go backwards; expanded names are limited to 255 bytes. Limits: the number of compression pointers followed per name is not limited, so a hostile 64 KB message took about 0.25 seconds to parse in a release build on the review machine. The cost is bounded by the message size, and both users in this graph restrict their input first: n0-dns-resolver counts decoding steps, and iroh-dns accepts at most 1,000 bytes. New direct users must do the same. The extended response code and version in the OPT record are read from the wrong bits, so an extended error can look like success. Splitting long text attributes truncates characters. Upstream tests were not run."
+
+[[audits.spez]]
+who = "OpenAI Codex (AI source review, including GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.1.2"
+notes = "Reviewed the locked registry archive. The procedural macro parses caller-supplied tokens and emits local traits, references and dispatch through Cell. Its implementation contains no unsafe code or filesystem, environment, process or network access. No build script. The separately published parsing and expansion dependencies require their own audits."
+
+[[audits.stable_deref_trait]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "1.2.1"
+notes = "Reviewed the locked registry archive. Two unsafe marker traits and their implementations for standard library types whose targets keep their address when the owner moves. No executable code, build script or dependencies."
+
+[[audits.strum]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.28.0"
+notes = "Reviewed the locked registry archive. Enum traits, a fixed parse error and feature-gated reexports. No unsafe code or build script. The separately published proc macros and PHF implementation require their own audits."
+
+[[audits.strum_macros]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.28.0"
+notes = "First reader read all source; second reviewer confirmed the absence of unsafe code, file, network and process access. No build script. The only side effect is printing generated code when STRUM_DEBUG is set. Treat attribute strings as code. Displaying a disabled variant panics."
+
+[[audits.sync_wrapper]]
+who = "OpenAI Codex (AI source review, GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "Reviewed the locked archive, including the futures feature. Shared references expose no access to the wrapped value. Pinned projections preserve the private field address and polling requires exclusive access. No build script or bundled native code."
+
+[[audits.synstructure]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.14.0"
+notes = "First reader read all source; second reviewer confirmed there is no unsafe code of its own. Procedural macro library without a build script, file, network, process or environment access. Emits unsafe impl only when the derive author asks for it, and that author must check the generated bounds."
+
+[[audits.system-configuration-sys]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.6.0"
+notes = "Read all function declarations, callback structures and the build script, which only links the SystemConfiguration framework for Apple targets. Contains bindings only, no logic. Signatures checked from knowledge of the Apple headers, not compiled against them. Callers must uphold every foreign function contract."
+
+[[audits.time-core]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.1.9"
+notes = "Reviewed the locked registry archive. Pure calendar arithmetic, unit types and conversion constants. The range-validated helpers document caller preconditions. No unsafe code, build script or dependencies."
+
+[[audits.tokio-macros]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "2.7.2"
+notes = "Reviewed the locked registry archive. Emits runtime builder setup and block_on for caller-authored futures, as well as select helper code. Adds no unsafe code and performs no host I/O during expansion. No build script. The Tokio runtime requires its own audit."
+
+[[audits.tokio-rustls]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.26.6"
+notes = "No unsafe code. Passes bytes between the socket and rustls, reports end of file during a handshake as an error and does not hide missing close_notify errors. It sets no handshake timeout, so listeners need one. Early data has to be enabled explicitly and can be replayed. Read in full for production source; tests were not read and nothing upstream was run."
+
+[[audits.toml_datetime]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.1.3+spec-1.1.0"
+notes = "Reviewed the locked registry archive, including optional Serde adapters. The lexer splits at ASCII token boundaries or consumes the remaining UTF-8 input. Date, time and offset fields are range checked. Forbids unsafe code. No build script. Parsed, formatted and rejected representative calendar inputs in a local smoke test."
+
+[[audits.tower-layer]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.3.3"
+notes = "Reviewed the locked registry archive. Trait, identity layer and composition helpers wrap caller-provided services and closures. Forbids unsafe code. No build script or runtime dependencies."
+
+[[audits.tower-service]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.3.3"
+notes = "Reviewed the locked registry archive. Service trait and forwarding implementations for mutable references and Box. Forbids unsafe code. No build script or runtime dependencies."
+
+[[audits.try-lock]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.2.5"
+notes = "Reviewed the locked registry archive. Atomic flag guarding one value. The default path uses acquire and release ordering, and the guard is neither Send nor Sync. The deprecated try_lock_order is a safe function that accepts weaker orderings and should not be used. No build script or dependencies."
+
+[[audits.untrusted]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.9.0"
+notes = "Reviewed the locked registry archive. Bounds-checked byte reader. Slices are read through checked access and position arithmetic is checked. Debug output omits the contents. No unsafe code, build script or dependencies."
+
+[[audits.version_check]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.9.5"
+notes = "Reviewed the locked registry archive. Invokes the compiler selected by the trusted RUSTC environment or PATH with fixed version arguments and parses its output. No shell, build script, unsafe code or dependencies."
+
+[[audits.wasi]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.11.1+wasi-snapshot-preview1"
+notes = "First reader read all source; second reviewer checked the unchecked name and message lookups and that their value types have private fields. No build script. Raw WASI imports behind unsafe functions. The name and message lookups assume the host returns only defined values, so a host that breaks the WASI specification can cause undefined behaviour; accepted because the host already controls the module's memory."
+
+[[audits.wasm-bindgen-futures]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.4.80"
+notes = "Reviewed the locked registry archive. The default library reexports js-sys Promise and future adapters. The opt-in Emscripten module uses safe Rust to delegate to Tokio event-loop APIs and is inactive on Love's browser target. No build script or native objects. This audit covers the shim. The separate js-sys and wasm-bindgen runtime and tools need their own evidence."
+
+[[audits.wasm-bindgen-macro]]
+who = "Anthropic Claude (AI source review, Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.2.130"
+notes = "Reviewed the locked registry archive. Entry points that forward tokens to wasm-bindgen-macro-support. The one JavaScript file is a comment used by a documentation test. No unsafe code, build script or host I/O apart from an opt-in debug print. The support crate and the runtime require their own audits."
+
+[[audits.wasm-streams]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.5.0"
+notes = "Read the stream, reader and writer adapters. No unsafe code or build script; only calls browser stream objects. Known limits: a pending read that is polled again with a smaller buffer can panic, dropping a cancelling reader leaks one small closure, and starting a new write can hide an earlier write error."
+
+[[audits.webpki-root-certs]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.12"
+notes = "Data-only crate, forbids unsafe code, no build script. All 112 DER certificates were decoded: they are unique, equal to the set in webpki-roots 1.0.12, and all present in a locally installed Mozilla-derived CA bundle of 179 certificates. That bundle also holds roots this crate omits. No CCADB report was downloaded, so later distrust decisions were not checked."
+
+[[audits.webpki-roots]]
+who = "Anthropic Claude Opus 5.6 (AI source review)"
+criteria = "safe-to-deploy"
+version = "1.0.12"
+notes = "Data-only crate, forbids unsafe code, no build script. For all 112 anchors the subject and public key were compared with the certificate embedded in the source comments, without a mismatch, and every certificate is present in a locally installed Mozilla-derived CA bundle. One root has a name constraint that restricts it to a single top-level domain. The constraint is added by the crate, not taken from the certificate. No CCADB report was downloaded."
+
+[[audits.windows-link]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol and GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.2.1"
+notes = "Reviewed the locked registry archive and scanned locked callers. This declarative macro preserves the supplied ABI and Windows export alias. The x86 branch requests undecorated names. No build script, runtime loading, calls or bundled objects. Foreign signatures and runtime DLL linking require separate verification."
+
+[[audits.windows-link]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol and GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.100.0"
+notes = "Reviewed the locked registry archive and its JNI caller. The macro preserves the supplied ABI and emits a matching unsafe function pointer type alias. No build script, runtime loading, calls or bundled objects. Foreign signatures and runtime DLL linking require separate verification."
+
+[[audits.windows-link]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol and GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+version = "0.101.0"
+notes = "Reviewed the locked registry archive and direct callers. The macro preserves the supplied ABI and checks the optional ordinal range at compile time. No ordinal use was found in the direct locked callers. No build script, runtime loading, calls or bundled objects. Foreign signatures and runtime DLL linking require separate verification."
+
+[[audits.windows-targets]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.42.2"
+notes = "Reviewed the locked registry archive. Empty no_std library and manifest selecting target-specific crates. The selected import libraries and their build scripts require their own audits."
+
+[[audits.windows-targets]]
+who = "OpenAI Codex (AI source review, GPT-6.3 Astra)"
+criteria = "safe-to-deploy"
+delta = "0.42.2 -> 0.52.6"
+notes = "Reviewed the locked archive delta and current windows-sys declarations. The new declarative macro links a selected import library or emits raw DLL declarations. The non-x86 raw branch uses the C ABI, compatible with the observed system and cdecl call sites on supported Windows x86_64 and ARM64. Love does not enable that branch. No build script or native objects in this wrapper. Binary dependencies remain separate. No Windows link test was run."
+
+[[audits.wmi]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.18.4"
+notes = "First reader read all source except a benchmark; second reviewer read every unsafe block. Windows only, no build script. COM reference counts, SAFEARRAY access and VARIANT ownership hold on reading; the connection type is neither Send nor Sync. Not compiled or run on Windows. Only filter values are escaped, so never put untrusted text in filter keys, object paths or raw queries. Use it from multithreaded-apartment threads. Known limits: may initialise process-wide COM security, asynchronous results arrive in reverse order and hide a failed status, and malformed dates or durations can panic."
+
+[[audits.ws_stream_wasm]]
+who = "Anthropic Claude (AI source review, first read by Claude Sonnet 5.6, checked by Claude Opus 5.6)"
+criteria = "safe-to-deploy"
+version = "0.7.5"
+notes = "Read all source. Forbids unsafe code. The build script runs rustc to detect its channel. Opens only the WebSocket URL given by the caller. Known limits: the full URL, including any query string, appears in a warning log, Debug output and an error, so URLs must not carry secrets that reach logs; the receive queue is unbounded; use from another thread panics."
+
+[[audits.zerofrom]]
+who = "OpenAI Codex (AI source review)"
+criteria = "safe-to-deploy"
+version = "0.1.8"
+notes = "Reviewed the locked registry archive. Lifetime-bound borrows and element-wise conversions use safe Rust. Fixed array and tuple indices match their arities. No build script. The optional derive macro requires its own audit."
+
+[[audits.zerofrom-derive]]
+who = "OpenAI Codex (AI source review, GPT-6.2 Sol)"
+criteria = "safe-to-deploy"
+version = "0.1.8"
+notes = "Reviewed the locked registry archive. The derive visits type and lifetime syntax and emits compiler-checked Clone, Copy and ZeroFrom calls with variant reconstruction. No host I/O, unsafe code or build script."
+
+[[trusted.aho-corasick]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2026-08-03"
+end = "2026-08-04"
+notes = "Locked version 1.1.5 only: regex and file utilities. Publisher trust, source not reviewed."
+
+[[trusted.bitflags]]
+criteria = "safe-to-deploy"
+user-id = 3204 # Ashley Mannix (KodrAus)
+start = "2026-09-10"
+end = "2026-09-11"
+notes = "Locked version 2.13.2 only: bitflags. Publisher trust, source not reviewed."
+
+[[trusted.bytes]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2026-11-17"
+end = "2026-11-18"
+notes = "Locked version 1.12.2 only: Tokio runtime. Publisher trust, source not reviewed."
+
+[[trusted.cmake]]
+criteria = "safe-to-deploy"
+user-id = 55123 # rust-lang-owner
+start = "2026-03-26"
+end = "2026-03-27"
+notes = "Locked version 0.1.58 only: Rust project. Publisher trust, source not reviewed."
+
+[[trusted.core-foundation]]
+criteria = "safe-to-deploy"
+user-id = 2396 # Josh Bowman-Matthews (jdm)
+start = "2025-05-26"
+end = "2025-05-27"
+notes = "Locked version 0.10.1 only: Apple bindings, Servo project. Publisher trust, source not reviewed."
+
+[[trusted.deranged]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:jhpratt/deranged"
+start = "2026-10-13"
+end = "2026-10-14"
+notes = "Locked version 0.5.9 only: bounded integers for time. Publisher trust, source not reviewed."
+
+[[trusted.dispatch2]]
+criteria = "safe-to-deploy"
+user-id = 36629 # Mads Marquart (madsmtm)
+start = "2026-02-26"
+end = "2026-02-27"
+notes = "Locked version 0.3.1 only: Apple bindings (objc2). Publisher trust, source not reviewed."
+
+[[trusted.futures-util]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2026-08-11"
+end = "2026-08-12"
+notes = "Locked version 0.3.34 only: futures-util and valuable. Publisher trust, source not reviewed."
+
+[[trusted.hashbrown]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/hashbrown"
+start = "2026-11-22"
+end = "2026-11-23"
+notes = "Locked version 0.17.2 only: Rust project. Publisher trust, source not reviewed."
+
+[[trusted.icu_collections]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_locale_core]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_normalizer]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_normalizer_data]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_properties]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_properties_data]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.icu_provider]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 2.4.0 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.idna]]
+criteria = "safe-to-deploy"
+user-id = 72883 # Valentin Gosu (valenting)
+start = "2025-08-21"
+end = "2025-08-22"
+notes = "Locked version 1.1.0 only: IDNA, Servo project. Publisher trust, source not reviewed."
+
+[[trusted.js-sys]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.3.107 only: browser bindings. Publisher trust, source not reviewed."
+
+[[trusted.litemap]]
+criteria = "safe-to-deploy"
+user-id = 128408 # Shane F. Carr (sffc)
+start = "2026-08-13"
+end = "2026-08-14"
+notes = "Locked version 0.8.3 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.log]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:rust-lang/log"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.4.35 only: Rust project. Publisher trust, source not reviewed."
+
+[[trusted.loom]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2026-11-08"
+end = "2026-11-09"
+notes = "Locked version 0.7.3 only: Tokio runtime. Publisher trust, source not reviewed."
+
+[[trusted.objc2-system-configuration]]
+criteria = "safe-to-deploy"
+user-id = 36629 # Mads Marquart (madsmtm)
+start = "2025-10-04"
+end = "2025-10-05"
+notes = "Locked version 0.3.2 only: Apple bindings (objc2). Publisher trust, source not reviewed."
+
+[[trusted.once_cell]]
+criteria = "safe-to-deploy"
+user-id = 2699 # Alex Kladov (matklad)
+start = "2026-03-12"
+end = "2026-03-13"
+notes = "Locked version 1.21.4 only: once_cell. Publisher trust, source not reviewed."
+
+[[trusted.pin-project]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:taiki-e/pin-project"
+start = "2026-11-19"
+end = "2026-11-20"
+notes = "Locked version 1.2.0 only: pin projection macros. Publisher trust, source not reviewed."
+
+[[trusted.pin-project-internal]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:taiki-e/pin-project"
+start = "2026-11-19"
+end = "2026-11-20"
+notes = "Locked version 1.2.0 only: pin projection macros. Publisher trust, source not reviewed."
+
+[[trusted.pin-project-lite]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:taiki-e/pin-project-lite"
+start = "2026-12-02"
+end = "2026-12-03"
+notes = "Locked version 0.2.19 only: pin projection macros. Publisher trust, source not reviewed."
+
+[[trusted.portable-atomic]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:taiki-e/portable-atomic"
+start = "2026-08-09"
+end = "2026-08-10"
+notes = "Locked version 1.15.0 only: atomics. Publisher trust, source not reviewed."
+
+[[trusted.regex-automata]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2026-11-18"
+end = "2026-11-19"
+notes = "Locked version 0.4.19 only: regex and file utilities. Publisher trust, source not reviewed."
+
+[[trusted.regex-syntax]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2026-11-18"
+end = "2026-11-19"
+notes = "Locked version 0.8.12 only: regex and file utilities. Publisher trust, source not reviewed."
+
+[[trusted.ryu]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2026-02-08"
+end = "2026-02-09"
+notes = "Locked version 1.0.23 only: thiserror and ryu. Publisher trust, source not reviewed."
+
+[[trusted.smallvec]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:smallvec/smallvec"
+start = "2026-11-18"
+end = "2026-11-19"
+notes = "Locked version 1.16.6 only: Servo project. Publisher trust, source not reviewed."
+
+[[trusted.thiserror]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2024-11-10"
+end = "2024-11-11"
+notes = "Locked version 1.0.69 only: thiserror and ryu. Publisher trust, source not reviewed."
+
+[[trusted.thiserror]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2026-09-23"
+end = "2026-09-24"
+notes = "Locked version 2.0.21 only: thiserror and ryu. Publisher trust, source not reviewed."
+
+[[trusted.thiserror-impl]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2024-11-10"
+end = "2024-11-11"
+notes = "Locked version 1.0.69 only: thiserror and ryu. Publisher trust, source not reviewed."
+
+[[trusted.thiserror-impl]]
+criteria = "safe-to-deploy"
+user-id = 3618 # David Tolnay (dtolnay)
+start = "2026-09-23"
+end = "2026-09-24"
+notes = "Locked version 2.0.21 only: thiserror and ryu. Publisher trust, source not reviewed."
+
+[[trusted.thread_local]]
+criteria = "safe-to-deploy"
+user-id = 2915 # Amanieu d'Antras (Amanieu)
+start = "2026-07-10"
+end = "2026-07-11"
+notes = "Locked version 1.1.10 only: thread_local. Publisher trust, source not reviewed."
+
+[[trusted.time]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:time-rs/time"
+start = "2026-08-01"
+end = "2026-08-02"
+notes = "Locked version 0.3.55 only: time library. Publisher trust, source not reviewed."
+
+[[trusted.time-macros]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:time-rs/time"
+start = "2026-07-20"
+end = "2026-07-21"
+notes = "Locked version 0.2.32 only: time library. Publisher trust, source not reviewed."
+
+[[trusted.tinystr]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 0.8.5 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.tokio-stream]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2026-07-22"
+end = "2026-07-23"
+notes = "Locked version 0.1.19 only: Tokio runtime. Publisher trust, source not reviewed."
+
+[[trusted.tokio-util]]
+criteria = "safe-to-deploy"
+user-id = 6741 # Alice Ryhl (Darksonn)
+start = "2026-10-09"
+end = "2026-10-10"
+notes = "Locked version 0.7.20 only: Tokio runtime. Publisher trust, source not reviewed."
+
+[[trusted.toml_parser]]
+criteria = "safe-to-deploy"
+user-id = 6743 # Ed Page (epage)
+start = "2026-11-25"
+end = "2026-11-26"
+notes = "Locked version 1.1.7+spec-1.1.0 only: TOML parsing. Publisher trust, source not reviewed."
+
+[[trusted.tower]]
+criteria = "safe-to-deploy"
+user-id = 359 # Sean McArthur (seanmonstar)
+start = "2026-01-12"
+end = "2026-01-13"
+notes = "Locked version 0.5.3 only: tower. Publisher trust, source not reviewed."
+
+[[trusted.url]]
+criteria = "safe-to-deploy"
+user-id = 1139 # Manish Goregaokar (Manishearth)
+start = "2026-11-20"
+end = "2026-11-21"
+notes = "Locked version 2.5.9 only: URL parsing, Servo project. Publisher trust, source not reviewed."
+
+[[trusted.valuable]]
+criteria = "safe-to-deploy"
+user-id = 33035 # Taiki Endo (taiki-e)
+start = "2025-01-17"
+end = "2025-01-18"
+notes = "Locked version 0.1.1 only: futures-util and valuable. Publisher trust, source not reviewed."
+
+[[trusted.walkdir]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2026-11-21"
+end = "2026-11-22"
+notes = "Locked version 2.5.1 only: regex and file utilities. Publisher trust, source not reviewed."
+
+[[trusted.wasm-bindgen]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.2.130 only: browser bindings. Publisher trust, source not reviewed."
+
+[[trusted.wasm-bindgen-macro-support]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.2.130 only: browser bindings. Publisher trust, source not reviewed."
+
+[[trusted.wasm-bindgen-shared]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.2.130 only: browser bindings. Publisher trust, source not reviewed."
+
+[[trusted.web-sys]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:wasm-bindgen/wasm-bindgen"
+start = "2026-10-30"
+end = "2026-10-31"
+notes = "Locked version 0.3.107 only: browser bindings. Publisher trust, source not reviewed."
+
+[[trusted.winapi-util]]
+criteria = "safe-to-deploy"
+user-id = 189 # Andrew Gallant (BurntSushi)
+start = "2025-09-07"
+end = "2025-09-08"
+notes = "Locked version 0.1.11 only: regex and file utilities. Publisher trust, source not reviewed."
+
+[[trusted.windows]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.62.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-collections]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.3.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-core]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.62.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-future]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.3.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-implement]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.60.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-interface]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.59.3 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-registry]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2026-11-30"
+end = "2026-12-01"
+notes = "Locked version 0.101.0 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-result]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.4.1 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-result]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2026-11-30"
+end = "2026-12-01"
+notes = "Locked version 0.101.0 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-strings]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.5.1 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-strings]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2026-11-30"
+end = "2026-12-01"
+notes = "Locked version 0.101.0 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-sys]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2023-01-21"
+end = "2023-01-22"
+notes = "Locked version 0.45.0 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-sys]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2023-11-15"
+end = "2023-11-16"
+notes = "Locked version 0.52.0 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-sys]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.61.2 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.windows-threading]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2025-10-06"
+end = "2025-10-07"
+notes = "Locked version 0.2.1 only: Windows API bindings (windows-rs). Publisher trust, source not reviewed."
+
+[[trusted.winnow]]
+criteria = "safe-to-deploy"
+user-id = 6743 # Ed Page (epage)
+start = "2026-11-05"
+end = "2026-11-06"
+notes = "Locked version 1.0.5 only: TOML parsing. Publisher trust, source not reviewed."
+
+[[trusted.writeable]]
+criteria = "safe-to-deploy"
+user-id = 128408 # Shane F. Carr (sffc)
+start = "2026-08-13"
+end = "2026-08-14"
+notes = "Locked version 0.6.4 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.yoke]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 0.8.4 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.zerocopy]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:google/zerocopy"
+start = "2026-11-25"
+end = "2026-11-26"
+notes = "Locked version 0.8.66 only: byte conversion. Publisher trust, source not reviewed."
+
+[[trusted.zerocopy-derive]]
+criteria = "safe-to-deploy"
+trusted-publisher = "github:google/zerocopy"
+start = "2026-11-25"
+end = "2026-11-26"
+notes = "Locked version 0.8.66 only: byte conversion. Publisher trust, source not reviewed."
+
+[[trusted.zerotrie]]
+criteria = "safe-to-deploy"
+user-id = 128408 # Shane F. Carr (sffc)
+start = "2026-08-13"
+end = "2026-08-14"
+notes = "Locked version 0.2.5 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.zerovec]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 0.11.9 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
+
+[[trusted.zerovec-derive]]
+criteria = "safe-to-deploy"
+user-id = 166196 # Robert Bastian (robertbastian)
+start = "2026-10-22"
+end = "2026-10-23"
+notes = "Locked version 0.11.7 only: ICU4X Unicode libraries. Publisher trust, source not reviewed."
