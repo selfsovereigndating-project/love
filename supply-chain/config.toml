@@ -14,8 +14,8 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
 [policy.netwatch]
-audit-as-crates-io = false
-notes = "Vendored in third_party/ with one patch (third_party/README.md), so it is reviewed in this repository."
+audit-as-crates-io = true
+notes = "The third_party/ copy is the crates.io release plus a manifest-only patch (third_party/netwatch-0.20.3.patch, hash-checked by tools/tests/test_vendored.py). Vetting it as the release keeps the upstream code under its held exemption; the patch is reviewed in this repository."
 
 [policy.openmls_traits]
 audit-as-crates-io = false
@@ -426,7 +426,7 @@ notes = "Reviewed and held. Cloning a socket copies the descriptor, so it is clo
 [[exemptions.netwatch]]
 version = "0.20.3"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. Every UDP sender on one socket shares a single waker, so a queued sender can miss its wake-up when another sends on the same socket; reproduced in isolation but not shown reachable through iroh's use, and a possible self-deadlock in poll_send was not reproduced. illumos and the OpenBSD route parser were not read; the unsafe FFI otherwise looked sound. Use: iroh uses it for local interface discovery and UDP I/O. The copy is vendored and pinned. Condition: Recheck if the lost wake-up proves reachable in iroh, or iroh changes how many senders share a socket."
+notes = "Reviewed and held. Every UDP sender on one socket shares a single waker, so a queued sender can miss its wake-up when another sends on the same socket; reproduced in isolation but not shown reachable through iroh's use, and a possible self-deadlock in poll_send was not reproduced. illumos and the OpenBSD route parser were not read; the unsafe FFI otherwise looked sound. Use: iroh uses it for local interface discovery and UDP I/O. The copy is vendored and pinned; its patch (third_party/netwatch-0.20.3.patch) was reviewed and changes only Cargo.toml features and the README, no code. Condition: Recheck if the lost wake-up proves reachable in iroh, or iroh changes how many senders share a socket."
 
 [[exemptions.noq]]
 version = "1.7.0"

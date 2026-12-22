@@ -9,11 +9,17 @@ exclude_re = [
   # Equivalent: an empty Vec leaked as a slice is the same empty slice.
   "replace <impl ClientCertVerifier for Pin>::root_hint_subjects -> &\\[DistinguishedName\\] with Vec::leak",
   # Compiled only for wasm32, so native test runs cannot reach it. The
-  # Target (wasm32) job runs its tests with wasm-pack.
+  # Target (wasm32) job runs browser::tests::handshake with wasm-pack: the
+  # WebRTC-only carrier check and the hybrid-group check on both entry
+  # points. The handshake they then run is handshake_with_provider, which
+  # the native tests cover and mutate.
   "Node<C>::dial_browser",
   "Node<C>::accept_browser",
 ]
-# love-net's unit tests and helpers, and its wasm32-only browser adapter,
-# whose test the Target (wasm32) job runs with wasm-pack.
+# love-net's unit tests and helpers, and its wasm32-only browser adapter.
+# The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
+# (reads, end of stream, bounded writes, shutdown) and the handshake checks
+# above. WebRTC channel setup needs a browser RTCPeerConnection and is
+# exercised by spikes/browser-tls.
 exclude_globs = ["core/love-net/src/tests.rs", "core/love-net/src/browser.rs"]
 timeout_multiplier = 3.0

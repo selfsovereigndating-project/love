@@ -48,8 +48,9 @@ The route query in `src/interfaces/windows.rs` reads only a string called
 `bytes` and `tokio-util`, are omitted. The upstream lockfile, original manifest
 and VCS metadata are unnecessary for this path dependency.
 
-cargo-vet treats the copy as reviewed in this repository, as for
-openmls_traits; the held findings for the upstream code stay recorded in
-supply-chain/transport-review.md. Remove the path patch and its cargo-vet
+cargo-vet vets the copy as the crates.io release (`audit-as-crates-io = true`),
+so the upstream code stays under its held exemption, recorded in
+supply-chain/transport-review.md; the patch changes only the manifest and the
+README and is reviewed here. Remove the path patch and its cargo-vet
 policy together once a compatible registry version drops chrono. Verify with `cargo tree -p love-net --target all -i chrono`,
 the Windows test job and the root dependency checks.

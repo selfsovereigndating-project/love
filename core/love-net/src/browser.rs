@@ -202,4 +202,133 @@ mod tests {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         Ok(())
     }
+
+    mod handshake {
+        use super::*;
+        use crate::{Carrier, Error, Network, Node};
+        use love_crypto::sig::{
+            CompositeAlg, CompositeSigningKey, Curve, MlDsaLevel, MlDsaSigningKey, SoftwareEcdsa,
+        };
+        use rustls::crypto::{
+            ActiveKeyExchange, CryptoProvider, KeyProvider, SecureRandom, SupportedKxGroup,
+            WebPkiSupportedAlgorithms,
+        };
+        use rustls::{NamedGroup, pki_types::PrivateKeyDer, sign::SigningKey};
+        use std::sync::Arc;
+
+        /// A key exchange group that names a group but cannot run.
+        #[derive(Debug)]
+        struct Named(NamedGroup);
+        impl SupportedKxGroup for Named {
+            fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, rustls::Error> {
+                Err(rustls::Error::General("test group".into()))
+            }
+            fn name(&self) -> NamedGroup {
+                self.0
+            }
+        }
+        #[derive(Debug)]
+        struct NoRandom;
+        impl SecureRandom for NoRandom {
+            fn fill(&self, _: &mut [u8]) -> Result<(), rustls::crypto::GetRandomFailed> {
+                Err(rustls::crypto::GetRandomFailed)
+            }
+        }
+        #[derive(Debug)]
+        struct NoKeys;
+        impl KeyProvider for NoKeys {
+            fn load_private_key(
+                &self,
+                _: PrivateKeyDer<'static>,
+            ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
+                Err(rustls::Error::General("test keys".into()))
+            }
+        }
+        static HYBRID: Named = Named(NamedGroup::secp384r1MLKEM1024);
+        static CLASSICAL: Named = Named(NamedGroup::secp384r1);
+
+        fn provider(groups: Vec<&'static dyn SupportedKxGroup>) -> CryptoProvider {
+            CryptoProvider {
+                cipher_suites: Vec::new(),
+                kx_groups: groups,
+                signature_verification_algorithms: WebPkiSupportedAlgorithms {
+                    all: &[],
+                    mapping: &[],
+                },
+                secure_random: &NoRandom,
+                key_provider: &NoKeys,
+            }
+        }
+
+        fn node(n: u8) -> Result<Node<SoftwareEcdsa>, JsValue> {
+            let fail = |error: &dyn std::fmt::Display| JsValue::from_str(&error.to_string());
+            let signing = CompositeSigningKey::new(
+                CompositeAlg::MlDsa65P384,
+                MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, &[n; 32]),
+                SoftwareEcdsa::from_scalar(Curve::P384, &[n; 48]).map_err(|e| fail(&e))?,
+            )
+            .map_err(|e| fail(&e))?;
+            Node::new(
+                iroh_base::SecretKey::from_bytes(&[n; 32]),
+                signing,
+                Network::Other([42; 32]),
+            )
+            .map_err(|e| fail(&e))
+        }
+
+        fn stream(carrier: Carrier) -> Result<BrowserByteStream, JsValue> {
+            let streams = test_streams();
+            let mut io = BrowserByteStream::webtransport(
+                streams.get(0).dyn_into()?,
+                streams.get(1).dyn_into()?,
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            io.carrier = carrier;
+            Ok(io)
+        }
+
+        fn error<T>(result: Result<T, Error>) -> Option<Error> {
+            result.err()
+        }
+
+        // spec: LP-20-R1
+        #[wasm_bindgen_test]
+        async fn accept_browser_takes_only_webrtc() -> Result<(), JsValue> {
+            let (a, b) = (node(1)?, node(2)?);
+            let peer = b.peer();
+            let wrong = a
+                .accept_browser(
+                    stream(Carrier::WebTransport)?,
+                    &peer,
+                    provider(vec![&HYBRID]),
+                )
+                .await;
+            assert!(matches!(error(wrong), Some(Error::Carrier)));
+            let classical = a
+                .accept_browser(stream(Carrier::WebRtc)?, &peer, provider(vec![&CLASSICAL]))
+                .await;
+            assert!(matches!(error(classical), Some(Error::Tls)));
+            Ok(())
+        }
+
+        // spec: LP-20-R1
+        #[wasm_bindgen_test]
+        async fn dial_browser_needs_the_hybrid_group() -> Result<(), JsValue> {
+            let (a, b) = (node(1)?, node(2)?);
+            let peer = b.peer();
+            let classical = a
+                .dial_browser(
+                    stream(Carrier::WebTransport)?,
+                    &peer,
+                    provider(vec![&CLASSICAL]),
+                )
+                .await;
+            assert!(matches!(error(classical), Some(Error::Tls)));
+            let both = crate::tls::browser_provider(provider(vec![&CLASSICAL, &HYBRID]))
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            assert_eq!(both.kx_groups.len(), 1);
+            assert_eq!(both.kx_groups[0].name(), NamedGroup::secp384r1MLKEM1024);
+            Ok(())
+        }
+    }
 }
