@@ -82,7 +82,8 @@ impl MlsSigner {
         MlDsaSigningKey::generate(MlDsaLevel::MlDsa65).map(Self)
     }
 
-    /// The key with this seed, as stored by the device.
+    /// The key with this seed, as stored by the device. The seed must come from
+    /// [`MlsSigner::generate`], never from the device's composite key (LP-52-R4).
     #[must_use]
     pub fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
         Self(MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, seed))

@@ -7,7 +7,7 @@ use love_chat::{
     group::{self, GroupError},
     suite::{CODE_POINT, SUITE},
 };
-use openmls::prelude::*;
+use openmls::prelude::{tls_codec::Deserialize as _, *};
 
 // spec: LP-52-R1
 #[test]
@@ -71,6 +71,34 @@ fn a_welcome_for_someone_else_is_refused() {
     };
     let joined = group::join(&eve.provider, welcome, announced());
     assert_eq!(joined.err(), Some(GroupError::Join));
+}
+
+/// A Welcome that is valid but for its suite, which someone changed on the way.
+// spec: LP-52-R2
+#[test]
+fn a_welcome_naming_another_suite_is_refused() {
+    let (alice, bob) = (Device::new("alice"), Device::new("bob"));
+    let mut a = alice.create();
+    let welcome = alice.add(&mut a, &bob).to_bytes().unwrap();
+    // MLSMessage: version (2 bytes), wire format (2), then the Welcome's suite.
+    assert_eq!(welcome[4..6], CODE_POINT.to_be_bytes());
+    let join = |suite: u16| {
+        let mut bytes = welcome.clone();
+        bytes[4..6].copy_from_slice(&suite.to_be_bytes());
+        let message = MlsMessageIn::tls_deserialize_exact(bytes).unwrap();
+        let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
+            panic!("not a welcome")
+        };
+        group::join(&bob.provider, welcome, announced()).map(|g| g.ciphersuite())
+    };
+    let others = [
+        Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519,
+        Ciphersuite::MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65,
+    ];
+    for other in others {
+        assert_eq!(join(other.into()), Err(GroupError::Join));
+    }
+    assert_eq!(join(CODE_POINT), Ok(SUITE));
 }
 
 #[test]
