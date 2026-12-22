@@ -1,5 +1,15 @@
---- a/src/types.rs	2026-12-22 08:12:39.828366067 +0100
-+++ b/src/types.rs	2026-12-22 08:12:39.841431777 +0100
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -23,7 +23,6 @@
+ autobenches = false
+ description = "Traits used by OpenMLS"
+ documentation = "https://docs.rs/openmls_traits"
+-readme = "README.md"
+ license = "MIT"
+ repository = "https://github.com/openmls/openmls/tree/main/traits"
+ 
+--- a/src/types.rs
++++ b/src/types.rs
 @@ -208,6 +208,10 @@
      /// XWing combiner for ML-KEM and X25519
      #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]

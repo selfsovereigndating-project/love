@@ -15,14 +15,13 @@ be added from outside. The patch adds the KEM `MlKem1024P384` and the suite
 ([LP-52](../spec/LP-52.md) §1). It changes nothing else.
 The upstream README and changelog are left out.
 
-To check the copy, unpack the published crate and compare:
+`openmls_traits.sha256` lists the hashes of the published files and of the
+crate file itself, as on crates.io. `just tools-test` undoes the patch on a copy
+and compares every file with that list, so CI fails if the copy drifts.
 
-```sh
-curl -sSL https://static.crates.io/crates/openmls_traits/openmls_traits-0.6.0.crate | tar xz
-patch -d openmls_traits-0.6.0 -p1 < openmls_traits.patch
-diff -r openmls_traits-0.6.0/src openmls_traits/src
-```
+cargo-deny and cargo-vet look at registry crates only. Check RustSec for
+`openmls_traits` by hand when upgrading OpenMLS.
 
-To upgrade, replace the copy with the new release, apply the patch again and
-raise the versions pinned in `core/love-chat/Cargo.toml`. Drop the copy once
+To upgrade, replace the copy with the new release, apply the patch again,
+rebuild the hash list and raise the versions pinned in `core/love-chat/Cargo.toml`. Drop the copy once
 OpenMLS accepts private-use suites.

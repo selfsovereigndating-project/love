@@ -34,18 +34,25 @@ impl core::fmt::Display for SuiteError {
 
 impl std::error::Error for SuiteError {}
 
+/// Proof that a network's genesis allows [`SUITE`], from [`check_announced`].
+/// Creating and joining groups needs one. Get a fresh one each time: a sunset
+/// may have passed since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Announced(());
+
 /// Checks that a genesis `algs` list allows [`SUITE`] at `now` (Unix seconds).
 ///
 /// # Errors
-/// [`SuiteError`] if the suite is not listed or is past its sunset.
+/// [`SuiteError`] if the suite is not listed, or any entry for it is past its
+/// sunset.
 // spec: LP-52-R3
-pub fn check_announced(algs: &[AlgPolicy], now: u64) -> Result<(), SuiteError> {
-    let policy = algs
-        .iter()
-        .find(|p| p.alg == ALG_ID)
-        .ok_or(SuiteError::NotAnnounced)?;
-    match policy.sunset {
-        Some(sunset) if now >= sunset => Err(SuiteError::Sunset),
-        _ => Ok(()),
+pub fn check_announced(algs: &[AlgPolicy], now: u64) -> Result<Announced, SuiteError> {
+    let mut entries = algs.iter().filter(|p| p.alg == ALG_ID).peekable();
+    if entries.peek().is_none() {
+        return Err(SuiteError::NotAnnounced);
     }
+    if entries.any(|p| p.sunset.is_some_and(|sunset| now >= sunset)) {
+        return Err(SuiteError::Sunset);
+    }
+    Ok(Announced(()))
 }

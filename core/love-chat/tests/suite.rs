@@ -1,7 +1,7 @@
 //! The suite, its announcement in genesis, and what the provider refuses.
 
 use love_chat::{
-    provider::{Crypto, MlsSigner},
+    provider::{Crypto, MlsSigner, Provider},
     suite::{ALG_ID, CODE_POINT, SUITE, SuiteError, check_announced},
 };
 use love_crypto::{Error, hpke, kdf};
@@ -42,13 +42,16 @@ fn genesis_must_announce_the_suite() {
         Err(SuiteError::NotAnnounced)
     );
     assert_eq!(
-        check_announced(&[other, policy(ALG_ID, None)], u64::MAX),
-        Ok(())
+        check_announced(&[other, policy(ALG_ID, None)], u64::MAX).err(),
+        None
     );
     assert_eq!(ALG_ID, -65801, "LP-10 §6");
     let ending = [policy(ALG_ID, Some(100))];
-    assert_eq!(check_announced(&ending, 99), Ok(()));
+    assert_eq!(check_announced(&ending, 99).err(), None);
     assert_eq!(check_announced(&ending, 100), Err(SuiteError::Sunset));
+    // With two entries for the suite, the stricter one counts.
+    let twice = [policy(ALG_ID, None), policy(ALG_ID, Some(100))];
+    assert_eq!(check_announced(&twice, 100), Err(SuiteError::Sunset));
     assert_ne!(
         SuiteError::NotAnnounced.to_string(),
         SuiteError::Sunset.to_string()
@@ -232,7 +235,6 @@ fn hashes_and_aead_match_love_crypto() {
     );
 }
 
-// spec: LP-52-R4
 #[test]
 fn signatures_verify_and_keys_are_stored_as_seeds() {
     let alg = SignatureScheme::MLDSA65;
@@ -283,4 +285,10 @@ fn external_commits_have_no_key_exchange() {
             .err(),
         Some(CryptoError::ReceiverSetupError)
     );
+}
+
+#[test]
+fn debug_output_hides_storage() {
+    let provider = Provider::new("epoch secret");
+    assert_eq!(format!("{provider:?}"), "Provider(..)");
 }

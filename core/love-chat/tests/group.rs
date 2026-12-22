@@ -1,96 +1,22 @@
-//! Two devices run an MLS group on Love's suite through `OpenMLS`.
+//! Devices run MLS groups on Love's suite through `OpenMLS`.
 
+mod common;
+
+use common::{Device, OpenProvider, announced, over_the_wire};
 use love_chat::{
-    provider::{Crypto, MlsSigner, Provider},
+    group::{self, GroupError},
     suite::{CODE_POINT, SUITE},
 };
-use openmls::prelude::{tls_codec::Deserialize as _, *};
-use openmls_memory_storage::MemoryStorage;
+use openmls::prelude::*;
 
-#[cfg(test)]
-mod device {
-    use super::*;
-
-    pub struct Device {
-        pub provider: Provider<MemoryStorage>,
-        pub signer: MlsSigner,
-        pub credential: CredentialWithKey,
-    }
-
-    impl Device {
-        pub fn new(name: &str) -> Self {
-            let signer = MlsSigner::generate().unwrap();
-            let credential = CredentialWithKey {
-                credential: BasicCredential::new(name.into()).into(),
-                signature_key: signer.public_key().into(),
-            };
-            Self {
-                provider: Provider::new(MemoryStorage::default()),
-                signer,
-                credential,
-            }
-        }
-
-        pub fn key_package(&self) -> KeyPackage {
-            KeyPackage::builder()
-                .leaf_node_capabilities(Capabilities::for_provider(&Crypto))
-                .build(SUITE, &self.provider, &self.signer, self.credential.clone())
-                .unwrap()
-                .key_package()
-                .clone()
-        }
-
-        pub fn create(&self) -> MlsGroup {
-            MlsGroup::builder()
-                .ciphersuite(SUITE)
-                .with_capabilities(Capabilities::for_provider(&Crypto))
-                .use_ratchet_tree_extension(true)
-                .build(&self.provider, &self.signer, self.credential.clone())
-                .unwrap()
-        }
-
-        pub fn join(&self, welcome: &MlsMessageOut) -> MlsGroup {
-            let MlsMessageBodyIn::Welcome(welcome) = over_the_wire(welcome).extract() else {
-                panic!("not a welcome")
-            };
-            StagedWelcome::new_from_welcome(
-                &self.provider,
-                &MlsGroupJoinConfig::default(),
-                welcome,
-                None,
-            )
-            .unwrap()
-            .into_group(&self.provider)
-            .unwrap()
-        }
-
-        pub fn read(&self, group: &mut MlsGroup, message: &MlsMessageOut) -> Vec<u8> {
-            let message = over_the_wire(message).try_into_protocol_message().unwrap();
-            let processed = group.process_message(&self.provider, message).unwrap();
-            let ProcessedMessageContent::ApplicationMessage(m) = processed.into_content() else {
-                panic!("not an application message")
-            };
-            m.into_bytes()
-        }
-    }
-
-    pub fn over_the_wire(message: &MlsMessageOut) -> MlsMessageIn {
-        MlsMessageIn::tls_deserialize_exact(message.to_bytes().unwrap()).unwrap()
-    }
-}
-use device::{Device, over_the_wire};
-
+// spec: LP-52-R1
 #[test]
 fn two_devices_exchange_messages() {
     let (alice, bob) = (Device::new("alice"), Device::new("bob"));
     let mut a = alice.create();
-    let (_, welcome, _) = a
-        .add_members(&alice.provider, &alice.signer, &[bob.key_package()])
-        .unwrap();
-    a.merge_pending_commit(&alice.provider).unwrap();
+    let welcome = alice.add(&mut a, &bob);
     let mut b = bob.join(&welcome);
 
-    // spec: LP-52-R1
     assert_eq!(b.ciphersuite(), SUITE);
     assert_eq!(u16::from(b.ciphersuite()), CODE_POINT);
     assert_eq!(b.members().count(), 2);
@@ -103,15 +29,23 @@ fn two_devices_exchange_messages() {
         .create_message(&bob.provider, &bob.signer, b"hello")
         .unwrap();
     assert_eq!(alice.read(&mut a, &hello), b"hello");
+    // The new member can hand the tree on, so it can add devices itself.
+    let carol = Device::new("carol");
+    let welcome = bob.add(&mut b, &carol);
+    assert_eq!(carol.join(&welcome).members().count(), 3);
 }
 
 // spec: LP-52-R2
 #[test]
-fn key_packages_offer_only_the_suite() {
-    let package = Device::new("alice").key_package();
+fn leaves_offer_only_the_suite() {
+    let alice = Device::new("alice");
+    let package = alice.key_package();
     assert_eq!(package.ciphersuite(), SUITE);
-    let offered = package.leaf_node().capabilities().ciphersuites();
-    assert_eq!(offered, [SUITE.into()]);
+    let only = [SUITE.into()];
+    assert_eq!(package.leaf_node().capabilities().ciphersuites(), only);
+    let group = alice.create();
+    let own = group.own_leaf_node().unwrap();
+    assert_eq!(own.capabilities().ciphersuites(), only);
 }
 
 // spec: LP-52-R2
@@ -127,21 +61,83 @@ fn a_group_with_another_suite_cannot_be_created() {
     assert!(group.is_err());
 }
 
+#[test]
+fn a_welcome_for_someone_else_is_refused() {
+    let (alice, bob, eve) = (Device::new("alice"), Device::new("bob"), Device::new("eve"));
+    let mut a = alice.create();
+    let welcome = alice.add(&mut a, &bob);
+    let MlsMessageBodyIn::Welcome(welcome) = over_the_wire(&welcome).extract() else {
+        panic!("not a welcome")
+    };
+    let joined = group::join(&eve.provider, welcome, announced());
+    assert_eq!(joined.err(), Some(GroupError::Join));
+}
+
+#[test]
+fn errors_display() {
+    let mut texts: Vec<_> = [GroupError::KeyPackage, GroupError::Create, GroupError::Join]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    texts.dedup();
+    assert_eq!(texts.len(), 3);
+    assert!(texts.iter().all(|t| t.starts_with("could not")));
+}
+
+/// Eve runs a client that can make external commits, and holds a group info
+/// that leaked. The same commit is accepted by a member who also allows them,
+/// so what stops Eve is Love's provider and not a damaged message.
 // spec: LP-52-R5
 #[test]
-fn a_device_cannot_join_by_external_commit() {
+fn a_member_refuses_an_external_commit() {
     let (alice, eve) = (Device::new("alice"), Device::new("eve"));
-    let a = alice.create();
+    let mut a = alice.create();
     let info = a
         .export_group_info(alice.provider.crypto(), &alice.signer, true)
         .unwrap();
-    let MlsMessageBodyIn::GroupInfo(info) = over_the_wire(&info).extract() else {
-        panic!("not a group info")
+    let info = || {
+        let MlsMessageBodyIn::GroupInfo(info) = over_the_wire(&info).extract() else {
+            panic!("not a group info")
+        };
+        info
     };
-    let join = MlsGroup::external_commit_builder().build_group(
+    let own = MlsGroup::external_commit_builder().build_group(
         &eve.provider,
-        info,
+        info(),
         eve.credential.clone(),
     );
-    assert!(join.is_err());
+    assert!(own.is_err(), "Love's own client cannot make one");
+
+    let open = OpenProvider::new(eve.provider.storage());
+    let (_, commit) = MlsGroup::external_commit_builder()
+        .build_group(&open, info(), eve.credential.clone())
+        .unwrap()
+        .leaf_node_parameters(
+            LeafNodeParameters::builder()
+                .with_capabilities(Capabilities::for_provider(open.crypto()))
+                .build(),
+        )
+        .load_psks(open.storage())
+        .unwrap()
+        .build(open.rand(), open.crypto(), &eve.signer, |_| true)
+        .unwrap()
+        .finalize(&open)
+        .unwrap();
+    let commit = || {
+        over_the_wire(commit.commit())
+            .try_into_protocol_message()
+            .unwrap()
+    };
+
+    let epoch = a.epoch();
+    assert!(a.process_message(&alice.provider, commit()).is_err());
+    assert_eq!(a.epoch(), epoch);
+    assert_eq!(a.members().count(), 1);
+
+    let open = OpenProvider::new(alice.provider.storage());
+    let accepted = a.process_message(&open, commit()).unwrap();
+    assert!(matches!(
+        accepted.into_content(),
+        ProcessedMessageContent::StagedCommitMessage(_)
+    ));
 }

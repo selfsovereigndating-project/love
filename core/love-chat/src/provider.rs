@@ -31,9 +31,16 @@ pub struct Crypto;
 
 /// What `OpenMLS` needs to run: [`Crypto`], and the caller's storage for group
 /// state.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Provider<S> {
     storage: S,
+}
+
+/// Shows nothing of the storage, which holds the groups' secrets.
+impl<S> core::fmt::Debug for Provider<S> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Provider(..)")
+    }
 }
 
 impl<S> Provider<S> {
