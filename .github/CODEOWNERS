@@ -8,6 +8,7 @@
 /core/love-media/    @selfsovereigndating-project
 /core/love-chat/     @selfsovereigndating-project
 /core/love-mailbox/  @selfsovereigndating-project
+/third_party/         @selfsovereigndating-project
 /coverage-exclusions.toml @selfsovereigndating-project
 /mutants.toml        @selfsovereigndating-project
 /supply-chain/       @selfsovereigndating-project

@@ -14,13 +14,15 @@ blake3 = { version = "1.8", default-features = false, features = ["std", "zeroiz
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 aead = { version = "0.6", default-features = false, features = ["alloc"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
+hkdf = { version = "0.13", default-features = false }
 # `mlkem` and `nistp` are the smallest hpke features that provide MlKem1024P384;
 # they also bring in x-wing, x25519-dalek and p521, which Love never calls.
 hpke = { version = "0.15.3", default-features = false, features = ["alloc", "getrandom", "aes", "chacha", "nistp", "mlkem"] }
 ml-dsa = { version = "0.1.3", features = ["zeroize"] }
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa"] }
 p384 = { version = "0.14", default-features = false, features = ["alloc", "ecdsa"] }
-sha2 = { version = "0.11", default-features = false }
+# `zeroize` also wipes the HMAC and HKDF states in `kdf`, which are built on it.
+sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.8", features = ["derive"] }
 
 [dev-dependencies]

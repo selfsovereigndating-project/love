@@ -1,0 +1,26 @@
+[package]
+name = "love-chat"
+description = "Love chat (LP-52): MLS groups through OpenMLS, with one post-quantum hybrid cipher suite."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+love-crypto = { path = "../love-crypto" }
+love-proto = { path = "../love-proto" }
+# `openmls_traits` is the patched copy in third_party/ (see the workspace
+# Cargo.toml), and its feature turns on the suite. The feature of the same name
+# in `openmls` adds only defaults for other suites, and would lock some 160
+# crates we never build.
+openmls = { version = "=0.9.2", default-features = false }
+openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+
+[dev-dependencies]
+hpke = { version = "0.15.3", default-features = false, features = ["alloc", "getrandom", "aes", "nistp", "mlkem"] }
+openmls_memory_storage = "0.6"
+
+[lints]
+workspace = true

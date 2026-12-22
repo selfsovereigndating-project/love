@@ -10,6 +10,11 @@ M = "TO" + "DO"  # split so the lint doesn't flag this file
 
 
 class DebtLintTest(unittest.TestCase):
+    def test_vendored_crates_are_skipped(self):
+        self.assertTrue(dl.is_ours("core/love-chat/src/lib.rs"))
+        self.assertFalse(dl.is_ours("third_party/openmls_traits/src/types.rs"))
+        self.assertFalse(dl.is_ours("README.md"))
+
     def test_markers_allows_and_skips_need_an_issue(self):
         self.assertEqual(dl.check_line(f"// {M} tidy"), ["debt marker"])
         self.assertEqual(dl.check_line("#[" + "allow(dead_code)]"), ["lint allow"])

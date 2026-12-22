@@ -109,7 +109,7 @@ Every normative statement in an LP document (MUST, MUST NOT, SHOULD, SHOULD NOT)
 
 No codebase has literally zero debt. Ours has no **hidden** debt and a hard cap on known debt.
 
-1. **No untracked markers.** `TODO`, `FIXME`, `XXX`, `HACK`, `#[allow(...)]`, `// ignore:` and skipped tests must link an issue, like `TODO(#123)`. A lint fails the build otherwise. **(CI)**
+1. **No untracked markers.** `TODO`, `FIXME`, `XXX`, `HACK`, `#[allow(...)]`, `// ignore:` and skipped tests must link an issue, like `TODO(#123)`. Vendored crates in `third_party/` keep their upstream markers. A lint fails the build otherwise. **(CI)**
 2. **Every shortcut is an issue** with the `debt` label, an owner and the phase by which it is paid off.
 3. **Debt cap:** at most **10** open `debt` issues. Above that, new feature pull requests wait until the count is back under the cap. A bot posts the count on every pull request, in one comment it keeps current. **(CI)**
 4. **Deprecations have dates.** Deprecated APIs and wire versions carry the version they are removed in, and are removed on schedule (two majors for 12 months, PLAN §7). **(CI)**
