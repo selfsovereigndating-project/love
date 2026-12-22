@@ -1331,3 +1331,31 @@ async fn quic_reports_bind_failures_and_closed_endpoints() -> Test {
     assert!(matches!(listener.accept(&a.peer()).await, Err(Error::Io)));
     Ok(())
 }
+
+#[tokio::test]
+async fn inner_tls_never_offers_early_data_or_tickets() -> Test {
+    // spec: LP-20-R1
+    let (a, b) = (node(1)?, node(2)?);
+    let (alice, bob) = (a.peer(), b.peer());
+    let client = a.client_config(&bob, provider())?;
+    let server = b.server_config(&alice)?;
+    assert!(!client.enable_early_data);
+    assert_eq!(server.send_tls13_tickets, 0);
+    assert_eq!(server.max_early_data_size, 0);
+    let (x, y) = duplex(8192);
+    let (left, right) = tokio::join!(
+        a.handshake(x, Carrier::Tcp, &bob, Side::Dialer),
+        b.accept(y, Carrier::Tcp, &alice)
+    );
+    let (mut dialer, mut acceptor) = (left?, right?);
+    acceptor.write_all(b"after").await?;
+    acceptor.flush().await?;
+    let mut got = [0; 5];
+    dialer.read_exact(&mut got).await?;
+    let tokio_rustls::TlsStream::Client(session) = &dialer else {
+        return Err("the dialer is not a TLS client".into());
+    };
+    assert_eq!(session.get_ref().1.tls13_tickets_received(), 0);
+    assert!(!session.get_ref().1.is_early_data_accepted());
+    Ok(())
+}

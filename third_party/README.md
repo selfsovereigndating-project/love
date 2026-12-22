@@ -48,8 +48,8 @@ The route query in `src/interfaces/windows.rs` reads only a string called
 `bytes` and `tokio-util`, are omitted. The upstream lockfile, original manifest
 and VCS metadata are unnecessary for this path dependency.
 
-The root cargo-vet policy keeps netwatch under third-party review. Review
-the manifest changes separately from the upstream code. Remove the path
-patch and its cargo-vet policy together once a compatible registry version
-drops chrono. Verify with `cargo tree -p love-net --target all -i chrono`,
+cargo-vet treats the copy as reviewed in this repository, as for
+openmls_traits; the held findings for the upstream code stay recorded in
+supply-chain/transport-review.md. Remove the path patch and its cargo-vet
+policy together once a compatible registry version drops chrono. Verify with `cargo tree -p love-net --target all -i chrono`,
 the Windows test job and the root dependency checks.

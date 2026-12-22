@@ -5,3 +5,5 @@ The shared inner handshake now compiles for browser WebAssembly, with adapters f
 The WebSocket fallback checks its own handshake with an 8 KiB limit, because the dependency can panic on hostile requests and replies. It drops peers that leave more than 64 pongs unread.
 
 love-net now reaches 100 % test coverage. The port 443 dialer takes its port and outer TLS configuration from an internal entry point, so tests can run it against local servers, and the binding exchange no longer depends on the signer type.
+
+love-net is now owned by the security reviewers in CODEOWNERS, and a test checks that inner TLS neither sends session tickets nor accepts early data (LP-20-R1).

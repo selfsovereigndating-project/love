@@ -225,7 +225,7 @@ notes = "Reviewed and held. A path opened after the peer already closed it panic
 [[exemptions.noq-proto]]
 version = "1.7.0"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. A remote denial-of-service issue was found and reported privately upstream (GHSA-59q2-wj7x-vhfp); details stay private until a fix is released. Use: iroh's QUIC transport. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
+notes = "Reviewed and held. An unresolved finding was reported privately upstream; details stay private until a fix is released. Use: iroh's QUIC transport. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
 
 [[exemptions.noq-udp]]
 version = "1.7.0"
