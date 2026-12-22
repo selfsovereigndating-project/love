@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["core/*"]
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.0.0"
@@ -37,3 +38,8 @@ module_name_repetitions = "allow" # `love_x::XError` reads better than renaming 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# OpenMLS keeps its cipher suites in a closed enum. The vendored copy adds the
+# one suite LP-52 allows (third_party/README.md).
+[patch.crates-io]
+openmls_traits = { path = "third_party/openmls_traits" }

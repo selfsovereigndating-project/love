@@ -1,0 +1,1 @@
+Added `love-chat` with Love's MLS cipher suite (P1.MSG.4, first part): ML-KEM-1024 + P-384 key exchange with ML-DSA-65 signatures, at private-use code point `0xF014`. OpenMLS runs it through a small patch to a vendored `openmls_traits`, with `love-crypto` behind it. LP-52 gains its first requirements (R1 to R5), and LP-10 an identifier for announcing the suite in genesis.

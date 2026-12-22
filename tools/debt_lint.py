@@ -2,7 +2,8 @@
 """Debt-marker lint (docs/quality.md §4, rule 1).
 
 Fails if a source file contains a debt marker, a lint allow or a skipped test
-that does not link an issue such as `#123`. Files whose first lines say
+that does not link an issue such as `#123`. Vendored crates in third_party/ are
+skipped: their markers are upstream's. Files whose first lines say
 `@generated` are skipped: they are rebuilt by a tool, not edited by hand.
 Run: python3 tools/debt_lint.py
 """
@@ -19,6 +20,7 @@ CHECKS = [
 ]
 SOURCE = re.compile(r"\.(rs|dart|kt|kts|swift|ts|tsx|js|py|c|h|cc|cpp|hpp|sh|nix|toml|ya?ml)$")
 SKIP = ("tools/debt_lint.py",)
+VENDORED = "third_party/"
 GENERATED = re.compile(r"@generated\b")
 HEADER_LINES = 5
 
@@ -26,7 +28,12 @@ HEADER_LINES = 5
 def tracked_files():
     out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"],
                          capture_output=True, text=True, check=True).stdout
-    return [f for f in out.splitlines() if SOURCE.search(f) and f not in SKIP]
+    return [f for f in out.splitlines() if is_ours(f)]
+
+
+def is_ours(path):
+    """Whether a tracked file is source code the lint covers."""
+    return bool(SOURCE.search(path)) and path not in SKIP and not path.startswith(VENDORED)
 
 
 def is_generated(lines):

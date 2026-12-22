@@ -11,6 +11,8 @@
 //!   (`MLKEM1024-P384`, draft-ietf-hpke-pq, CFRG hybrid-KEM combiner).
 //! - [`aead`] holds ChaCha20-Poly1305 and AES-256-GCM.
 //! - [`hash`] holds BLAKE3.
+//! - [`kdf`] holds SHA-384, HMAC and HKDF for MLS.
+//! - [`random`] fills buffers from the system RNG.
 //!
 //! Secret keys are zeroized on drop. Poseidon lives with the circuits in
 //! `love-zk`, not here.
@@ -18,6 +20,8 @@
 pub mod aead;
 pub mod hash;
 pub mod hpke;
+pub mod kdf;
+pub mod random;
 pub mod sig;
 
 /// Every way an operation in this crate can fail. Deliberately coarse: callers

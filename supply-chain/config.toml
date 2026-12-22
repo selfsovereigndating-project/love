@@ -13,6 +13,10 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
+[policy.openmls_traits]
+audit-as-crates-io = false
+notes = "Vendored in third_party/ with one patch (third_party/README.md), so it is reviewed in this repository."
+
 [[exemptions.aead]]
 version = "0.6.1"
 criteria = "safe-to-deploy"
@@ -112,6 +116,21 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke, p256, p384; no
 version = "0.3.2"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
+
+[[exemptions.crossbeam-deque]]
+version = "0.8.8"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via rayon; no imported audit covers this version yet."
+
+[[exemptions.crossbeam-epoch]]
+version = "0.9.21"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via rayon; no imported audit covers this version yet."
+
+[[exemptions.crossbeam-utils]]
+version = "0.8.23"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via rayon; no imported audit covers this version yet."
 
 [[exemptions.crypto-bigint]]
 version = "0.7.12"
@@ -276,6 +295,11 @@ version = "0.2.16"
 criteria = "safe-to-deploy"
 notes = "Build-time dependency of love-crypto (P1.DATA.2) via love-crypto; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
 
+[[exemptions.log]]
+version = "0.4.35"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
 [[exemptions.memchr]]
 version = "2.8.4"
 criteria = "safe-to-deploy"
@@ -298,6 +322,21 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit cover
 version = "0.2.7"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.openmls]]
+version = "0.9.2"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via love-chat; no imported audit covers this version yet."
+
+[[exemptions.openmls_memory_storage]]
+version = "0.6.0"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-chat (P1.MSG.4), group state in tests only; never ships."
+
+[[exemptions.openmls_serialization_helpers]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
 
 [[exemptions.p256]]
 version = "0.14.0"
@@ -372,6 +411,16 @@ version = "0.3.0"
 criteria = "safe-to-run"
 notes = "Dev-dependency of love-proto (P1.DATA.1) through proptest, for property tests only; never ships."
 
+[[exemptions.rayon]]
+version = "1.12.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
+[[exemptions.rayon-core]]
+version = "1.13.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
 [[exemptions.regex-syntax]]
 version = "0.8.12"
 criteria = "safe-to-run"
@@ -395,6 +444,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, p256, p384; no imported
 [[exemptions.serde]]
 version = "1.0.230"
 criteria = "safe-to-deploy"
+
+[[exemptions.serde_bytes]]
+version = "0.11.19"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
 
 [[exemptions.serde_core]]
 version = "1.0.230"
@@ -460,6 +514,26 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aead, aes-gcm, blake3, chacha
 [[exemptions.syn]]
 version = "3.0.10"
 criteria = "safe-to-deploy"
+
+[[exemptions.thiserror]]
+version = "2.0.21"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
+[[exemptions.thiserror-impl]]
+version = "2.0.21"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
+[[exemptions.tls_codec]]
+version = "0.5.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
+
+[[exemptions.tls_codec_derive]]
+version = "0.5.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
 
 [[exemptions.tokio]]
 version = "1.54.2"
