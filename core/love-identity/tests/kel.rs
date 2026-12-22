@@ -454,6 +454,22 @@ fn rotation_onto_a_device_key_is_refused() {
 }
 
 #[test]
+fn delegating_a_device_twice_is_refused() {
+    // spec: LP-30-R12
+    let (_, mut kel) = incept();
+    let m = Model {
+        current: 0,
+        committed: 1,
+        devices: vec![],
+        deleted: false,
+    };
+    let delegate = |kel: &Kel| build(kel, &m, Op::Delegate(2), Fault::None);
+    kel.apply(&delegate(&kel)).unwrap();
+    assert_eq!(kel.apply(&delegate(&kel)), Err(KelError::DeviceExists));
+    assert_eq!(kel.devices().len(), 1);
+}
+
+#[test]
 fn revocation_by_a_wrong_key_is_refused() {
     // spec: LP-30-R13
     let (_, mut kel) = incept();
