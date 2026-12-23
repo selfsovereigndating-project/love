@@ -23,7 +23,7 @@ iroh = { version = "1.7", default-features = false, features = ["tls-aws-lc-rs"]
 tokio = { version = "1", features = ["time", "net"] }
 tokio-websockets = { version = "0.13", features = ["client", "server", "getrandom", "sha1_smol"] }
 futures-util = { version = "0.3", features = ["sink"] }
-base64 = "0.22"
+base64 = "0.23"
 httparse = "1.10"
 sha1_smol = "1"
 webpki-roots = "1"
