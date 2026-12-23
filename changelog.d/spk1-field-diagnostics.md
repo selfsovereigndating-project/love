@@ -6,3 +6,4 @@
 
 - Spike P0.SPK.1: the first real-network pair is marked suspect. Its relays ran behind the listener's own router, so rust-libp2p's DCUtR saw only LAN addresses for the listener. It is to be rerun with a separate relay host.
 - Spike P0.SPK.1: first valid real-network pair (mobile hotspot to home, relay on its own public host, 10 rounds). iroh went direct 10 of 10 as shipped but only 2 of 10 without port mapping, and rust-libp2p 0 of 10, so port mapping at the home end, not hole punching, drove the direct rate there.
+- Spike P0.SPK.1: two more valid pairs with a second mobile carrier. Mobile to mobile, no stack went direct (0 of 30, all through the relay). Home to mobile, iroh went direct 10 of 10 with port mapping and 0 of 10 without, and rust-libp2p 0 of 10.

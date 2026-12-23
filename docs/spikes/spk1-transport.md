@@ -1,6 +1,6 @@
 # P0.SPK.1: rust-libp2p or iroh?
 
-**Status:** lab part done (2026-12-18); one of the 20 real-network pairs measured with a valid setup (2026-12-23; the first attempt, 2026-12-21, had a faulty setup and does not count). **Recommendation:** iroh, provisionally, pending those networks. Code, raw results and runbook: [`spikes/spk1-transport`](../../spikes/spk1-transport/README.md).
+**Status:** lab part done (2026-12-18); three of the 20 real-network pairs measured with a valid setup (2026-12-23; the first attempt, 2026-12-21, had a faulty setup and does not count). **Recommendation:** iroh, provisionally, pending those networks. Code, raw results and runbook: [`spikes/spk1-transport`](../../spikes/spk1-transport/README.md).
 
 ## Question and go criterion
 
@@ -147,6 +147,27 @@ Both NATs map UDP independently of the destination, according to `natprobe`. The
 - **Not yet explained:** hole punching rarely succeeds between two destination-independent NATs, a pair the lab punched 10 times in 10. One possibility is the home router's filtering timing, and the listener's lines should show it. One pair proves nothing about the 70 % criterion.
 - **What it means for the go criterion:** a real-world direct rate will depend heavily on port mapping at the home end. The remaining networks should keep measuring with port mapping both on and off, and LP-20 should treat port mapping as a first-class path, as P1.NET.3's connectivity ladder already does.
 
+## Real networks: a second mobile carrier (2026-12-23)
+
+The second carrier's peer was a laptop on another phone's mobile data. A machine there can't be reached at all, so the listeners took their keys from a shared seed (`SPK1_SEED`), and the laptop started listening by itself once its network changed (`SPK1_WAIT_FOR_CHANGE=1`). All 60 runs passed the setup check, and neither dialer changed network.
+
+| Pair | Stack | Valid rounds | Direct | Time to first byte, min / median / max |
+|---|---|---|---|---|
+| mobile carrier 1 → mobile carrier 2 | iroh, as shipped | 10 | 0 | 250 / 379 / 514 ms |
+| mobile carrier 1 → mobile carrier 2 | iroh, port mapping off | 10 | 0 | 241 / 360 / 3024 ms |
+| mobile carrier 1 → mobile carrier 2 | rust-libp2p | 10 | 0 | 493 / 609 / 1769 ms |
+| home → mobile carrier 2 | iroh, as shipped | 10 | 10 | 140 / 259 / 368 ms |
+| home → mobile carrier 2 | iroh, port mapping off | 10 | 0 | 134 / 169 / 363 ms |
+| home → mobile carrier 2 | rust-libp2p | 10 | 0 | 329 / 381 / 597 ms |
+
+The second carrier's NAT maps UDP independently of the destination and does not keep the port. An idle UDP mapping and an idle TCP mapping both lived the full 300 s probed.
+
+- **Between two mobile networks nothing went direct.** Without a home router there is no port to map, so iroh as shipped did no better than iroh without port mapping, and hole punching failed on every stack. Every run still connected, through the relay.
+- **With a home router, port mapping is again the whole difference.** It took iroh from 0 to 10 of 10, now against a second carrier.
+- **rust-libp2p tried and failed every time.** The laptop's DCUtR held the dialer's public candidate in all 20 runs, and gave up after three dial attempts each time.
+- **Hole punching alone, across the three valid pairs:** 2 of 60 attempts formed a direct path (iroh without port mapping and rust-libp2p together). All four NATs map UDP independently of the destination, a combination the lab punched 10 times in 10. The real routers and carriers evidently filter or time differently from the lab's NATs.
+- **Where this points:** for two phones on mobile data, the relay is the normal path, not a fallback. That is the planned fallback design (relay-first with opportunistic upgrade), and so far it is what both stacks actually deliver off home networks. Three pairs are still far from the method's 20, and campus, hotel and corporate networks are still missing.
+
 ### Harness changes for the remaining networks (2026-12-23)
 
 - **Setup check:** each peer records how the relay sees it. `same-network` means a private address or the relay's own address, and marks the run invalid.
@@ -176,7 +197,7 @@ The decision becomes final only after the real networks; it is drafted as [ADR-0
 
 ## Still to do
 
-- **Real networks:** one valid pair (mobile hotspot → home, 10 rounds, above); the first attempt at it had a faulty setup. Run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with `field.sh`, a relay on a separate public host and ten rounds per network pair. This needs volunteers on those networks.
+- **Real networks:** three valid pairs (two mobile carriers and a home network, 10 rounds each, above); the first attempt had a faulty setup. Run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with `field.sh`, a relay on a separate public host and ten rounds per network pair. This needs volunteers on those networks.
 - **Battery:** measure idle drain on the reference phones in the device lab, with iroh as shipped and patched (relay ping 60 s, re-probe 300 s); ask upstream for both settings.
 - **NAT timeouts:** `field.sh` records each real network's UDP and TCP mapping timeouts with `natprobe`, since the keep-alives have to sit below the shortest ones.
 - **ADR:** drafted as [ADR-0009](../adr/0009-transport-stack.md) (proposed); move it to accepted or rejected once the real networks and the battery test are in.
