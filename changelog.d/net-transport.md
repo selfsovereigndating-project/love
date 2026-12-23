@@ -11,3 +11,5 @@ love-net is now owned by the security reviewers in CODEOWNERS, and a test checks
 The browser entry points get wasm tests for the WebRTC-only carrier check and the hybrid-group check, the aws-lc-sys build settings override the environment, and cargo-vet vets the vendored netwatch as its crates.io release.
 
 The linux-musl job installs musl-tools so aws-lc-sys can compile its C source, and the coverage gate names every region no test reached when lines or regions fall short.
+
+port_dialer_times_out dials over WebSocket, so only connect_to's own timeout can end it and the coverage gate no longer flakes.

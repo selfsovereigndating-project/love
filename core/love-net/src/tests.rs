@@ -929,12 +929,15 @@ async fn port_dialer_reports_failed_carriers() -> Test {
 
 #[tokio::test(start_paused = true)]
 async fn port_dialer_times_out() -> Test {
+    // The outer HTTPS handshake has no deadline of its own, so only
+    // connect_to's overall timeout can end it. Over TCP the inner TLS
+    // deadline expires at the same instant and can win the race.
     let a = node(1)?;
     let bob = node(2)?.peer();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
     let dialed = a
-        .connect_to("127.0.0.1", port, Carrier::Tcp, &bob, &|| {
+        .connect_to("127.0.0.1", port, Carrier::WebSocket, &bob, &|| {
             websocket::https_config(provider())
         })
         .await;
