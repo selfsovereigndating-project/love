@@ -366,8 +366,9 @@ that were not read.
 A version stays open if safe code can break memory safety through it, even in
 a feature Love does not enable, or if malformed input can crash or exhaust it
 without a limit. The last column says what the reviewers found by searching
-for uses. It is not proof that the code is unreachable. All of these versions except the
-two jni versions are now [exempted](held-crate-exemptions.md) under conditions.
+for uses. It is not proof that the code is unreachable. All of these versions are now
+[exempted](held-crate-exemptions.md) under conditions; the two jni versions
+block Android releases until trace logging is compiled out.
 
 | Held version | Finding | Use from Love |
 | --- | --- | --- |
@@ -415,8 +416,9 @@ The remaining entries need one of these:
 - a decision on the 25 versions held back in the
   [trust list](trusted-publishers.md): 15 prebuilt Windows libraries and
   10 releases that were less than two weeks old,
-- a build change that compiles out trace logging on Android, then approval of
-  the two blocked jni entries in the [exemption list](held-crate-exemptions.md),
+- a build change that compiles out trace logging on Android, which the two
+  jni entries in the [exemption list](held-crate-exemptions.md) require
+  before any Android release,
 - a decision on the three winapi packages,
 - an audit, a recorded exemption or removal for each other version, or
 - excluding Windows until it ships.

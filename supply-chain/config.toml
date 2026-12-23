@@ -363,12 +363,12 @@ criteria = "safe-to-deploy"
 [[exemptions.jni]]
 version = "0.21.1"
 criteria = "safe-to-deploy"
-notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+notes = "Reviewed and held. take_rust_field frees a value that Java still points to when its lock is busy or poisoned, and get_string reverses its type check. With trace logging on, converting an argument smaller than 64 bits reads uninitialized bytes. Use: Android only. netdev never calls take_rust_field, and it calls get_string only on a method declared to return a string. It does pass 32-bit integers, so the trace path is reachable. Condition: Compile out trace logging in every Android build. No Rust values in Java fields. Active by maintainer decision before the logging change: no Android release may ship until Android builds compile out trace logging (#331)."
 
 [[exemptions.jni]]
 version = "0.22.5"
 criteria = "safe-to-deploy"
-notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+notes = "Reviewed and held. take_rust_field has the same bug as 0.21.1, and nonvirtual calls and field writes lack class checks. With trace logging on, converting an argument smaller than 64 bits reads uninitialized bytes. Use: Android only. n0-dns-resolver and rustls-platform-verifier use none of the faulty functions. Their arguments are object references and one 64-bit integer, so the trace path matters on 32-bit Android. Condition: Compile out trace logging in every Android build. No Rust values in Java fields, nonvirtual calls or field writes. Active by maintainer decision before the logging change: no Android release may ship until Android builds compile out trace logging (#331)."
 
 [[exemptions.jni-macros]]
 version = "0.22.5"

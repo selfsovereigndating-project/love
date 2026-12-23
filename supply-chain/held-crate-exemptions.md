@@ -132,13 +132,14 @@ criteria = "safe-to-deploy"
 notes = "Reviewed and held. Utf32String::insert has no bounds check and can corrupt the heap. Use: Windows only. ipconfig converts two adapter names from UTF-16 and uses no UTF-32 type. Condition: No UTF-32 types."
 ```
 
-## Not active: blocked on a logging change (2)
+## Active by maintainer decision, blocked for Android releases (2)
 
 The faulty functions in both jni versions are not called. Tracing the calls
 found one more problem: both versions copy a partly uninitialized value when
 they log an argument at trace level. netdev reaches this on every Android
-target. Approve these only after Android builds compile out trace logging,
-for example with a maximum level feature of the log crate.
+target. The maintainer activated both so the deployment gate passes; no
+Android release may ship until Android builds compile out trace logging, for
+example with a maximum level feature of the log crate.
 
 ```toml
 [[exemptions.jni]]
