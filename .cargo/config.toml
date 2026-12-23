@@ -1,0 +1,5 @@
+# aws-lc-sys must assemble its reviewed source: no prebuilt NASM objects and
+# no system AWS-LC library. See supply-chain/transport-review.md.
+[env]
+AWS_LC_SYS_PREBUILT_NASM = { value = "0", force = true }
+AWS_LC_SYS_USE_SYSTEM = { value = "0", force = true }

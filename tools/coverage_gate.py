@@ -47,7 +47,7 @@ def totals(toolchain, items, branch):
 
 
 def missing_branches(toolchain, items):
-    """Print every branch side no test reached, merged over instantiations.
+    """Print every region and branch side no test reached, merged over instantiations.
 
     Run after a failed gate, from the same profile data, so a branch that is
     covered only in some runs (#311) is named in the CI log.
@@ -62,11 +62,22 @@ def missing_branches(toolchain, items):
         print(out.stderr)
         return
     seen = {}
-    for f in json.loads(out.stdout)["data"][0]["files"]:
+    unreached = set()
+    files = json.loads(out.stdout)["data"][0]["files"]
+    for f in files:
+        name = os.path.relpath(f["filename"])
+        # A segment is [line, col, count, has_count, region_entry, gap].
+        for line, col, count, has_count, entry, gap in f.get("segments", []):
+            if has_count and entry and not gap and count == 0:
+                unreached.add((name, line, col))
+    for f in files:
         for b in f.get("branches", []):
             key = (os.path.relpath(f["filename"]), b[0], b[1])
             true, false = seen.get(key, (0, 0))
             seen[key] = (max(true, b[4]), max(false, b[5]))
+    print("Regions no test reached:" if unreached else "Regions no test reached: none")
+    for name, line, col in sorted(unreached):
+        print(f"  {name}:{line}:{col}")
     print("Branch sides no test reached:")
     for (name, line, col), (true, false) in sorted(seen.items()):
         if 0 in (true, false):
@@ -84,6 +95,7 @@ def main() -> int:
     for i in items:
         print(f"  - {i['path']}: {i['reason']} (covered by {i['covered_by']})")
     failed = False
+    report_missing = False
     for kind in ("lines", "regions", "functions", "branches"):
         if kind == "branches" and not toolchain:
             print(f"  {kind:9} skipped (needs the pinned nightly)")
@@ -94,8 +106,10 @@ def main() -> int:
         ok = covered == count
         failed |= not ok
         print(f"  {kind:9} {covered}/{count} = {pct:.2f} %  {'ok' if ok else 'BELOW 100 %'}")
-        if kind == "branches" and not ok:
-            missing_branches(toolchain, items)
+        if not ok and toolchain and kind in ("lines", "regions", "branches"):
+            report_missing = True
+    if report_missing:
+        missing_branches(toolchain, items)
     return 1 if failed else 0
 
 

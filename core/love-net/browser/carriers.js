@@ -1,0 +1,123 @@
+// Adapt an already established RTCDataChannel to reliable byte streams.
+// Discovery, signalling and peer pin distribution belong to P1.NET.9.
+const MAX_PENDING = 256 * 1024;
+const MAX_CHUNK = 16 * 1024;
+
+export function rtcStreams(channel) {
+  if (
+    channel.readyState !== "open" ||
+    !channel.ordered ||
+    channel.maxRetransmits !== null ||
+    channel.maxPacketLifeTime !== null
+  ) {
+    throw new TypeError("LP-20 requires an open, reliable, ordered channel");
+  }
+  channel.binaryType = "arraybuffer";
+  channel.bufferedAmountLowThreshold = MAX_PENDING / 2;
+
+  let controller;
+  let ended = false;
+  function detach() {
+    channel.removeEventListener("message", receive);
+    channel.removeEventListener("close", closed);
+    channel.removeEventListener("error", failed);
+  }
+  function finish(error) {
+    if (ended) return;
+    ended = true;
+    detach();
+    if (error) {
+      controller.error(error);
+    } else {
+      controller.close();
+      controller.byobRequest?.respond(0);
+    }
+  }
+  function receive(event) {
+    if (ended) return;
+    const value = event.data;
+    if (
+      !(value instanceof ArrayBuffer) ||
+      value.byteLength > controller.desiredSize
+    ) {
+      finish(new Error("Invalid or excessive carrier data"));
+      channel.close();
+      return;
+    }
+    // A zero length data channel message contributes no bytes.
+    if (value.byteLength !== 0) controller.enqueue(new Uint8Array(value));
+  }
+  function closed() {
+    finish();
+  }
+  function failed() {
+    finish(new Error("Carrier failed"));
+    channel.close();
+  }
+
+  const readable = new ReadableStream(
+    {
+      type: "bytes",
+      start(c) {
+        controller = c;
+        channel.addEventListener("message", receive);
+        channel.addEventListener("close", closed);
+        channel.addEventListener("error", failed);
+      },
+      cancel() {
+        // The stream is already cancelled; don't close its controller again.
+        ended = true;
+        detach();
+        channel.close();
+      },
+    },
+    { highWaterMark: MAX_PENDING },
+  );
+
+  function drained() {
+    if (channel.readyState !== "open") {
+      return Promise.reject(new Error("Carrier closed"));
+    }
+    if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      function cleanup() {
+        channel.removeEventListener("bufferedamountlow", low);
+        channel.removeEventListener("close", lost);
+        channel.removeEventListener("error", lost);
+      }
+      function low() {
+        cleanup();
+        resolve();
+      }
+      function lost() {
+        cleanup();
+        reject(new Error("Carrier closed while writing"));
+      }
+      channel.addEventListener("bufferedamountlow", low, { once: true });
+      channel.addEventListener("close", lost, { once: true });
+      channel.addEventListener("error", lost, { once: true });
+    });
+  }
+
+  const writable = new WritableStream({
+    async write(chunk) {
+      if (!(chunk instanceof Uint8Array) || chunk.byteLength > MAX_CHUNK) {
+        throw new TypeError("Invalid byte chunk");
+      }
+      if (channel.bufferedAmount + chunk.byteLength > MAX_PENDING) {
+        await drained();
+      }
+      if (channel.readyState !== "open") throw new Error("Carrier closed");
+      channel.send(chunk);
+    },
+    close() {
+      channel.close();
+    },
+    abort() {
+      channel.close();
+    },
+  });
+  return [readable, writable];
+}
