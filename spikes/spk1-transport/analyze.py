@@ -97,8 +97,14 @@ def field_report(runs):
             networks.update((a, b))
             pairs_seen.add(pair)
 
+    # iroh and rust-libp2p need exactly ten valid attempts per pair; iroh
+    # without port mapping is optional (older runs lack it) but, if present, ten too.
+    def ten(pair, stack, optional=False):
+        n = len(counted(pairs[pair][stack]))
+        return n == 10 or (optional and n == 0)
+
     complete = len(networks) >= 20 and all(
-        len(counted(group)) >= 10 for pair in pairs_seen for group in pairs[pair].values()
+        ten(p, "iroh") and ten(p, "libp2p") and ten(p, "iroh-noportmap", optional=True) for p in pairs_seen
     )
     print(f"### Field coverage — {len(networks)} networks, {len(pairs_seen)} directed pairs with a valid setup\n")
     print("| Pair | Stack | Attempts | Setup | Connected | Direct | TTFB p95 | Direct path to | DCUtR |")

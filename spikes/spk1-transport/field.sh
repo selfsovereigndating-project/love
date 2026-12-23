@@ -16,7 +16,9 @@
 # They contain address classes only; still read them before you share them.
 #
 #   env: BIN (default ./target/release), SPK1_RUNS (10 per stack), SPK1_PROBE_MAX_S (300),
-#        SPK1_NO_PROBE=1 (skip the NAT probe on a network already probed)
+#        SPK1_NO_PROBE=1 (skip the NAT probe on a network already probed),
+#        SPK1_SEED=<words> (listener ids from a shared seed: the dialer then needs no ids),
+#        SPK1_WAIT_FOR_CHANGE=1 (start, then wait until you switch this machine's network)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -67,6 +69,30 @@ EOF
   wait
 }
 
+# SPK1_WAIT_FOR_CHANGE=1: start on one network, then wait until this machine's
+# public address changes (you switched it to the network under test) and go
+# on from there. For a machine that cannot be reached once it is on that
+# network, such as a laptop on a mobile hotspot.
+wait_for_change() {
+  [[ ${SPK1_WAIT_FOR_CHANGE:-} == 1 ]] || return 0
+  local was now
+  was=$("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP")
+  echo "Waiting for this machine to change network; switch it now." >&2
+  while now=$("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP" 2>/dev/null); [[ -z $now || $now == "$was" ]]; do
+    sleep 5
+  done
+  echo "Network changed; settling for 15 s." >&2
+  sleep 15
+}
+
+# With SPK1_SEED the listeners' ids follow from the seed, so the dialer needs
+# no ids from the listener's machine.
+seed_ids() {
+  [[ -n ${SPK1_SEED:-} ]] || return 0
+  : "${SPK1_IROH_ID:=$("$BIN/iroh" id iroh)}" "${SPK1_IROH0_ID:=$("$BIN/iroh" id iroh0)}" "${SPK1_P2P_ID:=$("$BIN/p2p" id)}"
+  export SPK1_IROH_ID SPK1_IROH0_ID SPK1_P2P_ID
+}
+
 natprobe() {
   # SPK1_NO_PROBE=1 skips the probe, for a rerun on a network already probed.
   [[ ${SPK1_NO_PROBE:-} == 1 ]] && return 0
@@ -80,6 +106,7 @@ listen() {
   label "$net"
   need SPK1_RELAY_IP SPK1_IROH_RELAY SPK1_P2P_RELAY
   mkdir -p "$RES"
+  wait_for_change
   natprobe "$net"
   dir=$(mktemp -d)
   trap 'pkill -P $$ 2>/dev/null; rm -rf "$dir"' EXIT
@@ -107,8 +134,10 @@ dial() {
   label "$a"
   label "$b"
   [[ $a != "$b" ]] || { echo "the two networks must differ" >&2; exit 2; }
+  seed_ids
   need SPK1_RELAY_IP SPK1_IROH_RELAY SPK1_P2P_RELAY SPK1_IROH_ID SPK1_IROH0_ID SPK1_P2P_ID
   mkdir -p "$RES"
+  wait_for_change
   # The dialer's public address, kept in memory only: if it changes, the
   # machine has left network A (a dropped hotspot rejoins home Wi-Fi), and
   # later runs would measure the wrong pair.
@@ -135,5 +164,5 @@ case ${1:-} in
   relay) [[ $# == 2 ]] || exit 2; relay "$2" ;;
   listen) [[ $# == 2 ]] || exit 2; listen "$2" ;;
   dial) [[ $# == 3 ]] || exit 2; dial "$2" "$3" ;;
-  *) sed -n '2,19p' "$0"; exit 2 ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac

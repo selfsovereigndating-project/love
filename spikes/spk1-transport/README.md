@@ -74,6 +74,20 @@ Build the release binaries on each machine (`./vendor.sh`, then `cargo build --r
 
 Label networks by kind only, for example `eduroam`, `mobile-carrier1` or `home-fiber`. Never use an address or a place. The results hold address classes, never addresses: `public`, `cgnat`, `private`, `loopback`, `link-local`, `relay-ip` for the relay's own address, or `other` for an address without an IP in it. Still read them before you share them. Keep the relay's address and the `SPK1_*` settings out of the repository. The iroh client skips verification of the relay's certificate, because the relay uses a self-signed one. That is fine for a spike, never for anything else.
 
+### A machine you cannot reach once it is on the network under test
+
+A laptop on a mobile hotspot accepts no incoming connections, so nobody can collect its listener ids or start anything on it once it is there. Two settings handle that:
+- **`SPK1_SEED`:** a random value shared by all three machines, for example from `openssl rand -hex 12`. The listeners take their keys from it, so the dialer works out their ids itself (`iroh id iroh`, `iroh id iroh0`, `p2p id`), and needs no ids from the listener. A seeded key is no secret. Use a fresh seed per session, and keep it out of the repository.
+- **`SPK1_WAIT_FOR_CHANGE=1`:** start `field.sh listen` or `dial` while the machine is still on a network you can reach, for example in tmux. It waits until the machine's public address changes, which means you switched it to the network under test, and then begins.
+
+```bash
+SPK1_SEED=<seed> SPK1_WAIT_FOR_CHANGE=1 ./field.sh listen mobile-carrier2
+```
+
+```bash
+SPK1_SEED=<seed> ./field.sh dial mobile-carrier1 mobile-carrier2
+```
+
 ### What each run records
 
 On top of the measurements, each dial line records:

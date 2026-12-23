@@ -16,7 +16,7 @@ use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, TransportAddr, Watcher,
 };
 use iroh_relay::{server as rs, RelayQuicConfig};
-use spk1_transport::{class, file, jlist, jstr, ping, publish, serve, setup, wait_for, Run};
+use spk1_transport::{class, file, jlist, jstr, ping, publish, seed_bytes, serve, setup, wait_for, Run};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 const ALPN: &[u8] = b"love-spike/echo/1";
@@ -58,6 +58,11 @@ async fn relay(ip: &str, out: &str) -> Result<()> {
 
 fn portmap() -> bool {
     std::env::var("SPK1_IROH_PORTMAP").as_deref() != Ok("0")
+}
+
+/// The listener's tag for its seeded key: port mapping on or off.
+fn tag() -> &'static str {
+    if portmap() { "iroh" } else { "iroh0" }
 }
 
 fn relay_ip(relay: &RelayUrl) -> Option<IpAddr> {
@@ -105,6 +110,11 @@ async fn endpoint(relay: &RelayUrl, listen: bool) -> Result<Endpoint> {
         .relay_mode(RelayMode::Custom(map));
     if !portmap() {
         b = b.portmapper_config(PortmapperConfig::Disabled);
+    }
+    if listen {
+        if let Some(k) = seed_bytes(tag()) {
+            b = b.secret_key(iroh::SecretKey::from_bytes(&k));
+        }
     }
     if listen {
         b = b.alpns(vec![ALPN.to_vec()]);
@@ -209,6 +219,12 @@ async fn main() -> Result<()> {
     match a.get(1).map(String::as_str) {
         Some("relay") => relay(&a[2], &a[3]).await,
         Some("listen") => listen(&a[2], &a[3]).await,
+        // The seeded listener id for <tag> (iroh, or iroh0 without port mapping).
+        Some("id") => {
+            let k = seed_bytes(&a[2]).ok_or_else(|| anyhow::anyhow!("SPK1_SEED is not set"))?;
+            println!("{}", iroh::SecretKey::from_bytes(&k).public());
+            Ok(())
+        }
         Some("dial") => {
             let timeout = a.get(5).and_then(|t| t.parse().ok()).unwrap_or(20);
             let run = match dial(&a[2], &a[3], &a[4], timeout).await {

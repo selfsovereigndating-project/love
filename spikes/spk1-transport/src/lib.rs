@@ -200,3 +200,14 @@ pub fn setup(role: &str, seen_by_relay: Option<&'static str>) -> &'static str {
     }
     verdict
 }
+
+/// Listener keys from a seed shared in advance (`SPK1_SEED`), so a dialer
+/// knows the listener's id without reaching the listener's machine: a
+/// machine on a mobile network cannot be reached to hand over its id. `tag`
+/// tells the listeners on one machine apart. Spike only: a seeded key is no
+/// secret.
+pub fn seed_bytes(tag: &str) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let seed = std::env::var("SPK1_SEED").ok().filter(|s| !s.is_empty())?;
+    Some(Sha256::digest(format!("love-spike/{seed}/{tag}").as_bytes()).into())
+}

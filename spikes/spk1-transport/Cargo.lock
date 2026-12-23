@@ -4258,6 +4258,7 @@ dependencies = [
  "libp2p-stream",
  "rcgen 0.14.12",
  "rustls",
+ "sha2",
  "tokio",
  "tokio-util",
  "tracing",

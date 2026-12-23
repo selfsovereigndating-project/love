@@ -12,7 +12,7 @@ use libp2p::{
     swarm::{NetworkBehaviour, SwarmEvent},
     tls, yamux, PeerId, StreamProtocol, SwarmBuilder,
 };
-use spk1_transport::{class, file, jlist, jstr, ping as echo, publish, serve, setup, wait_for, Run};
+use spk1_transport::{class, file, jlist, jstr, ping as echo, publish, seed_bytes, serve, setup, wait_for, Run};
 
 const PROTO: StreamProtocol = StreamProtocol::new("/love-spike/echo/1");
 
@@ -85,8 +85,13 @@ async fn relay_server(ip: &str, port: &str, out: &str) -> Result<()> {
     }
 }
 
-fn peer_swarm() -> Result<libp2p::Swarm<Peer>> {
-    Ok(SwarmBuilder::with_new_identity()
+fn seeded() -> Option<libp2p::identity::Keypair> {
+    libp2p::identity::Keypair::ed25519_from_bytes(seed_bytes("p2p")?).ok()
+}
+
+fn peer_swarm(listen: bool) -> Result<libp2p::Swarm<Peer>> {
+    let key = listen.then(seeded).flatten().unwrap_or_else(libp2p::identity::Keypair::generate_ed25519);
+    Ok(SwarmBuilder::with_existing_identity(key)
         .with_tokio()
         .with_quic_config(quic_cfg)
         // Relayed circuits need their own security; TLS 1.3 rather than Noise,
@@ -203,7 +208,7 @@ async fn join(swarm: &mut libp2p::Swarm<Peer>, relay: &Multiaddr, obs: &mut Obs)
 
 async fn listen(relay_file: &str, id_file: &str) -> Result<()> {
     let relay: Multiaddr = wait_for(relay_file, Duration::from_secs(30)).await?.parse()?;
-    let mut swarm = peer_swarm()?;
+    let mut swarm = peer_swarm(true)?;
     let mut obs = Obs::new(&relay, true);
     join(&mut swarm, &relay, &mut obs).await?;
     let verdict = setup("listener", obs.seen_by_relay);
@@ -263,7 +268,7 @@ async fn dial(relay_file: &str, id_file: &str, pair: &str, timeout: u64) -> Resu
 }
 
 async fn dial_inner(relay: &Multiaddr, target: PeerId, timeout: u64, run: &mut Run, obs: &mut Obs) -> Result<()> {
-    let mut swarm = peer_swarm()?;
+    let mut swarm = peer_swarm(false)?;
     join(&mut swarm, relay, obs).await?;
     let control = swarm.behaviour().stream.new_control();
     let t0 = Instant::now();
@@ -366,6 +371,12 @@ async fn main() -> Result<()> {
     match a.get(1).map(String::as_str) {
         Some("relay") => relay_server(&a[2], &a[3], &a[4]).await,
         Some("listen") => listen(&a[2], &a[3]).await,
+        // The seeded listener id.
+        Some("id") => {
+            let k = seeded().ok_or_else(|| anyhow::anyhow!("SPK1_SEED is not set"))?;
+            println!("{}", k.public().to_peer_id());
+            Ok(())
+        }
         Some("dial") => {
             let timeout = a.get(5).and_then(|t| t.parse().ok()).unwrap_or(20);
             let run = match dial(&a[2], &a[3], &a[4], timeout).await {
