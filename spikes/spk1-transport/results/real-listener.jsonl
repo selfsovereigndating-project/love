@@ -1,0 +1,8 @@
+{"network":"home","at":"2026-12-23T12:26:53Z","role":"listener","stack":"libp2p","event":"setup","setup":"ok","seen_by_relay":"public","own_cands":[]}
+{"network":"home","at":"2026-12-23T12:26:53Z","role":"listener","stack":"libp2p","event":"candidate","class":"public"}
+{"network":"home","at":"2026-12-23T12:26:53Z","role":"listener","stack":"iroh","event":"setup","setup":"ok","seen_by_relay":"public","own_addrs":["private","public"],"extra_public":true,"portmap":false}
+{"network":"home","at":"2026-12-23T12:26:56Z","role":"listener","stack":"iroh","event":"setup","setup":"ok","seen_by_relay":"public","own_addrs":["private","public"],"extra_public":true,"portmap":true}
+{"network":"home","at":"2026-12-23T12:36:00Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"home","at":"2026-12-23T12:36:15Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
+{"network":"home","at":"2026-12-23T12:38:50Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"home","at":"2026-12-23T12:39:10Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Outbound stream error: IO error"}

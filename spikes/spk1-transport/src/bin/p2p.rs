@@ -109,6 +109,8 @@ struct Obs {
     relay_ip: Option<IpAddr>,
     target: Option<PeerId>,
     seen_by_relay: Option<&'static str>,
+    /// This peer's public address as the relay sees it; never written out.
+    seen_ip: Option<IpAddr>,
     cands: Vec<&'static str>,
     remote: Vec<&'static str>,
     dcutr: Option<String>,
@@ -126,7 +128,15 @@ fn ip_of(a: &Multiaddr) -> Option<IpAddr> {
 
 impl Obs {
     fn new(relay: &Multiaddr, lines: bool) -> Self {
-        Obs { relay_ip: ip_of(relay), target: None, seen_by_relay: None, cands: vec![], remote: vec![], dcutr: None, lines }
+        Obs { relay_ip: ip_of(relay), target: None, seen_by_relay: None, seen_ip: None, cands: vec![], remote: vec![], dcutr: None, lines }
+    }
+    /// Class of a direct path: `own-ip` when it goes to this peer's own public
+    /// address (both peers behind one router, through its hairpin).
+    fn path_class(&self, a: &Multiaddr) -> &'static str {
+        if ip_of(a).is_some() && ip_of(a) == self.seen_ip {
+            return "own-ip";
+        }
+        self.class(a)
     }
     fn class(&self, a: &Multiaddr) -> &'static str {
         ip_of(a).map_or("other", |ip| class(ip, self.relay_ip))
@@ -184,6 +194,7 @@ async fn join(swarm: &mut libp2p::Swarm<Peer>, relay: &Multiaddr, obs: &mut Obs)
         if let SwarmEvent::Behaviour(PeerEvent::Identify(identify::Event::Received { peer_id, info, .. })) = ev {
             if peer_id == relay_id {
                 obs.seen_by_relay = Some(obs.class(&info.observed_addr));
+                obs.seen_ip = ip_of(&info.observed_addr);
                 return Ok(relay_id);
             }
         }
@@ -278,7 +289,7 @@ async fn dial_inner(relay: &Multiaddr, target: PeerId, timeout: u64, run: &mut R
                     run.connected = true;
                     run.direct = true;
                     run.direct_ms = Some(t0.elapsed().as_millis());
-                    run.note("path", jstr(obs.class(endpoint.get_remote_address())));
+                    run.note("path", jstr(obs.path_class(endpoint.get_remote_address())));
                 }
             }
             _ => {}
@@ -300,7 +311,7 @@ async fn dial_inner(relay: &Multiaddr, target: PeerId, timeout: u64, run: &mut R
                         obs.see(&ev);
                         if let SwarmEvent::ConnectionEstablished { peer_id, connection_id, endpoint, .. } = ev {
                             if peer_id == target && !is_relayed(endpoint.get_remote_address()) {
-                                run.note("path", jstr(obs.class(endpoint.get_remote_address())));
+                                run.note("path", jstr(obs.path_class(endpoint.get_remote_address())));
                                 direct_conn = Some(connection_id);
                                 run.direct = true;
                                 run.direct_ms = Some(t0.elapsed().as_millis());

@@ -5,8 +5,10 @@
     python3 analyze.py --field results/real.jsonl [--nat results/real-nat.jsonl]
 
 In --field mode a run counts only when its setup check passed ("setup": "ok").
-Runs from before the check ("unchecked") and runs where the relay shared a
-network with a peer ("same-network") are listed but left out of the thresholds.
+Runs from before the check ("unchecked"), runs where the relay shared a
+network with a peer ("same-network") and runs whose direct path went to a LAN
+address ("lan-path": both peers on one network) are listed but left out of the
+thresholds.
 iroh runs without port mapping (SPK1_IROH_PORTMAP=0) are their own stack,
 "iroh-noportmap", the like-for-like comparison with rust-libp2p.
 """
@@ -45,7 +47,14 @@ def field_stack(run):
     return run["stack"]
 
 
+LAN_PATHS = {"private", "loopback", "link-local", "own-ip"}
+
+
 def setup_of(run):
+    # A direct path to a LAN address means both peers were on one network,
+    # whatever the relay saw (a machine that rejoined the other network).
+    if run.get("path") in LAN_PATHS:
+        return "lan-path"
     return run.get("setup", "unchecked")
 
 

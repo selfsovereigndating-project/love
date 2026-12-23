@@ -15,7 +15,8 @@
 # (NAT probes) and results/real-listener.jsonl (listener setup and events).
 # They contain address classes only; still read them before you share them.
 #
-#   env: BIN (default ./target/release), SPK1_RUNS (10 per stack), SPK1_PROBE_MAX_S (300)
+#   env: BIN (default ./target/release), SPK1_RUNS (10 per stack), SPK1_PROBE_MAX_S (300),
+#        SPK1_NO_PROBE=1 (skip the NAT probe on a network already probed)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -67,6 +68,8 @@ EOF
 }
 
 natprobe() {
+  # SPK1_NO_PROBE=1 skips the probe, for a rerun on a network already probed.
+  [[ ${SPK1_NO_PROBE:-} == 1 ]] && return 0
   echo "NAT probe on $1: about $((${SPK1_PROBE_MAX_S:-300} + 15)) s" >&2
   "$BIN/natprobe" probe "$SPK1_RELAY_IP" "$PROBE_UDP" "$PROBE_TCP" "$1" "${SPK1_PROBE_MAX_S:-300}" | tag "" >> "$RES/real-nat.jsonl"
   tail -1 "$RES/real-nat.jsonl" >&2
@@ -106,8 +109,17 @@ dial() {
   [[ $a != "$b" ]] || { echo "the two networks must differ" >&2; exit 2; }
   need SPK1_RELAY_IP SPK1_IROH_RELAY SPK1_P2P_RELAY SPK1_IROH_ID SPK1_IROH0_ID SPK1_P2P_ID
   mkdir -p "$RES"
+  # The dialer's public address, kept in memory only: if it changes, the
+  # machine has left network A (a dropped hotspot rejoins home Wi-Fi), and
+  # later runs would measure the wrong pair.
+  local me
+  me=$("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP")
   natprobe "$a"
   for ((k = 1; k <= runs; k++)); do
+    if [[ $("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP" 2>/dev/null) != "$me" ]]; then
+      echo "STOPPED: this machine's public address changed, so it left $a. Results up to run $((k - 1)) stand." >&2
+      exit 1
+    fi
     echo "run $k of $runs on $pair" >&2
     "$BIN/iroh" dial "=$SPK1_IROH_RELAY" "=$SPK1_IROH_ID" "$pair" 20 | tag "$a" >> "$RES/real.jsonl"
     SPK1_IROH_PORTMAP=0 "$BIN/iroh" dial "=$SPK1_IROH_RELAY" "=$SPK1_IROH0_ID" "$pair" 20 | tag "$a" >> "$RES/real.jsonl"

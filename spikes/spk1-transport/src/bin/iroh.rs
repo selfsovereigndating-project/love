@@ -70,6 +70,8 @@ fn relay_ip(relay: &RelayUrl) -> Option<IpAddr> {
 /// reports, which is what a port mapping adds.
 struct SelfView {
     seen_by_relay: Option<&'static str>,
+    /// The address the relay sees; never written out.
+    seen_ip: Option<IpAddr>,
     own: Vec<&'static str>,
     extra_public: bool,
 }
@@ -87,10 +89,12 @@ async fn self_view(ep: &Endpoint, relay: Option<IpAddr>) -> SelfView {
     tokio::time::sleep(Duration::from_secs(if portmap() { 3 } else { 0 })).await;
     let addrs: Vec<SocketAddr> = ep.addr().ip_addrs().copied().collect();
     let own = addrs.iter().map(|a| class(a.ip(), relay)).collect();
+    // IPv4 only: a host's global IPv6 addresses are public without any port
+    // mapping and would make every IPv6 host look mapped.
     let extra_public = addrs
         .iter()
-        .any(|a| matches!(class(a.ip(), relay), "public" | "relay-ip") && !global.contains(a));
-    SelfView { seen_by_relay, own, extra_public }
+        .any(|a| a.is_ipv4() && matches!(class(a.ip(), relay), "public" | "relay-ip") && !global.contains(a));
+    SelfView { seen_by_relay, seen_ip: global.first().map(|a| a.ip()), own, extra_public }
 }
 
 async fn endpoint(relay: &RelayUrl, listen: bool) -> Result<Endpoint> {
@@ -143,7 +147,7 @@ async fn dial(relay_file: &str, id_file: &str, pair: &str, timeout: u64) -> Resu
     run.note("extra_public", v.extra_public.to_string());
     run.note("portmap", portmap().to_string());
     // Keep the diagnostics on failed runs too: they say why.
-    if let Err(e) = dial_inner(&ep, relay, id, timeout, &mut run).await {
+    if let Err(e) = dial_inner(&ep, relay, id, timeout, v.seen_ip, &mut run).await {
         run.error = Some(format!("{e:#}"));
     }
     if let Some(info) = ep.remote_info(id).await {
@@ -157,7 +161,7 @@ async fn dial(relay_file: &str, id_file: &str, pair: &str, timeout: u64) -> Resu
     Ok(run)
 }
 
-async fn dial_inner(ep: &Endpoint, relay: RelayUrl, id: EndpointId, timeout: u64, run: &mut Run) -> Result<()> {
+async fn dial_inner(ep: &Endpoint, relay: RelayUrl, id: EndpointId, timeout: u64, me: Option<IpAddr>, run: &mut Run) -> Result<()> {
     let rip = relay_ip(&relay);
     // Relay URL only, no IP addresses: both sides learn each other's
     // candidates through the relay and punch, as libp2p does with DCUtR.
@@ -174,7 +178,9 @@ async fn dial_inner(ep: &Endpoint, relay: RelayUrl, id: EndpointId, timeout: u64
         while let Some(p) = paths.next().await {
             if let Some(path) = p.iter().find(|p| p.is_ip()) {
                 if let TransportAddr::Ip(s) = path.remote_addr() {
-                    return Some(class(s.ip(), rip));
+                    // `own-ip`: the path goes to this peer's own public address,
+                    // so both peers sit behind one router.
+                    return Some(if Some(s.ip()) == me { "own-ip" } else { class(s.ip(), rip) });
                 }
             }
         }

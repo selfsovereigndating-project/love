@@ -81,9 +81,9 @@ On top of the measurements, each dial line records:
 - **`seen_by_relay`:** the class of the address the relay sees for this peer.
 - **`own_cands` and `own_addrs`:** the classes of this peer's own addresses.
 - **`remote_addrs`:** the classes of the addresses the dialer learned for the listener. For iroh, these are the addresses it can punch to. For rust-libp2p, they are only the listener's identify listen addresses, usually `loopback` and `private`. Its hole-punch candidates are in the listener file.
-- **`path`:** the class of the direct path's remote address.
+- **`path`:** the class of the direct path's remote address, or `own-ip` when it is the dialer's own public address. That, or a private address, means both peers were on one network, and `analyze.py` leaves the run out as `lan-path`.
 - **`dcutr`:** rust-libp2p only, the DCUtR outcome, or its error.
-- **`portmap` and `extra_public`:** iroh only. Whether port mapping was on, and whether it added a public address beyond the one the relay sees.
+- **`portmap` and `extra_public`:** iroh only. Whether port mapping was on, and whether it added a public IPv4 address beyond the one the relay sees.
 
 The listener writes its own setup line, and with rust-libp2p its candidates and DCUtR results, to `results/real-listener.jsonl`.
 

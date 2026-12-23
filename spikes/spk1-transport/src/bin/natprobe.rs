@@ -5,6 +5,8 @@
 //!
 //!   natprobe serve <udp-port> <tcp-port>      on the relay host; UDP on <udp-port> and <udp-port>+1
 //!   natprobe probe <host> <udp-port> <tcp-port> <label> [max-s]
+//!   natprobe whoami <host> <udp-port>         this machine's public address as the server sees it,
+//!                                             for field.sh to notice a network change; never stored
 //!
 //! The probe opens one UDP socket and one TCP connection per waiting time
 //! (15 s up to max-s, default 300), all at once. Each says "call me back after
@@ -182,6 +184,30 @@ async fn mapping(server: SocketAddr) -> Result<(String, bool, &'static str)> {
     Ok((kind.into(), seen[0].port() == local, class(seen[0].ip(), Some(server.ip()))))
 }
 
+/// The public address the server sees for this machine (no port).
+async fn whoami(server: SocketAddr) -> Result<IpAddr> {
+    let sock = UdpSocket::bind(if server.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }).await?;
+    let mut buf = [0u8; 256];
+    for _ in 0..5 {
+        sock.send_to(b"obs", server).await?;
+        if let Ok(Ok((n, from))) = tokio::time::timeout(Duration::from_secs(1), sock.recv_from(&mut buf)).await {
+            if from == server {
+                if let Some(a) = String::from_utf8_lossy(&buf[..n]).strip_prefix("obs ").and_then(|a| a.parse::<SocketAddr>().ok()) {
+                    return Ok(a.ip());
+                }
+            }
+        }
+    }
+    anyhow::bail!("no answer from the probe server over UDP")
+}
+
+async fn resolve(host: &str, port: u16) -> Result<IpAddr> {
+    Ok(match host.parse() {
+        Ok(ip) => ip,
+        Err(_) => lookup_host((host, port)).await?.next().context("host not found")?.ip(),
+    })
+}
+
 /// Largest T that came back and smallest that did not; null where none.
 fn bounds(results: &[(u64, Result<bool>)]) -> (String, String, Vec<String>) {
     let alive = results.iter().filter(|(_, r)| matches!(r, Ok(true))).map(|(t, _)| *t).max();
@@ -192,10 +218,7 @@ fn bounds(results: &[(u64, Result<bool>)]) -> (String, String, Vec<String>) {
 }
 
 async fn probe(host: &str, udp: u16, tcp: u16, label: &str, max: u64) -> Result<()> {
-    let ip: IpAddr = match host.parse() {
-        Ok(ip) => ip,
-        Err(_) => lookup_host((host, udp)).await?.next().context("host not found")?.ip(),
-    };
+    let ip = resolve(host, udp).await?;
     let (usrv, tsrv) = (SocketAddr::new(ip, udp), SocketAddr::new(ip, tcp));
     let ladder: Vec<u64> = LADDER.iter().copied().filter(|t| *t <= max).collect();
     eprintln!("natprobe: about {} s; keep this device on the same network and awake", max + 15);
@@ -229,10 +252,16 @@ async fn main() -> Result<()> {
     let port = |i: usize| -> Result<u16> { a.get(i).context("missing port")?.parse().context("bad port") };
     match a.get(1).map(String::as_str) {
         Some("serve") => serve(port(2)?, port(3)?).await,
+        Some("whoami") => {
+            let host = a.get(2).context("missing host")?;
+            let p = port(3)?;
+            println!("{}", whoami(SocketAddr::new(resolve(host, p).await?, p)).await?);
+            Ok(())
+        }
         Some("probe") => {
             let max = a.get(6).and_then(|m| m.parse().ok()).unwrap_or(300);
             probe(a.get(2).context("missing host")?, port(3)?, port(4)?, a.get(5).context("missing label")?, max).await
         }
-        _ => anyhow::bail!("usage: natprobe serve <udp-port> <tcp-port> | probe <host> <udp-port> <tcp-port> <label> [max-s]"),
+        _ => anyhow::bail!("usage: natprobe serve <udp-port> <tcp-port> | probe <host> <udp-port> <tcp-port> <label> [max-s] | whoami <host> <udp-port>"),
     }
 }
