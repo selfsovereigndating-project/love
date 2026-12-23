@@ -171,7 +171,7 @@ The second carrier's NAT maps UDP independently of the destination and does not 
 ## Real networks: the reverse directions (2026-12-23)
 
 The same three networks, each pair dialed the other way. The 8 MiB transfer was skipped (`SPK1_NO_FILE=1`): on a mobile uplink it measured only the uplink. Each listener had its own seed, and every dialer waited until its listener answered.
-- **Discarded runs:** the Odido-side listener stopped partway through the mobile carrier 2 → mobile carrier 1 pair, when the session that ran it restarted. The ten runs made after that found nobody listening, so they are in `results/real-discarded.jsonl`. The missing rounds were run later the same day, on the same networks: four rounds of each stack. The first rounds that made each stack up to 10 count; the two extra iroh runs are discarded as surplus.
+- **Discarded runs:** the mobile-carrier-1 listener stopped partway through the mobile carrier 2 → mobile carrier 1 pair, when the session that ran it restarted. The ten runs made after that found nobody listening, so they are in `results/real-discarded.jsonl`. The missing rounds were run later the same day, on the same networks: four rounds of each stack. The first rounds that made each stack up to 10 count; the two extra iroh runs are discarded as surplus.
 - **Overlapping pairs:** two pairs ran at the same time with different listeners: home → mobile carrier 1, and mobile carrier 2 → home.
 
 | Pair | Stack | Valid rounds | Direct | Time to first byte, min / median / max |
