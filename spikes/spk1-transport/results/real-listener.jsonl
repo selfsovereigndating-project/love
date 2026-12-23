@@ -126,3 +126,15 @@
 {"network":"home","at":"2026-12-23T16:01:29Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
 {"network":"home","at":"2026-12-23T16:01:59Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
 {"network":"home","at":"2026-12-23T16:02:14Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:40:09Z","role":"listener","stack":"libp2p","event":"setup","setup":"ok","seen_by_relay":"public","own_cands":[]}
+{"network":"mobile-hotspot","at":"2026-12-23T16:40:09Z","role":"listener","stack":"libp2p","event":"candidate","class":"public"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:40:11Z","role":"listener","stack":"iroh","event":"setup","setup":"ok","seen_by_relay":"public","own_addrs":["private","public"],"extra_public":false,"portmap":false}
+{"network":"mobile-hotspot","at":"2026-12-23T16:40:14Z","role":"listener","stack":"iroh","event":"setup","setup":"ok","seen_by_relay":"public","own_addrs":["private","public"],"extra_public":false,"portmap":true}
+{"network":"mobile-hotspot","at":"2026-12-23T16:41:56Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:42:13Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:43:01Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:43:17Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:43:49Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:44:06Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:44:53Z","role":"listener","stack":"libp2p","event":"candidate","class":"relay-ip"}
+{"network":"mobile-hotspot","at":"2026-12-23T16:45:09Z","role":"listener","stack":"libp2p","event":"dcutr","result":"Failed to hole-punch connection: Giving up after 3 dial attempts"}

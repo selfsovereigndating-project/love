@@ -171,7 +171,7 @@ The second carrier's NAT maps UDP independently of the destination and does not 
 ## Real networks: the reverse directions (2026-12-23)
 
 The same three networks, each pair dialed the other way. The 8 MiB transfer was skipped (`SPK1_NO_FILE=1`): on a mobile uplink it measured only the uplink. Each listener had its own seed, and every dialer waited until its listener answered.
-- **Discarded runs:** the Odido-side listener stopped partway through the mobile carrier 2 → mobile carrier 1 pair, when the session that ran it restarted. The ten runs made after that found nobody listening, so they are in `results/real-discarded.jsonl`, and that pair has 7 valid rounds (6 for rust-libp2p).
+- **Discarded runs:** the Odido-side listener stopped partway through the mobile carrier 2 → mobile carrier 1 pair, when the session that ran it restarted. The ten runs made after that found nobody listening, so they are in `results/real-discarded.jsonl`. The missing rounds were run later the same day, on the same networks: four rounds of each stack. The first rounds that made each stack up to 10 count; the two extra iroh runs are discarded as surplus.
 - **Overlapping pairs:** two pairs ran at the same time with different listeners: home → mobile carrier 1, and mobile carrier 2 → home.
 
 | Pair | Stack | Valid rounds | Direct | Time to first byte, min / median / max |
@@ -182,14 +182,14 @@ The same three networks, each pair dialed the other way. The 8 MiB transfer was 
 | mobile carrier 2 → home | iroh, as shipped | 10 | 10 | 156 / 209 / 351 ms |
 | mobile carrier 2 → home | iroh, port mapping off | 10 | 0 | 132 / 156 / 486 ms |
 | mobile carrier 2 → home | rust-libp2p | 10 | 0 | 296 / 324 / 367 ms |
-| mobile carrier 2 → mobile carrier 1 | iroh, as shipped | 7 | 0 | 261 / 441 / 617 ms |
-| mobile carrier 2 → mobile carrier 1 | iroh, port mapping off | 7 | 0 | 216 / 321 / 423 ms |
-| mobile carrier 2 → mobile carrier 1 | rust-libp2p | 6 | 0 | 550 / 624 / 873 ms |
+| mobile carrier 2 → mobile carrier 1 | iroh, as shipped | 10 | 0 | 261 / 546 / 1072 ms |
+| mobile carrier 2 → mobile carrier 1 | iroh, port mapping off | 10 | 1 | 216 / 390 / 596 ms |
+| mobile carrier 2 → mobile carrier 1 | rust-libp2p | 10 | 0 | 550 / 697 / 1660 ms |
 
 - **Direction matters.** From home to mobile carrier 1, iroh's hole punching went direct 10 times in 10 without port mapping. The other way, from mobile carrier 1 to home, it did so 2 times in 10. Those are the same two networks and the same routers. Only who dials first differs. With carrier 2 the home dialer did not help, so the carrier's own behaviour matters too.
-- **rust-libp2p went direct in no run of any pair:** 0 of 56. It attempted hole punching each time.
-- **Mobile to mobile stays relayed in both directions:** 0 of 50 across both pairs and all stacks.
-- **Hole punching alone, all six valid pairs:** 12 of 113 attempts formed a direct path (iroh without port mapping and rust-libp2p together), all from iroh. With port mapping on, iroh went direct in all 40 runs that involved the home network.
+- **rust-libp2p went direct in no run of any pair:** 0 of 60. It attempted hole punching each time.
+- **Mobile to mobile is nearly always relayed:** 1 of 60 across both directions and all stacks went direct (iroh without port mapping, carrier 2 dialing carrier 1).
+- **Hole punching alone, all six valid pairs:** 13 of 120 attempts formed a direct path (iroh without port mapping and rust-libp2p together), all from iroh. With port mapping on, iroh went direct in all 40 runs that involved the home network.
 
 ### Harness changes for the remaining networks (2026-12-23)
 
@@ -220,7 +220,7 @@ The decision becomes final only after the real networks; it is drafted as [ADR-0
 
 ## Still to do
 
-- **Real networks:** six valid directed pairs over three networks (two mobile carriers and a home network, above); one pair has 7 rounds instead of 10, and the first attempt had a faulty setup. Run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with `field.sh`, a relay on a separate public host and ten rounds per network pair. This needs volunteers on those networks.
+- **Real networks:** six valid directed pairs over three networks (two mobile carriers and a home network, above); the first attempt had a faulty setup. Run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with `field.sh`, a relay on a separate public host and ten rounds per network pair. This needs volunteers on those networks.
 - **Battery:** measure idle drain on the reference phones in the device lab, with iroh as shipped and patched (relay ping 60 s, re-probe 300 s); ask upstream for both settings.
 - **NAT timeouts:** `field.sh` records each real network's UDP and TCP mapping timeouts with `natprobe`, since the keep-alives have to sit below the shortest ones.
 - **ADR:** drafted as [ADR-0009](../adr/0009-transport-stack.md) (proposed); move it to accepted or rejected once the real networks and the battery test are in.
