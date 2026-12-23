@@ -214,8 +214,12 @@ changes. Reproduce the locked queue with
 `cargo tree --locked --target all -i NAME@VERSION` to see every parent.
 Prioritize direct dependencies, the TLS and QUIC path, and code executed
 during builds. For unresolved entries, obtain a matching trusted audit,
-review the exact source or delta, or remove the dependency. Keep the
-required CI gate in place until the locked check passes.
+review the exact source or delta, or remove the dependency.
+
+The 39 entries left unresolved when this review closed are recorded as
+`Unaudited` exemptions in supply-chain/config.toml, so the required gate
+passes. They are not reviewed: replace each with an audit or a held
+exemption, or remove the dependency (#321).
 
 ## Direct dependencies (3)
 

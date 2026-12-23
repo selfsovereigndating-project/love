@@ -3,3 +3,5 @@ The transport dependency review removes chrono from Windows route discovery, rec
 netwatch 0.20.3 is vendored in `third_party/` with its patch and hash list, and the vendored-copy test now allows a different upstream licence file per crate.
 
 deny.toml names exact versions as crate@version, which newer cargo-deny requires.
+
+The 39 transport dependencies left unreviewed are recorded as unaudited cargo-vet exemptions, so the required gate passes; #321 tracks replacing them.

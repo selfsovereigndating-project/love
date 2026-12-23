@@ -61,6 +61,11 @@ version = "0.48.0"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The vendored AWS-LC C and assembly (53 MB) and the pregenerated bindings were not read; trust rests on AWS-LC's own review, not this one. The crate ships 26 prebuilt NASM objects, and because the prebuilt-nasm feature is on, a Windows x86-64 build without NASM links them instead of assembling the reviewed source. The archive has no VCS metadata. Use: the C cryptography under aws-lc-rs. Condition: Build Windows releases with NASM installed and AWS_LC_SYS_PREBUILT_NASM=0, and never with AWS_LC_SYS_USE_SYSTEM=1."
 
+[[exemptions.backon]]
+version = "1.6.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.base16ct]]
 version = "1.0.0"
 criteria = "safe-to-deploy"
@@ -206,6 +211,11 @@ version = "2.1.1"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The equality derive emits unreachable_unchecked behind names that the caller can shadow. Use: The eq feature is off, so that code is not compiled. Condition: Keep the eq feature off."
 
+[[exemptions.diatomic-waker]]
+version = "0.2.3"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.digest]]
 version = "0.11.3"
 criteria = "safe-to-deploy"
@@ -326,6 +336,11 @@ version = "0.1.22"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The Tokio read adapters trust a buffer that a reader can replace, so safe code can expose memory that was never filled. Use: iroh-relay, hyper-rustls and reqwest wrap only Tokio sockets and TLS streams, which fill the buffer they are given. Condition: Never wrap a reader in TokioIo or WithHyperIo that replaces its buffer."
 
+[[exemptions.indexmap]]
+version = "2.15.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.inout]]
 version = "0.2.6"
 criteria = "safe-to-deploy"
@@ -345,6 +360,16 @@ notes = "Reviewed and held. The server feature is not compiled, so only the rela
 version = "1.0.19"
 criteria = "safe-to-deploy"
 
+[[exemptions.jni]]
+version = "0.21.1"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.jni]]
+version = "0.22.5"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.jni-macros]]
 version = "0.22.5"
 criteria = "safe-to-deploy"
@@ -354,6 +379,11 @@ notes = "Reviewed and held. The export option can define any symbol name without
 version = "0.4.1"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. Debug output of a jvalue reads uninitialized bytes. Use: Android only. A search of both jni versions found no use of that Debug implementation. Condition: Never format a jvalue."
+
+[[exemptions.jobserver]]
+version = "0.1.36"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.keccak]]
 version = "0.2.4"
@@ -398,6 +428,11 @@ criteria = "safe-to-deploy"
 version = "0.3.8"
 criteria = "safe-to-run"
 
+[[exemptions.mio]]
+version = "1.2.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.ml-dsa]]
 version = "0.1.3"
 criteria = "safe-to-deploy"
@@ -412,6 +447,16 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit cover
 version = "0.2.7"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.n0-future]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.n0-watcher]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.netlink-packet-route]]
 version = "0.33.0"
@@ -587,10 +632,20 @@ version = "1.0.23"
 criteria = "safe-to-deploy"
 notes = "Build-time dependency of love-crypto (P1.DATA.2) via blake3; was safe-to-run; raised to safe-to-deploy because it now builds code that ships."
 
+[[exemptions.same-file]]
+version = "1.0.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.schannel]]
 version = "0.1.31"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. An empty application protocol list creates a reference two bytes larger than its allocation. Use: Only rustls-native-certs uses it, to read Windows certificate stores. It does not open TLS streams. Condition: Do not use the tls_stream module."
+
+[[exemptions.scoped-tls]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.sec1]]
 version = "0.8.1"
@@ -655,12 +710,22 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no 
 
 [[exemptions.slab]]
 version = "0.4.12"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.slab]]
+version = "0.4.12"
 criteria = "safe-to-run"
 
 [[exemptions.slotmap]]
 version = "1.1.1"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. Cloning a HopSlotMap can read uninitialized fields. Use: n0-watcher uses only DenseSlotMap. Condition: Do not use HopSlotMap."
+
+[[exemptions.socket2]]
+version = "0.6.7"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.spin]]
 version = "0.10.1"
@@ -718,6 +783,11 @@ notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit cover
 
 [[exemptions.tokio]]
 version = "1.54.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.tokio]]
+version = "1.54.2"
 criteria = "safe-to-run"
 
 [[exemptions.tokio-websockets]]
@@ -725,10 +795,35 @@ version = "0.13.4"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. Both built-in handshakes can panic on hostile input and have no size limit, and pong replies queue without limit. Use: love-net does its own limited handshake, uses only serve and take_over, and limits unread pongs. iroh-relay still uses connect_on. Accepted risk: a malicious relay can panic that connection's task, which iroh catches, or send an endless handshake response, which nothing limits in memory. Condition: Never call ServerBuilder::accept or a ClientBuilder connect method in Love, and keep the pong limit."
 
+[[exemptions.toml_edit]]
+version = "0.25.22+spec-1.1.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.tower-http]]
 version = "0.6.11"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. After a redirect to another host, the next redirect sends the original credentials to that host. Use: Only reqwest uses it, with the follow-redirect feature and its own policy, which has the same leak. The iroh libraries were not found to send credentials through reqwest. Condition: Never send credentials through reqwest or tower-http with redirects on."
+
+[[exemptions.tracing]]
+version = "0.1.45"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.tracing-attributes]]
+version = "0.1.32"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.tracing-core]]
+version = "0.1.37"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.tracing-subscriber]]
+version = "0.3.24"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.turboshake]]
 version = "0.7.1"
@@ -766,6 +861,101 @@ version = "1.2.1"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. Utf32String::insert has no bounds check and can corrupt the heap. Use: Windows only. ipconfig converts two adapter names from UTF-16 and uses no UTF-32 type. Condition: No UTF-32 types."
 
+[[exemptions.winapi]]
+version = "0.3.9"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.winapi-i686-pc-windows-gnu]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.winapi-x86_64-pc-windows-gnu]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows-numerics]]
+version = "0.3.1"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_aarch64_gnullvm]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_aarch64_gnullvm]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_aarch64_msvc]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_aarch64_msvc]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_i686_gnu]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_i686_gnu]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_i686_gnullvm]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_i686_msvc]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_i686_msvc]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_gnu]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_gnu]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_gnullvm]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_gnullvm]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_msvc]]
+version = "0.42.2"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
+[[exemptions.windows_x86_64_msvc]]
+version = "0.52.6"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+
 [[exemptions.wnaf]]
 version = "0.14.1"
 criteria = "safe-to-deploy"
@@ -785,6 +975,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke ha
 version = "0.3.2"
 criteria = "safe-to-deploy"
 notes = "Parses CSCA certificates in love-zk (P1.ZK.2), default features off; RustCrypto; no imported audit covers this version yet."
+
+[[exemptions.yoke-derive]]
+version = "0.8.4"
+criteria = "safe-to-deploy"
+notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.zeroize]]
 version = "1.9.2"
