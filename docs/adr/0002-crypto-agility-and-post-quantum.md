@@ -122,6 +122,20 @@ Restated goals:
 
 This is more useful against a stolen issuing key, which is more likely than a broken curve, than against curve breaks. Without issuer data, registrations made with a stolen key stay valid forever; with it, a network expires exactly the affected entries. Encrypted tags counted per epoch by a threshold of anchors would hide labels better, but need much more machinery and, under this ADR, a homomorphic scheme on elliptic curves would itself be suspect, so they are not proposed.
 
+## Addendum, 2026-12-23: threshold approvals are lists
+
+Anthropic's crypto-notes, [note 000001](https://github.com/anthropics/crypto-notes/tree/main/notes/000001-threshold-ml-dsa), map threshold signers that output a standard ML-DSA signature. Every such design costs tens of kilobytes to megabytes per signer, or needs an honest majority, helpers or assumptions beyond ML-DSA's own (FHE, circular security, module-LWE at other sizes). A plain list of separate signatures needs no protocol and no new assumption, keeps its proof under adaptive corruption, and names each signer, so a double signer is evident to anyone. The note concludes that in many cases the list is the right choice.
+
+*Settled: every threshold approval in v1 is a list of separate composite signatures, each under its signer's own key and checked by the unmodified verifier: release signing, trust-list and network-policy updates (LP-33), witness receipts (LP-30) and the tally root of a voting period.* No threshold ML-DSA scheme is used. Our thresholds are small (2 of 3 to 3 of 5), so a list of two or three signatures costs about 7 to 10 kB at ML-DSA-65, or 9 to 14 kB at ML-DSA-87. Revisit only if a threshold scheme reaches a few kilobytes and milliseconds under the standards' own assumptions.
+
+The same note brings three smaller rules, taken into the plan:
+
+1. **Blank keys.** FIPS 204 accepts any bytes of the right length as a public key, and anyone can sign under an ML-DSA key whose bytes are all 0x00 or all 0xFF; anyone can decapsulate what is sent to an ML-KEM key of zeros. In a composite key the classical half still has to verify, so such a key does not let anyone forge, but it silently drops the post-quantum half. Whoever forms or approves a list of keys, and whoever encapsulates to a key, refuses blank keys (P1.DATA.8).
+2. **Side channels.** The note's timing tests found small data-dependent timing in Rust crates on most server cores, secret words used as addresses under speculative store bypass, and secrets left in registers and dead stack frames that `zeroize` does not reach. `love-crypto` gets constant-time and residue checks (P1.DATA.9) and processes holding secrets get SSBD, DIT and stack wiping (P1.DATA.10).
+3. **Old shares.** A fresh sharing of the same secret helps only if every old share is destroyed, which untrusted holders cannot be made to do. Replacing a media keyholder therefore rotates the media key (LP-41, P1.DISC.8), and each approval names the key and the set of holders it acts for (P1.SPEC.3).
+
+Checked and unchanged: Love stores ML-DSA keys as their 32-byte seed and signs in hedged mode, so the fault attack on a corrupted expanded key that the note recalls does not apply.
+
 ## Revisit when
 
 - attack details are published, or the advisory, its press release or the joint statement is revised;

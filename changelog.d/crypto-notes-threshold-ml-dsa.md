@@ -1,0 +1,1 @@
+Plan v0.9: lessons from Anthropic's crypto-notes on threshold ML-DSA. Threshold approvals stay lists of composite signatures (ADR-0002 addendum); new tasks for blank-key refusal, constant-time checks, SSBD and DIT hardening, and approvals bound to their signer set; replacing a media keyholder rotates the media key (LP-41).
