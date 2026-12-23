@@ -1,6 +1,9 @@
 //! Shared pieces of the transport spike: the measurement record and the
 //! echo-and-file exchange both stacks run over a bidirectional stream.
-use std::time::{Duration, Instant};
+use std::{
+    net::IpAddr,
+    time::{Duration, Instant},
+};
 
 use futures::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -18,16 +21,25 @@ pub struct Run {
     pub file_mbps: Option<f64>,
     pub file_over: &'static str,
     pub error: Option<String>,
+    /// Diagnostics added after the first real-network pair: each value is
+    /// already JSON. Addresses appear only as classes (see [`class`]).
+    pub extra: Vec<(&'static str, String)>,
 }
 
 impl Run {
     pub fn new(stack: &'static str, pair: &str) -> Self {
-        Run { stack, pair: pair.into(), connected: false, ttfb_ms: None, direct: false, direct_ms: None, file_mbps: None, file_over: "none", error: None }
+        Run { stack, pair: pair.into(), connected: false, ttfb_ms: None, direct: false, direct_ms: None, file_mbps: None, file_over: "none", error: None, extra: Vec::new() }
+    }
+    /// Add a diagnostic field; `value` must already be JSON.
+    pub fn note(&mut self, key: &'static str, value: String) {
+        self.extra.retain(|(k, _)| *k != key);
+        self.extra.push((key, value));
     }
     pub fn json(&self) -> String {
         let o = |v: Option<u128>| v.map_or("null".into(), |v| v.to_string());
+        let extra: String = self.extra.iter().map(|(k, v)| format!(",\"{k}\":{v}")).collect();
         format!(
-            "{{\"stack\":\"{}\",\"pair\":\"{}\",\"connected\":{},\"ttfb_ms\":{},\"direct\":{},\"direct_ms\":{},\"file_mbps\":{},\"file_over\":\"{}\",\"error\":{}}}",
+            "{{\"stack\":\"{}\",\"pair\":\"{}\",\"connected\":{},\"ttfb_ms\":{},\"direct\":{},\"direct_ms\":{},\"file_mbps\":{},\"file_over\":\"{}\",\"error\":{}{extra}}}",
             self.stack, self.pair, self.connected, o(self.ttfb_ms), self.direct, o(self.direct_ms),
             self.file_mbps.map_or("null".into(), |v| format!("{v:.1}")), self.file_over,
             self.error.as_ref().map_or("null".into(), |e| format!("{:?}", e)),
@@ -107,4 +119,101 @@ pub async fn wait_for(path: &str, timeout: Duration) -> anyhow::Result<String> {
         anyhow::ensure!(t.elapsed() < timeout, "timed out waiting for {path}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+/// Kind of an address, so results can be published without addresses:
+/// `relay-ip` (the relay's own public address, i.e. same network as the
+/// relay), `loopback`, `private` (RFC 1918, IPv6 ULA), `cgnat` (100.64/10),
+/// `link-local` or `public`.
+pub fn class(ip: IpAddr, relay: Option<IpAddr>) -> &'static str {
+    if Some(ip) == relay {
+        return "relay-ip";
+    }
+    match ip {
+        IpAddr::V4(v) => {
+            let o = v.octets();
+            if v.is_loopback() {
+                "loopback"
+            } else if v.is_private() {
+                "private"
+            } else if o[0] == 100 && (o[1] & 0xc0) == 64 {
+                "cgnat"
+            } else if v.is_link_local() {
+                "link-local"
+            } else {
+                "public"
+            }
+        }
+        IpAddr::V6(v) => {
+            let s = v.segments();
+            if v.is_loopback() {
+                "loopback"
+            } else if (s[0] & 0xfe00) == 0xfc00 {
+                "private"
+            } else if (s[0] & 0xffc0) == 0xfe80 {
+                "link-local"
+            } else if let Some(v4) = v.to_ipv4_mapped() {
+                class(IpAddr::V4(v4), relay)
+            } else {
+                "public"
+            }
+        }
+    }
+}
+
+/// A JSON string.
+pub fn jstr(s: &str) -> String {
+    format!("{s:?}")
+}
+
+/// A sorted, de-duplicated JSON list of strings.
+pub fn jlist<I: IntoIterator<Item = S>, S: Into<String>>(items: I) -> String {
+    let mut v: Vec<String> = items.into_iter().map(Into::into).collect();
+    v.sort();
+    v.dedup();
+    format!("[{}]", v.iter().map(|s| jstr(s)).collect::<Vec<_>>().join(","))
+}
+
+/// Setup check for real networks. The relay must see a peer from outside the
+/// peer's own network: if it sees a private address or its own public address,
+/// the peer shares a network (or a router) with the relay, and the addresses
+/// it learns for hole punching are LAN addresses. The first real-network pair
+/// ran that way (docs/spikes/spk1-transport.md). Returns `ok`, `same-network`
+/// (with a warning), `unknown` (no observed address yet) or `skipped`
+/// (`SPK1_SETUP_CHECK=0`, which lab.sh sets: its public peers sit on routed
+/// private addresses).
+pub fn setup(role: &str, seen_by_relay: Option<&'static str>) -> &'static str {
+    if std::env::var("SPK1_SETUP_CHECK").as_deref() == Ok("0") {
+        return "skipped";
+    }
+    let verdict = match seen_by_relay {
+        Some("public") | Some("cgnat") => "ok",
+        None => "unknown",
+        Some(_) => "same-network",
+    };
+    if verdict != "ok" {
+        eprintln!(
+            "WARNING: the relay sees this {role} as {}. If relay and {role} share a network or router, \
+             hole-punching results are not valid: run the relay on a separate public host.",
+            seen_by_relay.unwrap_or("nothing (no observed address)")
+        );
+    }
+    verdict
+}
+
+/// Listener keys from a seed shared in advance (`SPK1_SEED`), so a dialer
+/// knows the listener's id without reaching the listener's machine: a
+/// machine on a mobile network cannot be reached to hand over its id. `tag`
+/// tells the listeners on one machine apart. Spike only: a seeded key is no
+/// secret.
+pub fn seed_bytes(tag: &str) -> Option<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let seed = std::env::var("SPK1_SEED").ok().filter(|s| !s.is_empty())?;
+    Some(Sha256::digest(format!("love-spike/{seed}/{tag}").as_bytes()).into())
+}
+
+/// `SPK1_NO_FILE=1` skips the 8 MiB transfer: on a mobile uplink it only
+/// measures the uplink and makes each run wait out its timeout.
+pub fn no_file() -> bool {
+    std::env::var("SPK1_NO_FILE").as_deref() == Ok("1")
 }

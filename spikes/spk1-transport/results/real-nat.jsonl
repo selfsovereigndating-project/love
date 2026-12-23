@@ -1,0 +1,3 @@
+{"at":"2026-12-23T12:33:31Z","probe":"nat","network":"mobile-hotspot","udp_mapping":"endpoint-independent","port_preserved":false,"public_addr":"public","max_s":300,"udp_alive_s":240,"udp_dead_s":300,"tcp_alive_s":300,"tcp_dead_s":null,"errors":[]}
+{"at":"2026-12-23T12:26:53Z","probe":"nat","network":"home","udp_mapping":"endpoint-independent","port_preserved":true,"public_addr":"public","max_s":300,"udp_alive_s":240,"udp_dead_s":300,"tcp_alive_s":300,"tcp_dead_s":null,"errors":[]}
+{"at":"2026-12-23T14:40:46Z","probe":"nat","network":"mobile-carrier2","udp_mapping":"endpoint-independent","port_preserved":false,"public_addr":"public","max_s":300,"udp_alive_s":300,"udp_dead_s":null,"tcp_alive_s":300,"tcp_dead_s":null,"errors":[]}
