@@ -68,7 +68,7 @@ Coverage proves code ran, not that a test would notice it breaking.
 | Unit | every crate and app class | next to the code; fast (whole workspace under 2 minutes on a laptop) |
 | Property | every state machine: key event log, registry, RLN budgets, chat, mailboxes, sync | `proptest`; failing cases saved as regression seeds |
 | Fuzz | every decoder and every parser of untrusted input | `cargo-fuzz`; corpus in the repository; nightly at least 1 CPU-hour per target |
-| Constant time | every `love-crypto` call on secrets: signing, decapsulation, HPKE open, KDFs, Shamir | `just ct`: secret marks under Valgrind (no branch, address or division on a secret), timing classes against random inputs with planted leaks as controls, a scan for secrets left on the stack; nightly on x86-64 and AArch64 (P1.DATA.9) |
+| Constant time | every `love-crypto` call on secrets: signing, decapsulation, HPKE open, KDFs, Shamir | `just ct`: secret marks under Valgrind (no branch, address or division on a secret), timing classes against random inputs with planted leaks as controls, a scan for secrets left on the stack; nightly on x86-64 and AArch64. **Not yet built:** `just ct` arrives with P1.DATA.9; until then this is a known gap, not a met rule, and `love-crypto`'s existing calls are unchecked |
 | Test vectors | every wire format and every LP | JSON + CBOR hex in `spec/vectors/`; run by every implementation, not only Rust |
 | Doc tests | every public API example | compile and run as tests |
 | Integration | node to node | real binaries on throwaway **devnets** with synthetic identities (PLAN §8.5), so no test needs a real ID |
