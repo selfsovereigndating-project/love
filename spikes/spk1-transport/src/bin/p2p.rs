@@ -12,7 +12,7 @@ use libp2p::{
     swarm::{NetworkBehaviour, SwarmEvent},
     tls, yamux, PeerId, StreamProtocol, SwarmBuilder,
 };
-use spk1_transport::{class, file, jlist, jstr, ping as echo, publish, seed_bytes, serve, setup, wait_for, Run};
+use spk1_transport::{class, file, jlist, jstr, no_file, ping as echo, publish, seed_bytes, serve, setup, wait_for, Run};
 
 const PROTO: StreamProtocol = StreamProtocol::new("/love-spike/echo/1");
 
@@ -331,6 +331,10 @@ async fn dial_inner(relay: &Multiaddr, target: PeerId, timeout: u64, run: &mut R
     }
     if !run.connected {
         run.error = Some("no connection".into());
+        return Ok(());
+    }
+    if no_file() {
+        run.file_over = "skipped";
         return Ok(());
     }
     // File over the direct path when there is one: close the relayed connection first.

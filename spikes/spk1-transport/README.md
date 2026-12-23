@@ -88,6 +88,8 @@ SPK1_SEED=<seed> SPK1_WAIT_FOR_CHANGE=1 ./field.sh listen mobile-carrier2
 SPK1_SEED=<seed> ./field.sh dial mobile-carrier1 mobile-carrier2
 ```
 
+Two more settings help when nobody can watch either machine: `SPK1_WAIT_FOR_LISTENER=1` makes `dial` wait until the listener answers, and `SPK1_NO_FILE=1` skips the 8 MiB transfer (`file_over` is then `skipped`). On a mobile uplink that transfer measures only the uplink and makes each run wait out its timeout. When two listeners use one relay, give each machine its own seed (for example `<seed>-home`), and dial with the listener's seed.
+
 ### What each run records
 
 On top of the measurements, each dial line records:

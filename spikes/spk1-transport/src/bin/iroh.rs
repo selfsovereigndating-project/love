@@ -16,7 +16,7 @@ use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayUrl, TransportAddr, Watcher,
 };
 use iroh_relay::{server as rs, RelayQuicConfig};
-use spk1_transport::{class, file, jlist, jstr, ping, publish, seed_bytes, serve, setup, wait_for, Run};
+use spk1_transport::{class, file, jlist, jstr, no_file, ping, publish, seed_bytes, serve, setup, wait_for, Run};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 const ALPN: &[u8] = b"love-spike/echo/1";
@@ -202,6 +202,11 @@ async fn dial_inner(ep: &Endpoint, relay: RelayUrl, id: EndpointId, timeout: u64
         run.note("path", jstr(c));
     }
     run.file_over = if direct.is_some() { "direct" } else { "relay" };
+    if no_file() {
+        run.file_over = "skipped";
+        conn.close(0u32.into(), b"done");
+        return Ok(());
+    }
     let (w, r) = conn.open_bi().await?;
     match tokio::time::timeout(Duration::from_secs(60), file(r.compat(), w.compat_write())).await {
         Ok(Ok(m)) => run.file_mbps = Some(m),

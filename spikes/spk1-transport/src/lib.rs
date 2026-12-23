@@ -211,3 +211,9 @@ pub fn seed_bytes(tag: &str) -> Option<[u8; 32]> {
     let seed = std::env::var("SPK1_SEED").ok().filter(|s| !s.is_empty())?;
     Some(Sha256::digest(format!("love-spike/{seed}/{tag}").as_bytes()).into())
 }
+
+/// `SPK1_NO_FILE=1` skips the 8 MiB transfer: on a mobile uplink it only
+/// measures the uplink and makes each run wait out its timeout.
+pub fn no_file() -> bool {
+    std::env::var("SPK1_NO_FILE").as_deref() == Ok("1")
+}

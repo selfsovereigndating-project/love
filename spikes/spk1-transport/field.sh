@@ -18,7 +18,9 @@
 #   env: BIN (default ./target/release), SPK1_RUNS (10 per stack), SPK1_PROBE_MAX_S (300),
 #        SPK1_NO_PROBE=1 (skip the NAT probe on a network already probed),
 #        SPK1_SEED=<words> (listener ids from a shared seed: the dialer then needs no ids),
-#        SPK1_WAIT_FOR_CHANGE=1 (start, then wait until you switch this machine's network)
+#        SPK1_WAIT_FOR_CHANGE=1 (start, then wait until you switch this machine's network),
+#        SPK1_WAIT_FOR_LISTENER=1 (dial: wait until the listener answers),
+#        SPK1_NO_FILE=1 (skip the 8 MiB transfer, which on mobile measures only the uplink)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -93,6 +95,23 @@ seed_ids() {
   export SPK1_IROH_ID SPK1_IROH0_ID SPK1_P2P_ID
 }
 
+# SPK1_WAIT_FOR_LISTENER=1: before the first round, dial the iroh listener
+# every 20 s (for up to an hour) until it answers, for a listener that starts
+# by itself somewhere else. The check dials are not recorded.
+wait_for_listener() {
+  [[ ${SPK1_WAIT_FOR_LISTENER:-} == 1 ]] || return 0
+  echo "Waiting for the listener to answer." >&2
+  for ((i = 0; i < 180; i++)); do
+    "$BIN/iroh" dial "=$SPK1_IROH_RELAY" "=$SPK1_IROH_ID" "check>check" 10 2>/dev/null | grep -q '"connected":true' && {
+      echo "Listener answers." >&2
+      return 0
+    }
+    sleep 20
+  done
+  echo "STOPPED: the listener did not answer within an hour." >&2
+  exit 1
+}
+
 natprobe() {
   # SPK1_NO_PROBE=1 skips the probe, for a rerun on a network already probed.
   [[ ${SPK1_NO_PROBE:-} == 1 ]] && return 0
@@ -144,6 +163,7 @@ dial() {
   local me
   me=$("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP")
   natprobe "$a"
+  wait_for_listener
   for ((k = 1; k <= runs; k++)); do
     if [[ $("$BIN/natprobe" whoami "$SPK1_RELAY_IP" "$PROBE_UDP" 2>/dev/null) != "$me" ]]; then
       echo "STOPPED: this machine's public address changed, so it left $a. Results up to run $((k - 1)) stand." >&2
@@ -164,5 +184,5 @@ case ${1:-} in
   relay) [[ $# == 2 ]] || exit 2; relay "$2" ;;
   listen) [[ $# == 2 ]] || exit 2; listen "$2" ;;
   dial) [[ $# == 3 ]] || exit 2; dial "$2" "$3" ;;
-  *) sed -n '2,21p' "$0"; exit 2 ;;
+  *) sed -n '2,23p' "$0"; exit 2 ;;
 esac
