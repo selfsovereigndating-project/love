@@ -1,0 +1,1 @@
+docs/quality.md records the Windows CI pause until the runners install NASM (#322), allows mutation exclusions for platform-only code tested by another CI job, and lets a cargo-vet exemption accept a reviewed finding under conditions that must hold before a release.
