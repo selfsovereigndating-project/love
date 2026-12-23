@@ -15,7 +15,7 @@ A rule that blocks a good change is changed by a pull request to this file, with
 - **Toolchain:** pinned in `rust-toolchain.toml`; minimum supported Rust version declared in `Cargo.toml` and tested. **(CI)**
 - **Dependencies:**
   - `cargo-deny`: permissive licences only, no known advisories, no duplicate major versions without an exception. **(CI)**
-  - `cargo-vet`: every dependency audited or trusted by a named source. **(CI)** Audits live in `supply-chain/`; audits by Mozilla, Google and the Bytecode Alliance are imported. The dependencies present when vetting began are exempted on the record, and each new dependency needs an audit or an exemption with its reason.
+  - `cargo-vet`: every dependency audited or trusted by a named source. **(CI)** Audits live in `supply-chain/`; audits by Mozilla, Google and the Bytecode Alliance are imported. The dependencies present when vetting began are exempted on the record, and each new dependency needs an audit or an exemption with its reason. An exemption can also record a reviewed finding as accepted under stated conditions (supply-chain/held-crate-exemptions.md); cargo-vet has no weaker criterion, so such a crate still passes the gate, and its conditions must hold before Love depends on it in a release.
   - `cargo-machete`: no unused dependencies. **(CI)**
   - A new dependency needs a sentence in the pull request on why the standard library or an existing dependency won't do.
 - **Public API:** `cargo-semver-checks` against the last release, so a breaking change is always deliberate and noted in the changelog. **(CI)**
@@ -58,7 +58,7 @@ Each binding uses its language's standard formatter and strictest common linter 
 
 ### 2.2 Mutation testing: tests must check, not just run
 Coverage proves code ran, not that a test would notice it breaking.
-- **Rust:** `cargo-mutants` on the lines each pull request changes. **Any surviving mutant fails the pull request**: add a test, or show in review that the mutant is equivalent and mark it in `mutants.toml` with the reason. **(CI)**
+- **Rust:** `cargo-mutants` on the lines each pull request changes. **Any surviving mutant fails the pull request**: add a test, or show in review that the mutant is equivalent and mark it in `mutants.toml` with the reason. Code compiled only for a platform the native run cannot build (for example wasm32) may be excluded the same way, with the reason and the CI job that runs its tests on that platform. **(CI)**
 - **Whole workspace:** a nightly full run. Survivors are listed by name in one open issue with the `quality` label: opened on the first night, commented on every night after, until it is closed.
 - **Dart:** a nightly mutation run on the logic layer, with the same rule for survivors.
 
@@ -124,11 +124,13 @@ No codebase has literally zero debt. Ours has no **hidden** debt and a hard cap 
 | Stage | When | Runs | Blocks merge |
 |---|---|---|---|
 | Fast | every push | format, lints, unit tests, doc tests, changelog entry, marker lint | yes |
-| Full | every pull request | Tier 1 build and test matrix (Linux glibc and musl, Windows, Android arm64 under QEMU, wasm32 in headless Chrome and Firefox, FreeBSD; macOS and iOS nightly, see below), the Flutter app (format, strict analysis, widget tests, then integration tests against the real core on Linux, Windows and an Android emulator, plus Android and web builds), Miri on `love-ffi`, coverage gate, mutation test on the diff, test vectors, traceability report, dependency checks, semver check, docs build | yes |
+| Full | every pull request | Tier 1 build and test matrix (Linux glibc and musl, Windows (paused, see below), Android arm64 under QEMU, wasm32 in headless Chrome and Firefox, FreeBSD; macOS and iOS nightly, see below), the Flutter app (format, strict analysis, widget tests, then integration tests against the real core on Linux, Windows (paused) and an Android emulator, plus Android and web builds), Miri on `love-ffi`, coverage gate, mutation test on the diff, test vectors, traceability report, dependency checks, semver check, docs build | yes |
 | Nightly | daily | macOS tests, iOS builds, app integration tests on macOS and the iOS simulator, Tier 2 platforms, full mutation run, fuzzing, Shadow 1 k, interop matrix, reproducibility check | no; failures become issues |
 | Gate | each phase gate | Shadow 10 k, device-lab report, accessibility study, debt review | gates the phase |
 
 macOS tests and iOS builds run nightly rather than on every pull request, because hosted macOS runners are often unavailable for long stretches. A nightly macOS or iOS failure opens a `quality` issue, which must be fixed before the next release.
+
+Windows tests and the Windows app integration tests are paused: aws-lc-sys must assemble its own source (no prebuilt objects), which needs NASM, and the Windows runners do not install it yet. The jobs and their required checks come back with #322, before the next release.
 
 Required checks are set on `main` so nobody, maintainers included, can merge past a red **(CI)** rule.
 
