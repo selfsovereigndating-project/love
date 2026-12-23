@@ -11,8 +11,15 @@
 #     for confirmed flows), NAT_TCP_S its TCP one; SPK1_KA_S / SPK1_PING_S tune
 #     p2p keep-alives, SPK1_IROH_PING_S / SPK1_IROH_RESTUN_S the patched iroh.
 #     After the window a public peer dials the listener once ("reachable").
+#   lab.sh probe <nat> [max-s]                               natprobe against a known NAT,
+#     with NAT_UDP_S / NAT_TCP_S as above, to check that it finds those timeouts.
+#   lab.sh samenet <stack>                                   listener inside the relay's own
+#     network: the setup check must warn and record "same-network".
 #   NAT types: public full-cone restricted-cone port-restricted symmetric
 set -euo pipefail
+# The lab's public peers sit on routed private addresses, which the real-network
+# setup check would flag; the lab topology is known, so skip that check.
+export SPK1_SETUP_CHECK=${SPK1_SETUP_CHECK:-0}
 
 BIN="${BIN:-/spk/target/release}"
 TYPES=(public full-cone restricted-cone port-restricted symmetric)
@@ -29,6 +36,7 @@ link() {
 down() {
   pkill -f "$BIN/p2p" 2>/dev/null || true
   pkill -f "$BIN/iroh" 2>/dev/null || true
+  pkill -f "$BIN/natprobe" 2>/dev/null || true
   for ns in "${NS[@]}"; do ip netns del "$ns" 2>/dev/null || true; done
   rm -rf "$WORK"
 }
@@ -181,13 +189,7 @@ matrix() {
 idle() {
   local stack=$1 nat=$2 secs=$3 st=/sys/class/net/eth0/statistics
   build "$nat" public
-  if [[ -n ${NAT_UDP_S:-} ]]; then
-    nsx s1-nata sysctl -qw net.netfilter.nf_conntrack_udp_timeout="$NAT_UDP_S" \
-      net.netfilter.nf_conntrack_udp_timeout_stream="$NAT_UDP_S"
-  fi
-  if [[ -n ${NAT_TCP_S:-} ]]; then
-    nsx s1-nata sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_established="$NAT_TCP_S"
-  fi
+  nat_timeouts
   start_relay "$stack"
   nsx s1-a "$BIN/$stack" listen "$WORK/relay" "$WORK/id" >/dev/null 2>&1 &
   sleep 20
@@ -201,10 +203,44 @@ idle() {
   down
 }
 
+# NAT_UDP_S / NAT_TCP_S on NAT a.
+nat_timeouts() {
+  if [[ -n ${NAT_UDP_S:-} ]]; then
+    nsx s1-nata sysctl -qw net.netfilter.nf_conntrack_udp_timeout="$NAT_UDP_S" \
+      net.netfilter.nf_conntrack_udp_timeout_stream="$NAT_UDP_S"
+  fi
+  if [[ -n ${NAT_TCP_S:-} ]]; then
+    nsx s1-nata sysctl -qw net.netfilter.nf_conntrack_tcp_timeout_established="$NAT_TCP_S"
+  fi
+  return 0
+}
+
+probe() {
+  local nat=$1 max=${2:-65}
+  build "$nat" public
+  nat_timeouts
+  nsx s1-relay "$BIN/natprobe" serve 3478 3479 >/dev/null 2>&1 &
+  sleep 1
+  nsx s1-a "$BIN/natprobe" probe "$RELAY" 3478 3479 "lab-$nat-udp${NAT_UDP_S:-default}-tcp${NAT_TCP_S:-default}" "$max" 2>/dev/null
+  down
+}
+
+# The fault of the first real-network pair: the listener on the relay's own
+# network. Prints the listener's setup line; the warning goes to stderr.
+samenet() {
+  local stack=$1
+  build public public
+  start_relay "$stack"
+  SPK1_SETUP_CHECK=1 nsx s1-relay timeout 25 "$BIN/$stack" listen "$WORK/relay" "$WORK/id" | head -1 || true
+  down
+}
+
 case ${1:-} in
   run) shift; run "$@" ;;
   matrix) shift; matrix "$@" ;;
   idle) shift; idle "$@" ;;
+  probe) shift; probe "$@" ;;
+  samenet) shift; samenet "$@" ;;
   down) down ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac

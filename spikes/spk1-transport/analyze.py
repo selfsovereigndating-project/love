@@ -2,6 +2,13 @@
 """Summarise lab.sh output (JSON lines) as Markdown tables for the P0.SPK.1 report.
 
     python3 analyze.py results/matrix.jsonl [results/idle.jsonl]
+    python3 analyze.py --field results/real.jsonl [--nat results/real-nat.jsonl]
+
+In --field mode a run counts only when its setup check passed ("setup": "ok").
+Runs from before the check ("unchecked") and runs where the relay shared a
+network with a peer ("same-network") are listed but left out of the thresholds.
+iroh runs without port mapping (SPK1_IROH_PORTMAP=0) are their own stack,
+"iroh-noportmap", the like-for-like comparison with rust-libp2p.
 """
 import argparse
 import json
@@ -29,7 +36,28 @@ def fmt(v, unit=""):
     return "–" if v is None else f"{v:g}{unit}"
 
 
-FIELD_STACKS = ("iroh", "libp2p")
+FIELD_STACKS = ("iroh", "iroh-noportmap", "libp2p")
+
+
+def field_stack(run):
+    if run["stack"] == "iroh" and run.get("portmap") is False:
+        return "iroh-noportmap"
+    return run["stack"]
+
+
+def setup_of(run):
+    return run.get("setup", "unchecked")
+
+
+def counted(group):
+    return [r for r in group if setup_of(r) == "ok"]
+
+
+def tally(values):
+    c = defaultdict(int)
+    for v in values:
+        c[v] += 1
+    return ", ".join(f"{k} {n}" for k, n in sorted(c.items())) or "–"
 
 
 def field_p95(group):
@@ -40,13 +68,14 @@ def field_p95(group):
 
 def field_report(runs):
     pairs = defaultdict(lambda: {stack: [] for stack in FIELD_STACKS})
+    pairs_seen = set()
     networks = set()
     for i, run in enumerate(runs, 1):
         pair = run["pair"]
         if not re.fullmatch(r"[a-z0-9-]+>[a-z0-9-]+", pair):
             raise ValueError(f"line {i}: expected a directed pair like home-01>mobile-02")
         a, b = pair.split(">")
-        if a == b or run["stack"] not in FIELD_STACKS:
+        if a == b or field_stack(run) not in FIELD_STACKS:
             raise ValueError(f"line {i}: expected distinct networks and iroh or libp2p")
         connected, direct = run["connected"], run["direct"]
         if type(connected) is not bool or type(direct) is not bool or (direct and not connected):
@@ -54,27 +83,35 @@ def field_report(runs):
         ms = run.get("ttfb_ms")
         if ms is not None and (not connected or type(ms) not in (int, float) or not math.isfinite(ms) or ms < 0):
             raise ValueError(f"line {i}: invalid TTFB")
-        networks.update((a, b))
-        pairs[pair][run["stack"]].append(run)
+        pairs[pair][field_stack(run)].append(run)
+        if setup_of(run) == "ok":
+            networks.update((a, b))
+            pairs_seen.add(pair)
 
     complete = len(networks) >= 20 and all(
-        len(group) == 10 for stacks in pairs.values() for group in stacks.values()
+        len(counted(group)) >= 10 for pair in pairs_seen for group in pairs[pair].values()
     )
-    print(f"### Field coverage — {len(networks)} networks, {len(pairs)} directed pairs\n")
-    print("| Pair | Stack | Attempts | Connected | Direct | TTFB p95 |")
-    print("|---|---|---|---|---|---|")
+    print(f"### Field coverage — {len(networks)} networks, {len(pairs_seen)} directed pairs with a valid setup\n")
+    print("| Pair | Stack | Attempts | Setup | Connected | Direct | TTFB p95 | Direct path to | DCUtR |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for pair, stacks in sorted(pairs.items()):
         for stack, group in stacks.items():
-            connected = sum(r["connected"] for r in group)
-            direct = sum(r["direct"] for r in group)
-            print(f"| {pair} | {stack} | {len(group)} | {connected} | {direct} | {fmt(field_p95(group), ' ms')} |")
+            if not group:
+                continue
+            # Every attempt is shown; only "ok" ones count towards the thresholds.
+            ok = group
+            connected = sum(r["connected"] for r in ok)
+            direct = sum(r["direct"] for r in ok)
+            dcutr = tally(r.get("dcutr", "–")[:40] for r in group) if stack == "libp2p" else ""
+            print(f"| {pair} | {stack} | {len(group)} | {tally(setup_of(r) for r in group)} | {connected} | {direct} | "
+                  f"{fmt(field_p95(ok), ' ms')} | {tally(r['path'] for r in ok if r.get('path'))} | {dcutr} |")
     if not complete:
-        print("\nIncomplete comparison. Need ≥20 networks and 10 attempts per stack per directed pair.")
+        print("\nIncomplete comparison. Need ≥20 networks and 10 attempts with a valid setup per stack per directed pair.")
         return False
 
     print("\n### Field thresholds (phone battery still requires a separate measurement)\n")
     for stack in FIELD_STACKS:
-        group = [r for r in runs if r["stack"] == stack]
+        group = counted([r for r in runs if field_stack(r) == stack])
         direct = sum(r["direct"] for r in group)
         p95 = field_p95(group)
         rate_ok = 100 * direct >= 70 * len(group)
@@ -84,18 +121,39 @@ def field_report(runs):
     return True
 
 
+def nat_report(path):
+    rows = [json.loads(line) for line in open(path) if line.startswith("{")]
+    print("\n### NAT mapping per network (natprobe)\n")
+    print("| Network | UDP mapping | Port kept | Public address | UDP alive / dead after | TCP alive / dead after | Errors |")
+    print("|---|---|---|---|---|---|---|")
+    bound = lambda a, d, m: f"{fmt(a, ' s')} / {fmt(d, ' s') if d is not None else f'> {m} s'}"
+    for r in rows:
+        print(f"| {r['network']} | {r['udp_mapping']} | {r['port_preserved']} | {r['public_addr']} | "
+              f"{bound(r['udp_alive_s'], r['udp_dead_s'], r['max_s'])} | {bound(r['tcp_alive_s'], r['tcp_dead_s'], r['max_s'])} | "
+              f"{len(r['errors'])} |")
+    udp = [r["udp_dead_s"] for r in rows if r.get("udp_dead_s") is not None]
+    tcp = [r["tcp_dead_s"] for r in rows if r.get("tcp_dead_s") is not None]
+    if udp:
+        print(f"\nShortest UDP mapping timeout seen: under {min(udp)} s (keep-alives must sit below it).")
+    if tcp:
+        print(f"Shortest TCP mapping timeout seen: under {min(tcp)} s (the iroh relay ping must sit below it).")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs")
     parser.add_argument("idle", nargs="?")
     parser.add_argument("--field", action="store_true")
+    parser.add_argument("--nat", help="natprobe lines (results/real-nat.jsonl), with --field")
     args = parser.parse_args()
     with open(args.runs) as source:
         if args.field:
             if args.idle:
                 parser.error("--field takes just the field JSONL file")
             try:
-                complete = field_report([json.loads(line) for line in source])
+                complete = field_report([json.loads(line) for line in source if line.startswith("{")])
+                if args.nat:
+                    nat_report(args.nat)
             except (KeyError, TypeError, ValueError) as error:
                 parser.error(str(error))
             raise SystemExit(0 if complete else 1)

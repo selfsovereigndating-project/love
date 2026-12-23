@@ -1,6 +1,6 @@
 # P0.SPK.1: rust-libp2p or iroh?
 
-**Status:** lab part done (2026-12-18); the 20 real networks are still to be measured. **Recommendation:** iroh, provisionally, pending those networks. Code, raw results and runbook: [`spikes/spk1-transport`](../../spikes/spk1-transport/README.md).
+**Status:** lab part done (2026-12-18); the 20 real networks are still to be measured (the first pair, 2026-12-21, had a faulty setup and does not count). **Recommendation:** iroh, provisionally, pending those networks. Code, raw results and runbook: [`spikes/spk1-transport`](../../spikes/spk1-transport/README.md).
 
 ## Question and go criterion
 
@@ -119,7 +119,21 @@ The first real-network pair: the dialer on a laptop tethered to a phone's mobile
 - The 8 MiB transfer ran at about 1–2 Mbit/s over the mobile link and often hit the 20 s timeout. That measures the uplink, not the stacks.
 - A further 21 runs were discarded: during them the laptop was on the home network again, or switching networks.
 
-One pair is not the 20 the method asks for, but it is the first real difference between the stacks, and it points the same way as the recommendation below.
+**This pair does not count (2026-12-23).** Its setup was faulty, which makes it the spike's third harness fault:
+- **The fault:** both relays ran on the listener's own home server, behind the same router.
+- **Effect on rust-libp2p:** the relay saw the listener from inside the LAN. Its identify reply therefore gave the listener a private address as its only candidate, and DCUtR offered the dialer LAN addresses that cannot be reached. That alone explains 0 of 10.
+- **Effect on iroh:** it has UPnP/NAT-PMP/PCP port mapping turned on by default, and the router also had port forwards. Either gives the listener a public address without hole punching, a route the libp2p side does not have.
+- **Missing data:** the harness recorded neither the candidates nor the DCUtR outcome, so the explanation cannot be confirmed from these lines.
+
+The raw lines stay in `results/real.jsonl`. `analyze.py --field` lists them as `unchecked` and leaves them out of the thresholds.
+
+### Harness changes for the remaining networks (2026-12-23)
+
+- **Setup check:** each peer records how the relay sees it. `same-network` means a private address or the relay's own address, and marks the run invalid.
+- **Diagnostics:** each run records its address classes, the direct path's class and the DCUtR outcome. It records no addresses.
+- **Like for like:** a third stack, iroh with port mapping off (`SPK1_IROH_PORTMAP=0`), is measured next to iroh as shipped.
+- **NAT timeouts:** `natprobe` measures each network's idle UDP and TCP mapping timeouts and whether its UDP mapping depends on the destination port. In the lab it found the timeouts that were set (see the README).
+- **Volunteers:** `field.sh` runs the relay, listener and dialer sides with one command each. The relay has to run on a separate public host.
 
 ## Recommendation
 
@@ -142,9 +156,9 @@ The decision becomes final only after the real networks; it is drafted as [ADR-0
 
 ## Still to do
 
-- **Real networks:** one pair done (above); run the rest of the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with the runbook in the spike's README, ten dials per network pair. This needs volunteers on those networks.
+- **Real networks:** none valid yet (the first pair had a faulty setup, above). Run the 20 networks of the method (campus eduroam, the major mobile carriers, home routers, hotel and corporate Wi-Fi) with `field.sh`, a relay on a separate public host and ten rounds per network pair. This needs volunteers on those networks.
 - **Battery:** measure idle drain on the reference phones in the device lab, with iroh as shipped and patched (relay ping 60 s, re-probe 300 s); ask upstream for both settings.
-- **NAT timeouts:** record each real network's UDP and TCP mapping timeouts, since the keep-alives have to sit below the shortest ones.
+- **NAT timeouts:** `field.sh` records each real network's UDP and TCP mapping timeouts with `natprobe`, since the keep-alives have to sit below the shortest ones.
 - **ADR:** drafted as [ADR-0009](../adr/0009-transport-stack.md) (proposed); move it to accepted or rejected once the real networks and the battery test are in.
 
 ## Fallback
