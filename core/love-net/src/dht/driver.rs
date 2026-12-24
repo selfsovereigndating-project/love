@@ -39,9 +39,9 @@ use super::{Admit, AsnTable, Contact, Dht, Id, Lookup, Mode, Request, Response, 
 use crate::{EndpointAddr, EndpointId, Listener, composite_key};
 
 /// Longest `dht-request` a DHT stream may carry, in bytes (LP-21-R20).
-pub const MAX_REQUEST: u32 = 16 * 1024;
+pub const MAX_REQUEST: u32 = 16_384;
 /// Longest `dht-response` a DHT stream may carry, in bytes (LP-21-R20).
-pub const MAX_RESPONSE: u32 = 256 * 1024;
+pub const MAX_RESPONSE: u32 = 262_144;
 /// How long a requester waits for an answer, and a server for a request
 /// (LP-21-R8, LP-21-R21).
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);

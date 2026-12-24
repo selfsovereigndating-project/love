@@ -118,6 +118,24 @@ fn bad_ep() -> [u8; 32] {
         .unwrap_or_default()
 }
 
+// spec: LP-21-R20
+#[test]
+fn message_limits_fit_the_largest_messages() {
+    assert_eq!((MAX_REQUEST, MAX_RESPONSE), (16_384, 262_144));
+    let put = Request::Put([0; 32], vec![0; love_proto::dht::MAX_VALUE]).encode();
+    assert!(put.len() <= MAX_REQUEST as usize);
+    let full = Contact {
+        node: [0; 32],
+        ep: [0; 32],
+        addrs: (0..4)
+            .map(|p| SocketAddr::from(([0xfe; 16], 1 + p)))
+            .collect(),
+    };
+    let values = vec![vec![0; love_proto::dht::MAX_VALUE]; love_proto::dht::MAX_VALUES];
+    let get = Response::Values(vec![full; K], values).encode();
+    assert!(get.len() <= MAX_RESPONSE as usize);
+}
+
 #[test]
 fn frames_carry_a_four_byte_length() {
     assert_eq!(frame(&[7, 8, 9]), [0, 0, 0, 3, 7, 8, 9]);
