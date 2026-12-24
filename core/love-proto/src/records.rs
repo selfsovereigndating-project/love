@@ -215,6 +215,144 @@ impl Record for BlobManifest {
     }
 }
 
+/// One request on a DHT stream. `dht-request` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DhtRequest {
+    /// 0 ping, 1 find-node, 2 get, 3 put.
+    pub op: u64,
+    /// Target ID or DHT key: find-node, get and put.
+    pub key: Option<Digest>,
+    /// Put: the signed record to store, 1 to 8192 bytes.
+    pub value: Option<Bytes>,
+}
+
+impl FromValue for DhtRequest {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            op: r.one_of("op", &[0, 1, 2, 3]),
+            key: r.opt("key"),
+            value: r.opt("value"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for DhtRequest {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("op", &self.op)
+            .opt("key", self.key.as_ref())
+            .opt("value", self.value.as_ref())
+            .finish()
+    }
+}
+
+impl Record for DhtRequest {
+    const NAME: &'static str = "dht-request";
+
+    fn sample() -> Self {
+        Self {
+            op: 3,
+            key: Some([7; 32]),
+            value: Some(Bytes(vec![1, 2, 3])),
+        }
+    }
+}
+
+/// The answer to one request. `dht-response` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DhtResponse {
+    /// Find-node and get: closest servers known.
+    pub nodes: Option<Vec<DhtContact>>,
+    /// Get: values stored under the key.
+    pub values: Option<Vec<Bytes>>,
+    /// Put: whether the server stored the value.
+    pub stored: Option<bool>,
+}
+
+impl FromValue for DhtResponse {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            nodes: r.opt("nodes"),
+            values: r.opt("values"),
+            stored: r.opt("stored"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for DhtResponse {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .opt("nodes", self.nodes.as_ref())
+            .opt("values", self.values.as_ref())
+            .opt("stored", self.stored.as_ref())
+            .finish()
+    }
+}
+
+impl Record for DhtResponse {
+    const NAME: &'static str = "dht-response";
+
+    fn sample() -> Self {
+        Self {
+            nodes: Some(vec![DhtContact::sample()]),
+            values: Some(vec![Bytes(vec![1, 2, 3])]),
+            stored: Some(true),
+        }
+    }
+}
+
+/// A server, as a response lists it. `dht-contact` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DhtContact {
+    /// The `node` field.
+    pub node: NodeId,
+    /// LP-20 Ed25519 endpoint key.
+    pub ep: [u8; 32],
+    /// 1 to 4 distinct direct addresses.
+    pub addrs: Vec<SockAddr>,
+}
+
+impl FromValue for DhtContact {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            node: r.req("node"),
+            ep: r.req("ep"),
+            addrs: r.non_empty("addrs"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for DhtContact {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("node", &self.node)
+            .field("ep", &self.ep)
+            .field("addrs", &self.addrs)
+            .finish()
+    }
+}
+
+impl Record for DhtContact {
+    const NAME: &'static str = "dht-contact";
+
+    fn sample() -> Self {
+        Self {
+            node: [7; 32],
+            ep: [7; 32],
+            addrs: vec![Bytes(vec![1, 2, 3])],
+        }
+    }
+}
+
+/// IPv4 (4 bytes) or IPv6 (16 bytes), then a big-endian port. `sock-addr` (LP-21).
+pub type SockAddr = Bytes;
+
 /// Binary multiaddr. `multiaddr` (LP-21).
 pub type Multiaddr = Bytes;
 
@@ -2932,6 +3070,9 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<Proof>(),
         round_trip::<Tombstone>(),
         round_trip::<BlobManifest>(),
+        round_trip::<DhtRequest>(),
+        round_trip::<DhtResponse>(),
+        round_trip::<DhtContact>(),
         round_trip::<EndpointRecord>(),
         round_trip::<BootstrapEntry>(),
         round_trip::<Invite>(),
@@ -2999,6 +3140,9 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (Proof::NAME, Proof::sample().encode()),
         (Tombstone::NAME, Tombstone::sample().encode()),
         (BlobManifest::NAME, BlobManifest::sample().encode()),
+        (DhtRequest::NAME, DhtRequest::sample().encode()),
+        (DhtResponse::NAME, DhtResponse::sample().encode()),
+        (DhtContact::NAME, DhtContact::sample().encode()),
         (EndpointRecord::NAME, EndpointRecord::sample().encode()),
         (BootstrapEntry::NAME, BootstrapEntry::sample().encode()),
         (Invite::NAME, Invite::sample().encode()),
@@ -3069,6 +3213,9 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         Proof::NAME => Some(re_encode::<Proof>(bytes)),
         Tombstone::NAME => Some(re_encode::<Tombstone>(bytes)),
         BlobManifest::NAME => Some(re_encode::<BlobManifest>(bytes)),
+        DhtRequest::NAME => Some(re_encode::<DhtRequest>(bytes)),
+        DhtResponse::NAME => Some(re_encode::<DhtResponse>(bytes)),
+        DhtContact::NAME => Some(re_encode::<DhtContact>(bytes)),
         EndpointRecord::NAME => Some(re_encode::<EndpointRecord>(bytes)),
         BootstrapEntry::NAME => Some(re_encode::<BootstrapEntry>(bytes)),
         Invite::NAME => Some(re_encode::<Invite>(bytes)),
@@ -3134,6 +3281,9 @@ pub const RECORD_NAMES: &[&str] = &[
     Proof::NAME,
     Tombstone::NAME,
     BlobManifest::NAME,
+    DhtRequest::NAME,
+    DhtResponse::NAME,
+    DhtContact::NAME,
     EndpointRecord::NAME,
     BootstrapEntry::NAME,
     Invite::NAME,

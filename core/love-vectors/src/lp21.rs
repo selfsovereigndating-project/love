@@ -1,0 +1,162 @@
+//! LP-21 operations, run against `love_proto::dht`.
+//!
+//! - `dht.node_id`: input `{"key_hex"}`, a canonical `composite-key`;
+//!   output `{"node_hex"}`.
+//! - `dht.key`: input `{"net_hex", "type", "name_hex"}`; output `{"key_hex"}`.
+//! - `dht.distance`: input `{"a_hex", "b_hex"}`; output `{"distance_hex",
+//!   "bucket"}`, the bucket `null` for equal IDs.
+//! - `dht.groups`: input `{"ip"}` and an optional `{"asn"}` from the IP-to-ASN
+//!   table; output `{"exempt": true}`, or `{"exempt": false, "prefix_hex"}`
+//!   with `"asn"` or, without a table entry, `"asn_prefix_hex"`.
+//! - `dht.request`: input `{"request_hex"}`; output `{"op"}` with `"key_hex"`
+//!   and `"value_hex"` where the operation has them.
+//! - `dht.response`: input `{"op", "response_hex"}`; output `{}` for ping,
+//!   `{"nodes"}` for find-node, `{"nodes", "values"}` for get, values as hex strings, and
+//!   `{"stored"}` for put. Each node is `{"node_hex", "ep_hex", "addrs"}`
+//!   with addresses written as `203.0.113.1:443` or `[2001:db8::1]:443`.
+//!
+//! Errors are `malformed` and `invalid` (LP-21 §2.2), or `invalid-input`.
+
+use std::net::IpAddr;
+
+use love_proto::{
+    Record,
+    dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
+    records::CompositeKey,
+};
+use serde_json::{Value, json};
+
+use crate::Registry;
+
+/// Adds the LP-21 operations to `registry`.
+pub fn register(registry: &mut Registry) {
+    registry.register("dht.node_id", node_id);
+    registry.register("dht.key", key);
+    registry.register("dht.distance", distance);
+    registry.register("dht.groups", groups);
+    registry.register("dht.request", request);
+    registry.register("dht.response", response);
+}
+
+const INVALID: &str = "invalid-input";
+
+fn invalid() -> String {
+    INVALID.to_owned()
+}
+
+fn code(e: Error) -> String {
+    match e {
+        Error::Malformed => "malformed",
+        Error::Invalid => "invalid",
+    }
+    .to_owned()
+}
+
+fn text<'a>(input: &'a Value, name: &str) -> Result<&'a str, String> {
+    input.get(name).and_then(Value::as_str).ok_or_else(invalid)
+}
+
+fn bytes(input: &Value, name: &str) -> Result<Vec<u8>, String> {
+    hex::decode(text(input, name)?).map_err(|_| invalid())
+}
+
+fn id(input: &Value, name: &str) -> Result<[u8; 32], String> {
+    <[u8; 32]>::try_from(bytes(input, name)?).map_err(|_| invalid())
+}
+
+fn node_id(input: &Value) -> Result<Value, String> {
+    let key =
+        CompositeKey::decode(&bytes(input, "key_hex")?).map_err(|_| code(Error::Malformed))?;
+    Ok(json!({ "node_hex": hex::encode(dht::node_id(&key)) }))
+}
+
+fn key(input: &Value) -> Result<Value, String> {
+    let k = dht::key(
+        &id(input, "net_hex")?,
+        text(input, "type")?,
+        &bytes(input, "name_hex")?,
+    );
+    Ok(json!({ "key_hex": hex::encode(k) }))
+}
+
+fn distance(input: &Value) -> Result<Value, String> {
+    let (a, b) = (id(input, "a_hex")?, id(input, "b_hex")?);
+    Ok(json!({
+        "distance_hex": hex::encode(dht::distance(&a, &b)),
+        "bucket": dht::bucket(&a, &b),
+    }))
+}
+
+fn groups(input: &Value) -> Result<Value, String> {
+    let ip: IpAddr = text(input, "ip")?.parse().map_err(|_| invalid())?;
+    let asn = match input.get("asn") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(invalid)?,
+        ),
+    };
+    let Some(g) = dht::groups(ip, asn) else {
+        return Ok(json!({ "exempt": true }));
+    };
+    let prefix = match g.prefix {
+        Prefix::V4(p) => hex::encode(p),
+        Prefix::V6(p) => hex::encode(p),
+    };
+    Ok(match g.asn {
+        Asn::Number(n) => json!({ "exempt": false, "prefix_hex": prefix, "asn": n }),
+        Asn::V4(p) => {
+            json!({ "exempt": false, "prefix_hex": prefix, "asn_prefix_hex": hex::encode(p) })
+        }
+        Asn::V6(p) => {
+            json!({ "exempt": false, "prefix_hex": prefix, "asn_prefix_hex": hex::encode(p) })
+        }
+    })
+}
+
+fn request(input: &Value) -> Result<Value, String> {
+    Ok(
+        match Request::decode(&bytes(input, "request_hex")?).map_err(code)? {
+            Request::Ping => json!({ "op": "ping" }),
+            Request::FindNode(k) => json!({ "op": "find-node", "key_hex": hex::encode(k) }),
+            Request::Get(k) => json!({ "op": "get", "key_hex": hex::encode(k) }),
+            Request::Put(k, v) => {
+                json!({ "op": "put", "key_hex": hex::encode(k), "value_hex": hex::encode(v) })
+            }
+        },
+    )
+}
+
+fn contact(c: &Contact) -> Value {
+    json!({
+        "node_hex": hex::encode(c.node),
+        "ep_hex": hex::encode(c.ep),
+        "addrs": c.addrs.iter().map(ToString::to_string).collect::<Vec<_>>(),
+    })
+}
+
+fn nodes(list: &[Contact]) -> Vec<Value> {
+    list.iter().map(contact).collect()
+}
+
+fn response(input: &Value) -> Result<Value, String> {
+    let op = match text(input, "op")? {
+        "ping" => Op::Ping,
+        "find-node" => Op::FindNode,
+        "get" => Op::Get,
+        "put" => Op::Put,
+        _ => return Err(invalid()),
+    };
+    Ok(
+        match Response::decode(op, &bytes(input, "response_hex")?).map_err(code)? {
+            Response::Pong => json!({}),
+            Response::Nodes(list) => json!({ "nodes": nodes(&list) }),
+            Response::Values(list, values) => json!({
+                "nodes": nodes(&list),
+                "values": values.iter().map(hex::encode).collect::<Vec<_>>(),
+            }),
+            Response::Stored(stored) => json!({ "stored": stored }),
+        },
+    )
+}

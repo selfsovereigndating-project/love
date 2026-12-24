@@ -1,5 +1,6 @@
 # cargo-fuzz targets for love-proto (docs/quality.md §2: a fuzz target for
-# every decoder). Run with `cargo +nightly fuzz run decode` from this folder.
+# every decoder). Run with `cargo +nightly fuzz run decode` (or `dht`) from
+# this folder.
 [package]
 name = "love-proto-fuzz"
 version = "0.0.0"
@@ -20,6 +21,13 @@ love-proto = { path = ".." }
 [[bin]]
 name = "decode"
 path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dht"
+path = "fuzz_targets/dht.rs"
 test = false
 doc = false
 bench = false
