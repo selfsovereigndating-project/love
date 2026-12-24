@@ -827,6 +827,21 @@
     },
     {
       "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/response-malformed",
+      "input": {
+        "op": "ping",
+        "response_hex": "80"
+      },
+      "operation": "dht.response",
+      "spec": [
+        "LP-21-R11"
+      ]
+    },
+    {
+      "expected": {
         "error": "invalid",
         "outcome": "reject"
       },
@@ -891,16 +906,17 @@
     },
     {
       "expected": {
-        "error": "malformed",
+        "error": "invalid",
         "outcome": "reject"
       },
-      "id": "LP-21/response-malformed",
+      "id": "LP-21/response-mapped-address",
       "input": {
-        "op": "ping",
-        "response_hex": "80"
+        "op": "find-node",
+        "response_hex": "a1656e6f64657381a362657058200606060606060606060606060606060606060606060606060606060606060606646e6f646558200505050505050505050505050505050505050505050505050505050505050505656164647273815200000000000000000000ffffcb0071010001"
       },
       "operation": "dht.response",
       "spec": [
+        "LP-21-R10",
         "LP-21-R11"
       ]
     }

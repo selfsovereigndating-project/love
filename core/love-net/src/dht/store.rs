@@ -79,6 +79,11 @@ impl Store {
         if a.expires <= now || a.expires - now > MAX_TTL {
             return false;
         }
+        // Drop expired values under every key before the cap can refuse a
+        // value (LP-21-R19).
+        if self.len() >= self.cap {
+            self.expire(now);
+        }
         let total = self.len();
         let items = self.keys.entry(key).or_default();
         let before = items.len();

@@ -2,6 +2,7 @@
 
 use std::{collections::HashMap, net::SocketAddr};
 
+use super::AsnTable;
 use love_proto::{
     dht::{Contact, Groups, Id, K, Prefix, bucket, distance, groups},
     records::NodeId,
@@ -71,14 +72,16 @@ impl Table {
     /// Admit a server that has just answered this node's request over a
     /// direct LP-20 connection that authenticated `node` (LP-21-R4). `from`
     /// is the address the answer came from and becomes the contact's only
-    /// address; `asn` is its origin AS from the node's IP-to-ASN table.
+    /// address, an IPv4-mapped IPv6 address taken as the IPv4 address it
+    /// carries (LP-21-R6); `asn` is the node's IP-to-ASN table.
     pub fn admit(
         &mut self,
         node: NodeId,
         ep: [u8; 32],
         from: SocketAddr,
-        asn: Option<u32>,
+        asn: &dyn AsnTable,
     ) -> Admit {
+        let from = SocketAddr::new(from.ip().to_canonical(), from.port());
         let Some(b) = bucket(&self.own, &node) else {
             return Admit::Refused;
         };
@@ -100,7 +103,7 @@ impl Table {
             old = Some((i, entries[i].clone()));
             self.remove(&node);
         }
-        let groups = groups(from.ip(), asn);
+        let groups = groups(from.ip(), asn.asn(from.ip()));
         if groups.is_some_and(|g| !self.fits(usize::from(b), g)) {
             if let Some((i, entry)) = old {
                 self.restore(usize::from(b), i, entry);

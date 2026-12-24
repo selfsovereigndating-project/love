@@ -1,6 +1,9 @@
 //! LP-21 §2.3: lookups on disjoint paths.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    net::SocketAddr,
+};
 
 use love_proto::{
     dht::{ALPHA, Asn, Contact, Id, K, PATHS, distance, groups},
@@ -38,6 +41,7 @@ pub struct Lookup {
     target: Id,
     paths: Vec<Vec<Candidate>>,
     seen: HashSet<NodeId>,
+    addrs: HashSet<SocketAddr>,
     values: Vec<Vec<u8>>,
     per_group: usize,
 }
@@ -62,13 +66,14 @@ impl Lookup {
             target,
             paths: vec![Vec::new(); paths],
             seen: HashSet::from([*own]),
+            addrs: HashSet::new(),
             values: Vec::new(),
             per_group,
         };
         seeds.sort_by_key(|c| distance(&c.node, &target));
         let mut rank = 0;
         for seed in seeds {
-            if lookup.seen.insert(seed.node) {
+            if lookup.fresh(&seed) {
                 lookup.add(rank % paths, seed, asn);
                 rank += 1;
             }
@@ -76,11 +81,27 @@ impl Lookup {
         lookup
     }
 
+    /// Whether the lookup has seen neither `contact`'s node nor its first
+    /// address, so that one address is dialled once (LP-21-R14). Records both.
+    fn fresh(&mut self, contact: &Contact) -> bool {
+        let addr = contact
+            .addrs
+            .first()
+            .map(|a| SocketAddr::new(a.ip().to_canonical(), a.port()));
+        if self.seen.contains(&contact.node) || addr.is_some_and(|a| self.addrs.contains(&a)) {
+            return false;
+        }
+        self.seen.insert(contact.node);
+        self.addrs.extend(addr);
+        true
+    }
+
     fn add(&mut self, path: usize, contact: Contact, asn: &dyn AsnTable) {
         let group = contact
             .addrs
             .first()
-            .and_then(|a| groups(a.ip(), asn.asn(a.ip())))
+            .map(|a| a.ip().to_canonical())
+            .and_then(|ip| groups(ip, asn.asn(ip)))
             .map(|g| g.asn);
         let distance = distance(&contact.node, &self.target);
         let list = &mut self.paths[path];
@@ -174,7 +195,7 @@ impl Lookup {
         };
         self.paths[path][i].state = State::Answered;
         for contact in nodes {
-            if self.seen.insert(contact.node) {
+            if self.fresh(&contact) {
                 self.add(path, contact, asn);
             }
         }

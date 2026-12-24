@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
 };
 
 use love_proto::dht::{Contact, Id, K, Op, Request, Response};
@@ -32,9 +32,35 @@ fn contact(node: Id, a: [u8; 4]) -> Contact {
     }
 }
 
+/// An IP-to-ASN table that gives every address the same answer.
+struct Fixed(Option<u32>);
+
+impl AsnTable for Fixed {
+    fn asn(&self, _: IpAddr) -> Option<u32> {
+        self.0
+    }
+}
+
+/// An IP-to-ASN table that knows IPv4 only: 20.0.0.0/8 is AS 64500.
+struct V4Only;
+
+impl AsnTable for V4Only {
+    fn asn(&self, ip: IpAddr) -> Option<u32> {
+        match ip {
+            IpAddr::V4(v4) if v4.octets()[0] == 20 => Some(64_500),
+            _ => None,
+        }
+    }
+}
+
+/// `a` as an IPv4-mapped IPv6 address.
+fn mapped(a: [u8; 4]) -> SocketAddr {
+    SocketAddr::from((Ipv4Addr::from(a).to_ipv6_mapped(), 7000))
+}
+
 /// A table the caller fills through `admit`, all with endpoint key 9.
 fn admit(t: &mut Table, node: Id, a: [u8; 4], asn: Option<u32>) -> Admit {
-    t.admit(node, [9; 32], addr(a), asn)
+    t.admit(node, [9; 32], addr(a), &Fixed(asn))
 }
 
 // ------------------------------------------------------------ table
@@ -219,10 +245,29 @@ fn addresses_that_are_not_global_are_exempt() {
     let mut v6 = Table::new(OWN);
     for n in 0..3 {
         let a: SocketAddr = format!("[fe80::{n}]:1").parse().unwrap();
-        assert_eq!(v6.admit(far(n), [9; 32], a, None), Admit::Added);
+        assert_eq!(v6.admit(far(n), [9; 32], a, &NoAsn), Admit::Added);
     }
     assert!(v6.remove(&far(0)));
     assert_eq!(v6.len(), 2);
+}
+
+// spec: LP-21-R6, LP-21-R7
+#[test]
+fn a_mapped_address_counts_as_the_ipv4_address_it_carries() {
+    let mut t = Table::new(OWN);
+    for n in 0..5 {
+        assert_eq!(
+            t.admit(far(n), [9; 32], mapped([20, n, 0, 1]), &V4Only),
+            Admit::Added
+        );
+    }
+    // All five are in AS 64500, so a sixth from it is refused...
+    assert_eq!(
+        t.admit(far(5), [9; 32], mapped([20, 5, 0, 1]), &V4Only),
+        Admit::Refused
+    );
+    // ...and each is kept at its IPv4 address.
+    assert_eq!(t.closest(&far(0), 1), vec![contact(far(0), [20, 0, 0, 1])]);
 }
 
 #[test]
@@ -341,6 +386,18 @@ fn store_has_a_cap_over_all_keys() {
     assert!(s.get(&[1; 32], NOW + 20).is_empty());
     assert!(s.get(&[2; 32], NOW + 20).is_empty());
     assert!(s.is_empty());
+}
+
+// spec: LP-21-R19
+#[test]
+fn expired_values_under_other_keys_free_the_cap() {
+    let mut s = Store::with_cap(2);
+    assert!(s.put(&TestRules, [1; 32], value(1, 0, NOW + 10), NOW));
+    assert!(s.put(&TestRules, [2; 32], value(1, 0, NOW + 10), NOW));
+    // Both expire under keys nobody asks for again: they are dropped, and a
+    // new key fits.
+    assert!(s.put(&TestRules, [3; 32], value(1, 0, NOW + 20), NOW + 10));
+    assert_eq!(s.len(), 1);
 }
 
 // ------------------------------------------------------------ requests
@@ -486,6 +543,42 @@ fn paths_never_share_a_node() {
     assert!(l.requests().is_empty());
 }
 
+// spec: LP-21-R14
+#[test]
+fn a_lookup_dials_each_address_once() {
+    let victim = [60, 0, 0, 1];
+    let at_victim = |d: u8| contact(at(d), victim);
+    let mut l = Lookup::with(&ME, TARGET, vec![cand(9)], &NoAsn, 1, K);
+    // Made-up node IDs at one address, once in IPv4-mapped form: only the
+    // first listed joins.
+    let in_mapped_form = Contact {
+        node: at(4),
+        ep: [9; 32],
+        addrs: vec![mapped(victim)],
+    };
+    assert_eq!(l.requests(), vec![cand(9)]);
+    l.answered(
+        &at(9),
+        vec![at_victim(3), at_victim(2), in_mapped_form, cand(5)],
+        vec![],
+        &NoAsn,
+    );
+    assert_eq!(l.requests(), vec![at_victim(3), cand(5)]);
+    // Among seeds at one address, the closest joins.
+    let seeded = Lookup::with(
+        &ME,
+        TARGET,
+        vec![cand(9), contact(at(8), [20, 0, 0, 1])],
+        &NoAsn,
+        1,
+        K,
+    );
+    assert_eq!(
+        seeded.clone().requests(),
+        vec![contact(at(8), [20, 0, 0, 1])]
+    );
+}
+
 // spec: LP-21-R15
 #[test]
 fn failures_and_the_group_limit_shape_each_path() {
@@ -572,6 +665,22 @@ fn a_candidate_is_dialled_at_its_first_address_only() {
     };
     let mut l = Lookup::with(&ME, TARGET, vec![lan.clone()], &NoAsn, 1, 0);
     assert_eq!(l.requests(), vec![contact(at(2), [192, 168, 0, 1])]);
+}
+
+// spec: LP-21-R6, LP-21-R15
+#[test]
+fn a_mapped_address_is_in_its_ipv4_asn_group_in_a_lookup() {
+    let at_mapped = |d: u8| Contact {
+        node: at(d),
+        ep: [9; 32],
+        addrs: vec![mapped([20, d, 0, 1])],
+    };
+    let seeds = vec![at_mapped(1), at_mapped(2), at_mapped(3), cand(40)];
+    let mut l = Lookup::with(&ME, TARGET, seeds, &V4Only, 1, 2);
+    assert_eq!(l.requests(), vec![at_mapped(1), at_mapped(2)]);
+    // 3 shares AS 64500 with 1 and 2, so it waits and 40 goes next.
+    l.answered(&at(1), vec![], vec![], &V4Only);
+    assert_eq!(l.requests(), vec![cand(40)]);
 }
 
 #[test]
@@ -675,10 +784,8 @@ impl Sim {
                 let mut order = everyone.clone();
                 rng.shuffle(&mut order);
                 for c in order {
-                    let ip = c.addrs[0].ip();
                     // A full bucket's oldest contact always answers its ping.
-                    dht.table_mut()
-                        .admit(c.node, c.ep, c.addrs[0], SimAsn.asn(ip));
+                    dht.table_mut().admit(c.node, c.ep, c.addrs[0], &SimAsn);
                 }
                 (me, dht)
             })
@@ -790,13 +897,9 @@ fn eclipse_succeeds_without_the_diversity_limits() {
         table_prefix: usize::MAX,
     };
     let mut sim = Sim::new(&mut rng, 300, 300, none);
-    let hits = found(&mut sim, 100, super::PATHS, 2);
-    assert!(hits <= 60, "found by {hits} of 100 with disjoint paths");
-    let hits = found(&mut sim, 100, super::PATHS, usize::MAX);
-    assert!(
-        hits <= 10,
-        "found by {hits} of 100 with plain disjoint paths"
-    );
-    let hits = found(&mut sim, 100, 1, usize::MAX);
-    assert!(hits <= 10, "found by {hits} of 100 with plain Kademlia");
+    // LP-21's security considerations quote these counts too.
+    assert_eq!(found(&mut sim, 100, super::PATHS, 2), 50);
+    assert_eq!(found(&mut sim, 100, super::PATHS, usize::MAX), 4);
+    // Plain Kademlia: one path, no limits.
+    assert_eq!(found(&mut sim, 100, 1, usize::MAX), 3);
 }

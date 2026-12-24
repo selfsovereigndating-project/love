@@ -123,6 +123,7 @@ fn vectors() -> Vec<Value> {
         group_vectors(),
         request_vectors(),
         response_vectors(),
+        address_vectors(),
     ]
     .concat()
 }
@@ -328,6 +329,23 @@ fn response_vectors() -> Vec<Value> {
             resp(Response::Values(vec![], vec![vec![1]; 21])),
             R11,
         ),
+        ("response-malformed", "ping", "80".to_owned(), R11),
+    ] {
+        vs.push(vector(
+            name,
+            spec,
+            "dht.response",
+            &json!({"op": op, "response_hex": hex}),
+        ));
+    }
+    vs
+}
+
+/// Responses whose contacts break the address rules of LP-21-R10.
+#[cfg(test)]
+fn address_vectors() -> Vec<Value> {
+    let mut vs = Vec::new();
+    for (name, op, hex, spec) in [
         (
             "response-port-zero",
             "find-node",
@@ -354,7 +372,14 @@ fn response_vectors() -> Vec<Value> {
             nodes_response(vec![raw_contact(vec![vec![203, 0, 113, 1, 0, 1]; 2])]),
             R10,
         ),
-        ("response-malformed", "ping", "80".to_owned(), R11),
+        (
+            "response-mapped-address",
+            "find-node",
+            nodes_response(vec![raw_contact(vec![
+                [&[0; 10][..], &[0xff, 0xff, 203, 0, 113, 1, 0, 1]].concat(),
+            ])]),
+            R10,
+        ),
     ] {
         vs.push(vector(
             name,

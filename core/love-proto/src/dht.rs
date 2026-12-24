@@ -277,7 +277,8 @@ pub fn sock_addr(addr: SocketAddr) -> Vec<u8> {
     out
 }
 
-/// Parses `sock-addr` bytes: 6 or 18 bytes with a port other than 0.
+/// Parses `sock-addr` bytes: 6 or 18 bytes with a port other than 0, and
+/// no IPv4-mapped IPv6 address, so each address has one encoding.
 #[must_use]
 pub fn parse_sock_addr(bytes: &[u8]) -> Option<SocketAddr> {
     let (ip, port) = bytes.split_last_chunk::<2>()?;
@@ -287,7 +288,7 @@ pub fn parse_sock_addr(bytes: &[u8]) -> Option<SocketAddr> {
     } else {
         SocketAddr::from((<[u8; 16]>::try_from(ip).ok()?, port))
     };
-    (port != 0).then_some(addr)
+    (port != 0 && addr.ip().to_canonical() == addr.ip()).then_some(addr)
 }
 
 /// A response that meets LP-21-R11 for the operation it answers.
@@ -544,6 +545,8 @@ mod tests {
         assert_eq!(parse_sock_addr(&[1]), None);
         assert_eq!(parse_sock_addr(&[1, 2, 3, 4, 5]), None);
         assert_eq!(parse_sock_addr(&[0; 17]), None);
+        let mapped: SocketAddr = "[::ffff:203.0.113.1]:443".parse().expect("addr");
+        assert_eq!(parse_sock_addr(&sock_addr(mapped)), None);
     }
 
     // spec: LP-21-R10, LP-21-R11
