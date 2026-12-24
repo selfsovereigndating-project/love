@@ -64,7 +64,7 @@ async fn a_relayed_connection_reports_its_upgrade() {
             Some(PathClass::Ipv6)
         }))
         .chain(stream::iter([Some(PathClass::Relay)]));
-    let got = report(snapshots, Duration::from_secs(5)).await;
+    let got = report(&mut std::pin::pin!(snapshots), Duration::from_secs(5)).await;
     assert_eq!(
         got,
         PathReport {
@@ -79,7 +79,7 @@ async fn a_relayed_connection_reports_its_upgrade() {
 async fn a_connection_that_stays_relayed_reports_at_the_deadline() {
     let start = Instant::now();
     let snapshots = stream::iter([Some(PathClass::Relay)]).chain(stream::pending());
-    let got = report(snapshots, Duration::from_secs(5)).await;
+    let got = report(&mut std::pin::pin!(snapshots), Duration::from_secs(5)).await;
     assert_eq!(start.elapsed(), Duration::from_secs(5));
     assert_eq!(
         got,
@@ -95,7 +95,7 @@ async fn a_connection_that_stays_relayed_reports_at_the_deadline() {
 async fn a_closed_connection_stops_the_watch() {
     let start = Instant::now();
     let got = report(
-        stream::iter([Some(PathClass::Relay)]),
+        &mut stream::iter([Some(PathClass::Relay)]),
         Duration::from_secs(5),
     )
     .await;

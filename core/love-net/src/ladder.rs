@@ -1,7 +1,7 @@
 //! Connectivity ladder for native QUIC (LP-20 §Connectivity): port mapping,
 //! both address families, relay first with an upgrade to a direct path, and
 //! path reports that name a class instead of an address.
-use std::{fmt, future::Future, time::Duration};
+use std::{fmt, time::Duration};
 
 use futures_util::{Stream, StreamExt};
 use iroh::{
@@ -138,22 +138,25 @@ impl fmt::Display for PathReport {
 /// Watch a connection's selected path until it is direct, the connection
 /// closes, or `within` has passed, and report it (LP-20-R8, R9). A
 /// connection that starts direct reports at once.
-pub fn watch(conn: &Connection, within: Duration) -> impl Future<Output = PathReport> + '_ {
-    let selected = conn.paths_stream().map(|paths| {
+pub async fn watch(conn: &Connection, within: Duration) -> PathReport {
+    let mut selected = std::pin::pin!(conn.paths_stream().map(|paths| {
         paths
             .iter()
             .find(iroh::endpoint::Path::is_selected)
             .map(|path| class(path.remote_addr()))
-    });
-    report(selected, within)
+    }));
+    report(&mut selected, within).await
 }
 
-/// The watching logic, over any stream of selected-path snapshots.
-async fn report(selected: impl Stream<Item = Option<PathClass>>, within: Duration) -> PathReport {
+/// The watching logic, over a stream of selected-path snapshots. Not
+/// generic, so the tests' streams exercise the same code as live paths.
+async fn report(
+    selected: &mut (dyn Stream<Item = Option<PathClass>> + Unpin + '_),
+    within: Duration,
+) -> PathReport {
     let start = Instant::now();
     let mut out = PathReport::default();
     let watching = async {
-        let mut selected = std::pin::pin!(selected);
         while let Some(snapshot) = selected.next().await {
             let Some(class) = snapshot else { continue };
             out.first.get_or_insert(class);
