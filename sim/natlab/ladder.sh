@@ -22,7 +22,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PEER="${PEER:-$HERE/peer/target/release/love-natlab-peer}"
 TYPES=(public full-cone restricted-cone port-restricted symmetric)
 NS=(ll-inet ll-relay ll-nata ll-natb ll-a ll-b)
-WORK=/tmp/natlab-ladder
+# Per run, a fresh private directory from mktemp (build): the relay writes
+# the certificate both peers trust there.
+WORK=
 RELAY=198.51.100.10
 
 nsx() { local ns=$1; shift; ip netns exec "$ns" "$@"; }
@@ -34,7 +36,8 @@ link() {
 down() {
   pkill -f "$PEER" 2>/dev/null || true
   for ns in "${NS[@]}"; do ip netns del "$ns" 2>/dev/null || true; done
-  rm -rf "$WORK"
+  [[ -n $WORK ]] && rm -rf "$WORK"
+  WORK=
 }
 
 # lan <idx> <type>: "<client> <router> <prefix>" of side idx.
@@ -142,7 +145,7 @@ EON
 
 build() {
   down
-  mkdir -p "$WORK"
+  WORK=$(mktemp -d /tmp/natlab-ladder.XXXXXX)
   for ns in "${NS[@]}"; do ip netns add "$ns"; nsx "$ns" ip link set lo up; done
   nsx ll-inet ip link add br0 type bridge
   nsx ll-inet ip link set br0 up

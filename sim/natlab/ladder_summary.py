@@ -20,13 +20,16 @@ import sys
 
 # Runs of the characters an address literal is made of; each is tried as an
 # address, and as one with a port after its last colon ("192.0.2.1:443").
-# Brackets, quotes and "%zone" end a run, so "[::1]:443" yields "::1".
+# Brackets, quotes and "%zone" end a run, so "[::1]:443" yields "::1". A run
+# without a digit ("d::" in "std::io") is not taken for an address.
 TOKEN = re.compile(r"[0-9a-f:.]+", re.I)
 
 
 def looks_like_address(text):
     for match in TOKEN.finditer(text):
         token = match.group(0)
+        if not any(c.isdigit() for c in token):
+            continue
         for candidate in (token, token.rsplit(":", 1)[0]):
             try:
                 ipaddress.ip_address(candidate)

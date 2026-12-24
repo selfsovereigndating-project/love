@@ -38,6 +38,7 @@ class ParseTest(unittest.TestCase):
             _, problems = ls.parse([line("public>public", error=f"refused by {address}")])
             self.assertEqual(problems, ["line 1: public>public carries an address"], address)
         self.assertFalse(ls.looks_like_address("12:30:45 and 999.1.1.1 and 1.2.3"))
+        self.assertFalse(ls.looks_like_address("std::io::Error from iroh::endpoint::connect"))
         self.assertFalse(ls.looks_like_address(line("full-cone>symmetric", direct=True, path="ipv6")))
 
     def test_a_partial_matrix_fails(self):
