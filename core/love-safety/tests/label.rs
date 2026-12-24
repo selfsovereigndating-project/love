@@ -148,6 +148,7 @@ fn label_from_current_key_or_device_is_accepted() {
     l.subject = [9; 32];
     labels.accept(&sign(&dev, &l), NOW).unwrap();
     assert_eq!(labels.len(), 2);
+    assert!(!labels.is_empty());
 }
 
 #[test]
