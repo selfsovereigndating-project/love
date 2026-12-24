@@ -70,6 +70,9 @@ of a full bucket, bootstraps from seeds and refreshes idle buckets
 the wire: one connection and one stream per request, pinned by node ID, with
 a 10-second timeout, and `Driver::serve` answers inbound DHT streams (in
 client mode it resets them) for at most `MAX_SERVED` connections at once.
+After answering a node, a server checks it back (LP-21-R21): it pings the
+address the connection came from, at most once an hour per node and for at
+most `MAX_CHECKED` nodes an hour, which admits servers and leaves phones out.
 `Listener::connect_node` and `Listener::accept_any` bind a peer known only by
 node ID, or any peer, because the binding proof now carries the node key.
 `stream` holds the LP-20 protocol-ID and message frames. Every request opens

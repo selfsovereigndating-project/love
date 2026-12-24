@@ -154,6 +154,7 @@ async fn only_a_direct_valid_answer_admits_a_server() {
     // answer came from.
     assert_eq!(d.closest(&OWN, K), vec![direct]);
     assert_eq!(d.len(), 1);
+    assert!(!d.is_empty());
 }
 
 // spec: LP-21-R4
@@ -373,4 +374,38 @@ fn asn_tables_reach_the_driver() {
         })
         .collect();
     assert_eq!(admitted[5], Admit::Refused);
+}
+
+// spec: LP-21-R8, LP-21-R20
+#[test]
+fn limits_are_the_specified_ones() {
+    assert_eq!(MAX_REQUEST, 16_384);
+    assert_eq!(MAX_RESPONSE, 196_608);
+    assert_eq!(REFRESH_AFTER, 3_600);
+}
+
+// spec: LP-21-R21
+#[test]
+fn a_node_is_checked_back_at_most_once_an_hour() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let mut d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(NoRules),
+        clock(&time),
+    );
+    d.max_checked = 2;
+    assert!(d.check_back([1; 32]));
+    assert!(!d.check_back([1; 32]));
+    assert!(d.check_back([2; 32]));
+    // Two remembered: no third until they expire.
+    assert!(!d.check_back([3; 32]));
+    time.store(NOW + REFRESH_AFTER - 1, Ordering::Relaxed);
+    assert!(!d.check_back([1; 32]));
+    time.store(NOW + REFRESH_AFTER, Ordering::Relaxed);
+    assert!(d.check_back([3; 32]));
+    assert!(d.check_back([1; 32]));
+    assert_eq!(MAX_CHECKED, 4096);
 }

@@ -24,6 +24,9 @@ pub const MAX_RESPONSE: u32 = 192 * 1024;
 /// Most connections a server serves at once; it accepts no more until one
 /// ends.
 pub const MAX_SERVED: usize = 256;
+/// Most nodes a server remembers having checked back in the last
+/// [`REFRESH_AFTER`] seconds; it checks back no others until they expire.
+pub const MAX_CHECKED: usize = 4096;
 /// Seconds a bucket goes without a lookup before [`Driver::refresh`] looks
 /// one up in it (LP-21-R8).
 pub const REFRESH_AFTER: u64 = 60 * 60;
@@ -67,6 +70,12 @@ pub struct Driver<W> {
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
+    /// When this server last checked back each node (LP-21-R21).
+    #[cfg(not(target_arch = "wasm32"))]
+    checked: Mutex<std::collections::HashMap<NodeId, u64>>,
+    /// Most nodes in `checked`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) max_checked: usize,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -82,8 +91,8 @@ pub fn in_bucket(own: &Id, b: u8, mut random: Id) -> Id {
     let bit = 0x80u8 >> (b % 8);
     random[..byte].copy_from_slice(&own[..byte]);
     // Bits above `bit` from `own`, `bit` flipped, bits below random.
-    let above = !(bit | (bit - 1));
-    random[byte] = (own[byte] & above) | (!own[byte] & bit) | (random[byte] & (bit - 1));
+    let below = bit - 1;
+    random[byte] = ((own[byte] ^ bit) & !below) | (random[byte] & below);
     random
 }
 
@@ -109,7 +118,26 @@ impl<W: Wire> Driver<W> {
             looked_up: Mutex::new(vec![now; 256]),
             #[cfg(not(target_arch = "wasm32"))]
             max_served: MAX_SERVED,
+            #[cfg(not(target_arch = "wasm32"))]
+            checked: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            max_checked: MAX_CHECKED,
         }
+    }
+
+    /// Whether to check back `node`, which has just sent this server a
+    /// request it answered: not if it was checked back within
+    /// [`REFRESH_AFTER`] seconds, nor while `max_checked` others were.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn check_back(&self, node: NodeId) -> bool {
+        let now = (self.clock)();
+        let mut checked = lock(&self.checked);
+        checked.retain(|_, at| now.saturating_sub(*at) < REFRESH_AFTER);
+        let check = checked.len() < self.max_checked && !checked.contains_key(&node);
+        if check {
+            checked.insert(node, now);
+        }
+        check
     }
 
     fn dht(&self) -> MutexGuard<'_, Dht> {

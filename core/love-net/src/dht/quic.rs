@@ -122,16 +122,30 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         }
     }
 
+    /// Serve one connection's DHT streams. Once it ends, check back a node
+    /// that sent a request this server answered (LP-21-R21): ping it at the
+    /// address the connection came from, which admits it if it answers
+    /// over a direct path (LP-21-R4).
     async fn serve_connection(&self, incoming: iroh::endpoint::Incoming) {
-        let Ok((conn, _)) = self.wire.handshake(incoming, None).await else {
+        let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
         };
+        let contact = Contact {
+            node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
+            ep: *peer.endpoint.as_bytes(),
+            addrs: observed(&conn).into_iter().collect(),
+        };
+        let mut answered = false;
         while let Ok((send, recv)) = conn.accept_bi().await {
-            self.serve_stream(send, recv).await;
+            answered |= self.serve_stream(send, recv).await;
+        }
+        if answered && self.check_back(contact.node) {
+            self.ping(&contact).await;
         }
     }
 
-    async fn serve_stream(&self, mut send: SendStream, mut recv: RecvStream) {
+    /// Answer one stream; returns whether it got an answer.
+    async fn serve_stream(&self, mut send: SendStream, mut recv: RecvStream) -> bool {
         let protocol = self.wire.node.protocol("dht", 1);
         let answer = timeout(REQUEST_TIMEOUT, async {
             let id = stream::read_protocol(&mut recv).await?;
@@ -146,9 +160,11 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             let frame = stream::frame(&response, MAX_RESPONSE).unwrap_or_default();
             drop(send.write_all(&frame).await);
             drop(send.finish());
+            true
         } else {
             drop(send.reset(REFUSED));
             drop(recv.stop(REFUSED));
+            false
         }
     }
 }

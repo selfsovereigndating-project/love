@@ -350,3 +350,62 @@ fn only_ip_paths_are_direct() -> Test {
     assert_eq!(direct(&TransportAddr::Ip(ip)), Some(ip));
     Ok(())
 }
+
+#[test]
+fn the_clock_is_the_system_time() {
+    let system = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    assert!(super::now().abs_diff(system) <= 1);
+}
+
+/// Wait up to five seconds for `done`.
+async fn eventually(done: impl Fn() -> bool) -> bool {
+    for _ in 0..250 {
+        if done() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    done()
+}
+
+// spec: LP-21-R21, LP-21-R4
+#[tokio::test]
+async fn a_server_checks_back_a_server_that_asked_it() -> Test {
+    let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+    let (la, lb, lc) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+        c.listen(RelayMap::empty()).await?,
+    );
+    let (phone, sb, sc) = (
+        dht(&la, Mode::Client),
+        dht(&lb, Mode::Server),
+        dht(&lc, Mode::Server),
+    );
+    let (bob, carol) = (contact(&b, &lb), contact(&c, &lc));
+    let (joined, phone_left_out) = serving(
+        &sb,
+        Box::pin(serving(
+            &sc,
+            serving(&phone, async {
+                // Bob asks Carol; Carol pings him back and admits him.
+                assert!(sb.ping(&carol).await);
+                let joined = eventually(|| sc.len() == 1).await;
+                // A phone that asks is checked back too, but resets the
+                // ping (LP-21-R17), so it never joins.
+                assert!(phone.ping(&carol).await);
+                let phone_checked = eventually(|| !sc.check_back(a.id())).await;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                (joined, phone_checked && sc.len() == 1)
+            }),
+        )),
+    )
+    .await???;
+    assert!(joined && phone_left_out);
+    assert_answered_from(&sc.closest(&[0; 32], 20)[0], &bob, &lb);
+    // Bob was checked back within the hour, so not again.
+    assert!(!sc.check_back(bob.node));
+    Ok(())
+}
