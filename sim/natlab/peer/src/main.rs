@@ -133,7 +133,9 @@ async fn listen(dir: &Path, port_mapping: bool) -> Res<()> {
     // Reachable once the endpoint has picked its home relay and lists it.
     let start = Instant::now();
     while listener.addr().relay_urls().next().is_none() {
-        if start.elapsed() > Duration::from_secs(15) {
+        // iroh picks a home relay after its first network report; a report
+        // that times out is repeated after a pause, so allow for two.
+        if start.elapsed() > Duration::from_secs(45) {
             return Err("relay not reached".into());
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -193,7 +195,7 @@ async fn dial(dir: &Path, run: &mut Run, within: Duration) -> Res<()> {
     let listener = pin(LISTENER)?;
     let (map, options, url) = options(dir, run.port_mapping).await?;
     let endpoint = me.listen_with_options(map, &options).await?;
-    wait_for(&dir.join("listening"), Duration::from_secs(30)).await?;
+    wait_for(&dir.join("listening"), Duration::from_mins(1)).await?;
     // Relay URL only: both sides learn each other's candidates through the
     // relay, as a node does that knows only a peer's endpoint record.
     let addr = EndpointAddr::new(listener.endpoint).with_relay_url(url);

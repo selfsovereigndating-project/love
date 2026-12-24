@@ -172,8 +172,13 @@ run() {
     build "$a" "$b"
     nsx ll-relay "$PEER" relay "$RELAY" "$WORK" >"$WORK/relay.log" 2>&1 &
     nsx ll-b "$PEER" listen "$WORK" "${flag[@]}" >"$WORK/listen.log" 2>&1 &
-    nsx ll-a timeout $((t + 60)) "$PEER" dial "$WORK" "$a>$b" "$t" "${flag[@]}" || \
-      echo "{\"pair\":\"$a>$b\",\"connected\":false,\"error\":\"dialer crashed\"}"
+    out=$(nsx ll-a timeout $((t + 90)) "$PEER" dial "$WORK" "$a>$b" "$t" "${flag[@]}") || \
+      out="{\"pair\":\"$a>$b\",\"connected\":false,\"error\":\"dialer crashed\"}"
+    echo "$out"
+    # A failed run keeps the relay's and the listener's last lines, on stderr.
+    if [[ $out != *'"connected":true'* ]]; then
+      for log in relay listen; do echo "--- $a>$b $log.log" >&2; tail -n 20 "$WORK/$log.log" >&2 || true; done
+    fi
     down
   done
 }
