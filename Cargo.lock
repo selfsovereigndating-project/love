@@ -1768,6 +1768,7 @@ dependencies = [
  "js-sys",
  "love-crypto",
  "love-proto",
+ "noq",
  "rustls",
  "rustls-pki-types",
  "sha1_smol",

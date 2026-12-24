@@ -10,3 +10,8 @@
 path = "app/lib/main.dart"
 reason = "holds only main(), which loads the native Rust library that unit tests (flutter test) do not have; the shell it starts is in lib/src/ and unit-tested"
 covered_by = "app/integration_test/core_test.dart runs main(): in CI on Linux, Windows and the Android emulator, nightly on macOS and the iOS simulator"
+
+[[exclude]]
+path = "core/love-net/examples/webtransport_anchor.rs"
+reason = "the native anchor of the browser end-to-end check: a harness with only main(), run against real browsers, which unit tests cannot start"
+covered_by = "just browser-e2e in the Target (wasm32) CI job: headless Chromium and Firefox open WebTransport to it, and the job checks the sessions it reports"

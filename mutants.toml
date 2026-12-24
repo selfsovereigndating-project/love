@@ -26,7 +26,10 @@ exclude_re = [
 # closing on drop, on failure and on a cancelled dial) and the
 # handshake checks above. WebRTC channel setup needs a browser RTCPeerConnection and is
 # exercised by spikes/browser-tls.
+# The browser end-to-end anchor is a harness that `just browser-e2e` runs
+# in the Target (wasm32) job; no unit test reaches it.
 exclude_globs = [
+  "core/love-net/examples/webtransport_anchor.rs",
   "core/love-net/src/tests.rs",
   "core/love-net/src/dht/tests.rs",
   "core/love-net/src/dht/driver/tests.rs",

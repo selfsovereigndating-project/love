@@ -36,10 +36,14 @@ from the connection they are meant to verify.
   wraps a stream opened some other way. `BrowserByteStream::webrtc` wraps
   an open, ordered, fully reliable RTC data channel. Native dialers cannot
   use either carrier.
-- On native builds, `webtransport_certificate` gives the outer certificate
-  and key an anchor presents for the current week, as a rustls
-  `CertifiedKey`. Its key is public by design; the HTTP/3 server that
-  presents it is P1.NET.9 part 2 (#355).
+- On native builds, `Node::listen_webtransport` serves WebTransport on a
+  UDP address with the derived certificate of the current week
+  (`webtransport_certificate`, whose key is public by design). Its HTTP/3
+  layer is only what a browser needs (LP-20-R24–R26): `next` returns the
+  next session whose carrier is open, with setups running concurrently
+  (at most 64, 15 seconds each), and `WebTransportSession::accept` runs
+  the inner TLS session and binding as acceptor. Call `next` again while
+  a session authenticates.
 - On WebAssembly, `Node::dial_browser` and `Node::accept_browser` require
   an explicitly supplied browser-compatible rustls provider. The provider
   must offer SecP384r1MLKEM1024 and will be restricted to that group. The
@@ -107,7 +111,12 @@ wasm-pack test --node core/love-net
 ```
 
 The JavaScript tests exercise the stream adapter with a simulated data
-channel and the WebTransport opener with a simulated `WebTransport`. The WASM test uses actual WHATWG byte streams in Node to check
+channel and the WebTransport opener with a simulated `WebTransport`.
+`just browser-e2e` builds `examples/webtransport_anchor.rs`, runs it on
+loopback and has headless Chromium and Firefox open the carrier to it
+(`tests/browser_e2e.rs`); with no browser TLS provider yet, the browser
+sends a malformed ClientHello and the check passes when the anchor's
+inner TLS refuses it. The WASM test uses actual WHATWG byte streams in Node to check
 bounded writes, fragmented reads, payload integrity and EOF.
 For the actual RTC data-channel check, serve the `browser/` folder over
 localhost and open `browser-test.html`. It transfers 65,537 ordered bytes
