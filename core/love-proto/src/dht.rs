@@ -426,6 +426,7 @@ mod tests {
         b[31] = 1;
         assert_eq!(bucket(&a, &b), Some(255));
         assert_eq!(distance(&[0xf0; 32], &[0x0f; 32]), [0xff; 32]);
+        assert_eq!(distance(&[0xff; 32], &[0x0f; 32]), [0xf0; 32]);
     }
 
     // spec: LP-21-R6

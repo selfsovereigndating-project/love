@@ -234,6 +234,7 @@ fn store_takes_only_what_the_rules_accept() {
     assert!(!s.put(&TestRules, [1; 32], value(0xff, 1, NOW + 10), NOW));
     assert!(s.is_empty());
     assert!(s.put(&TestRules, [1; 32], value(1, 1, NOW + 10), NOW));
+    assert!(!s.is_empty());
     assert_eq!(s.get(&[1; 32], NOW), vec![value(1, 1, NOW + 10)]);
     assert_eq!(s.get(&[2; 32], NOW), Vec::<Vec<u8>>::new());
     assert_eq!(s.len(), 1);
@@ -424,6 +425,12 @@ fn failures_and_the_group_limit_shape_each_path() {
     // One path, so every seed and answer lands on it.
     let same_asn = |d: u8| contact(at(d), [11, 0, d, 1]);
     let seeds = vec![same_asn(1), same_asn(2), same_asn(3), cand(9)];
+    // 3 is skipped while 1 and 2 hold its group's places: answering 1 sends
+    // the next request to 9.
+    let mut skip = Lookup::with(&ME, TARGET, seeds.clone(), &NoAsn, 1, 2);
+    assert_eq!(skip.requests(), vec![same_asn(1), same_asn(2)]);
+    skip.answered(&at(1), vec![], vec![], &NoAsn);
+    assert_eq!(skip.requests(), vec![cand(9)]);
     let mut l = Lookup::with(&ME, TARGET, seeds, &NoAsn, 1, 2);
     // 1 and 2 share the /16 fallback ASN group with 3, which waits.
     assert_eq!(l.requests(), vec![same_asn(1), same_asn(2)]);

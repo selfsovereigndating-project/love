@@ -84,7 +84,8 @@ impl Lookup {
             .map(|g| g.asn);
         let distance = distance(&contact.node, &self.target);
         let list = &mut self.paths[path];
-        let at = list.partition_point(|c| c.distance < distance);
+        // Distances to one target are distinct for distinct nodes.
+        let (Ok(at) | Err(at)) = list.binary_search_by_key(&distance, |c| c.distance);
         list.insert(
             at,
             Candidate {
