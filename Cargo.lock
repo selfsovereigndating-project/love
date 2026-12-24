@@ -1789,6 +1789,7 @@ version = "0.0.0"
 dependencies = [
  "love-crypto",
  "proptest",
+ "x509-cert",
  "zeroize",
 ]
 

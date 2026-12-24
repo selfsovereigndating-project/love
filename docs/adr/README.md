@@ -14,3 +14,4 @@ One file per decision: `NNNN-short-title.md`, with context, decision and consequ
 | [0008](0008-licensing.md) | 0BSD for code, CC0 for the specification and docs, with a patent pledge | accepted |
 | [0009](0009-transport-stack.md) | iroh as the transport stack, with an interim classical transport identity | proposed |
 | [0010](0010-attested-anonymous-reviewer.md) | An attested anonymous reviewer may count as a person for document reviews | proposed |
+| [0011](0011-browser-carriers.md) | Browser carriers outside the LP-20 key exchange rule, with derived WebTransport certificates | proposed |
