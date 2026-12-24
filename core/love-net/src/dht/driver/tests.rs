@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-use love_proto::dht::{Contact, Id, K, Request, Response, bucket};
+use love_proto::dht::{Contact, Id, K, Prefix, Request, Response, bucket};
 
 use super::*;
 use crate::dht::{Accepted, Mode, NoAsn, NoRules, Rules};
@@ -396,16 +396,46 @@ fn a_node_is_checked_back_at_most_once_an_hour() {
         Box::new(NoRules),
         clock(&time),
     );
-    d.max_checked = 2;
-    assert!(d.check_back([1; 32]));
-    assert!(!d.check_back([1; 32]));
-    assert!(d.check_back([2; 32]));
-    // Two remembered: no third until they expire.
-    assert!(!d.check_back([3; 32]));
+    d.max_checked = 3;
+    d.max_checked_per_prefix = 2;
+    let (p, q) = (
+        Some(Prefix::V4([203, 0, 113])),
+        Some(Prefix::V4([198, 51, 100])),
+    );
+    assert!(d.check_back([1; 32], p));
+    assert!(!d.check_back([1; 32], p));
+    assert!(d.check_back([2; 32], p));
+    // The prefix group has its two: no third from it, one from elsewhere.
+    assert!(!d.check_back([3; 32], p));
+    assert!(d.check_back([3; 32], q));
+    // Three remembered: no fourth until they expire, from anywhere.
+    assert!(!d.check_back([4; 32], None));
     time.store(NOW + REFRESH_AFTER - 1, Ordering::Relaxed);
-    assert!(!d.check_back([1; 32]));
+    assert!(!d.check_back([1; 32], p));
     time.store(NOW + REFRESH_AFTER, Ordering::Relaxed);
-    assert!(d.check_back([3; 32]));
-    assert!(d.check_back([1; 32]));
-    assert_eq!(MAX_CHECKED, 4096);
+    assert!(d.check_back([4; 32], None));
+    assert!(d.check_back([1; 32], p));
+    assert_eq!((MAX_CHECKED, MAX_CHECKED_PER_PREFIX), (4096, 32));
+}
+
+#[test]
+fn a_prefix_group_holds_at_most_its_share_of_connections() {
+    let mut d = driver(Net::default(), Mode::Server);
+    d.max_served_per_prefix = 2;
+    d.max_served_exempt = 1;
+    let p = Some(Prefix::V4([203, 0, 113]));
+    let (a, b) = (d.slot(p), d.slot(p));
+    assert!(a.is_some() && b.is_some());
+    assert!(d.slot(p).is_none());
+    assert!(d.slot(Some(Prefix::V4([198, 51, 100]))).is_some());
+    let lan = d.slot(None);
+    assert!(lan.is_some());
+    assert!(d.slot(None).is_none());
+    drop(a);
+    // The group keeps its other connection, the exempt one its own.
+    assert_eq!(lock(&d.serving).values().sum::<usize>(), 2);
+    assert!(d.slot(p).is_some());
+    drop((b, lan));
+    assert!(lock(&d.serving).is_empty());
+    assert_eq!((MAX_SERVED_PER_PREFIX, MAX_STREAMS), (16, 64));
 }

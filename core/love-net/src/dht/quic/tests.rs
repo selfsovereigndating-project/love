@@ -396,7 +396,7 @@ async fn a_server_checks_back_a_server_that_asked_it() -> Test {
                 // A phone that asks is checked back too, but resets the
                 // ping (LP-21-R17), so it never joins.
                 assert!(phone.ping(&carol).await);
-                let phone_checked = eventually(|| !sc.check_back(a.id())).await;
+                let phone_checked = eventually(|| !sc.check_back(a.id(), None)).await;
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 (joined, phone_checked && sc.len() == 1)
             }),
@@ -406,6 +406,66 @@ async fn a_server_checks_back_a_server_that_asked_it() -> Test {
     assert!(joined && phone_left_out);
     assert_answered_from(&sc.closest(&[0; 32], 20)[0], &bob, &lb);
     // Bob was checked back within the hour, so not again.
-    assert!(!sc.check_back(bob.node));
+    assert!(!sc.check_back(bob.node, None));
     Ok(())
+}
+
+#[tokio::test]
+async fn idle_connections_from_one_group_do_not_hold_the_server() -> Test {
+    let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+    let (la, lb, lc) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+        c.listen(RelayMap::empty()).await?,
+    );
+    let mut server = dht(&lb, Mode::Server);
+    // Loopback is exempt from the prefix groups, which share one share.
+    server.max_served_exempt = 1;
+    server.idle = Duration::from_millis(300);
+    let bob = contact(&b, &lb);
+    let addr = EndpointAddr::new(b.peer().endpoint).with_ip_addr(bob.addrs[0]);
+    let carol = dht(&lc, Mode::Client);
+    let (refused, pong) = serving(&server, async {
+        // An idle connection holds the group's only place, so the server
+        // refuses another, until the idle one times out.
+        let (_held, _) = la.connect_node(addr, &b.id()).await?;
+        let refused = carol.request(&bob, &Request::Ping).await;
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        Ok::<_, Error>((refused, carol.request(&bob, &Request::Ping).await))
+    })
+    .await??;
+    assert!(refused.is_err());
+    assert_eq!(pong, Ok(Response::Pong));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_connection_gets_a_bounded_number_of_answers() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let (la, lb) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+    );
+    let mut server = dht(&lb, Mode::Server);
+    server.max_streams = 1;
+    let bob = contact(&b, &lb);
+    let addr = EndpointAddr::new(b.peer().endpoint).with_ip_addr(bob.addrs[0]);
+    let ping = Request::Ping.encode();
+    let (first, second) = serving(&server, async {
+        let (conn, _) = la.connect_node(addr, &b.id()).await?;
+        let first = la.converse(&conn, &ping).await;
+        Ok::<_, Error>((first, la.converse(&conn, &ping).await))
+    })
+    .await??;
+    assert_eq!(first, Ok(Response::Pong.encode()));
+    assert!(second.is_err());
+    Ok(())
+}
+
+// spec: LP-21-R6
+#[test]
+fn connections_are_grouped_by_prefix() {
+    let public = std::net::IpAddr::from([203, 0, 113, 9]);
+    assert_eq!(super::prefix_of(public), Some(Prefix::V4([203, 0, 113])));
+    assert_eq!(super::prefix_of(Ipv4Addr::LOCALHOST.into()), None);
 }

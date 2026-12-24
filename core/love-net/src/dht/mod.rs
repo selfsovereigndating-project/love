@@ -23,8 +23,8 @@ mod store;
 mod table;
 
 pub use driver::{
-    Answer, Driver, MAX_CHECKED, MAX_REQUEST, MAX_RESPONSE, MAX_SERVED, REFRESH_AFTER, Wire,
-    in_bucket,
+    Answer, Driver, MAX_CHECKED, MAX_CHECKED_PER_PREFIX, MAX_REQUEST, MAX_RESPONSE, MAX_SERVED,
+    MAX_SERVED_PER_PREFIX, MAX_STREAMS, REFRESH_AFTER, Wire, in_bucket,
 };
 pub use lookup::Lookup;
 #[cfg(not(target_arch = "wasm32"))]

@@ -12,11 +12,12 @@ use iroh::{
     EndpointAddr, TransportAddr,
     endpoint::{Connection, RecvStream, SendStream, VarInt},
 };
+use love_proto::dht::Prefix;
 use tokio::time::timeout;
 
 use super::{
     AsnTable, Contact, Mode, Rules,
-    driver::{Answer, Driver, MAX_REQUEST, MAX_RESPONSE, Wire},
+    driver::{Answer, Driver, MAX_REQUEST, MAX_RESPONSE, Slot, Wire},
 };
 use crate::{ClassicalSigner, EndpointId, Error, Listener, stream};
 
@@ -41,6 +42,11 @@ fn observed(conn: &Connection) -> Option<SocketAddr> {
         .iter()
         .filter(iroh::endpoint::Path::is_selected)
         .find_map(|path| direct(path.remote_addr()))
+}
+
+/// The prefix group of `ip` (LP-21-R6), `None` if it is exempt.
+fn prefix_of(ip: std::net::IpAddr) -> Option<Prefix> {
+    love_proto::dht::groups(ip, None).map(|g| g.prefix)
 }
 
 fn now() -> u64 {
@@ -114,7 +120,14 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         loop {
             tokio::select! {
                 incoming = self.wire.incoming(), if served.len() < self.max_served => match incoming {
-                    Ok(incoming) => served.push(self.serve_connection(incoming)),
+                    Ok(incoming) => {
+                        let prefix = direct(&incoming.remote_addr().into()).and_then(|at| prefix_of(at.ip()));
+                        if let Some(slot) = self.slot(prefix) {
+                            served.push(self.serve_connection(incoming, prefix, slot));
+                        } else {
+                            incoming.refuse();
+                        }
+                    }
                     Err(e) => return e,
                 },
                 Some(()) = served.next() => {}
@@ -126,7 +139,12 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
     /// that sent a request this server answered (LP-21-R21): ping it at the
     /// address the connection came from, which admits it if it answers
     /// over a direct path (LP-21-R4).
-    async fn serve_connection(&self, incoming: iroh::endpoint::Incoming) {
+    async fn serve_connection(
+        &self,
+        incoming: iroh::endpoint::Incoming,
+        prefix: Option<Prefix>,
+        slot: Slot<'_>,
+    ) {
         let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
         };
@@ -135,11 +153,20 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             ep: *peer.endpoint.as_bytes(),
             addrs: observed(&conn).into_iter().collect(),
         };
+        // A connection ends after `max_streams` streams or `idle` without
+        // a new one, so that idle connections do not hold the slots.
         let mut answered = false;
-        while let Ok((send, recv)) = conn.accept_bi().await {
+        for _ in 0..self.max_streams {
+            let Ok(Ok((send, recv))) = timeout(self.idle, conn.accept_bi()).await else {
+                break;
+            };
             answered |= self.serve_stream(send, recv).await;
         }
-        if answered && self.check_back(contact.node) {
+        // Let the last answer arrive: the peer closes once it has it.
+        drop(timeout(self.idle, conn.closed()).await);
+        conn.close(VarInt::from_u32(0), b"");
+        drop(slot);
+        if answered && self.check_back(contact.node, prefix) {
             self.ping(&contact).await;
         }
     }
@@ -154,10 +181,10 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
                 .then(|| self.answer(&request))
                 .flatten()
                 .ok_or(Error::Binding)
+                .and_then(|response| stream::frame(&response, MAX_RESPONSE))
         })
         .await;
-        if let Ok(Ok(response)) = answer {
-            let frame = stream::frame(&response, MAX_RESPONSE).unwrap_or_default();
+        if let Ok(Ok(frame)) = answer {
             drop(send.write_all(&frame).await);
             drop(send.finish());
             true

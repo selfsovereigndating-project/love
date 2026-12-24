@@ -121,6 +121,7 @@ async fn options(dir: &Path, port_mapping: bool) -> Res<(RelayMap, Options, Rela
     let options = Options {
         port_mapping,
         relay_roots: Some(vec![CertificateDer::from(der)]),
+        ..Options::default()
     };
     Ok((map, options, url))
 }

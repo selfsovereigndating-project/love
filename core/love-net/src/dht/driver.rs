@@ -10,7 +10,11 @@ use std::{
 };
 
 use futures_util::{StreamExt, stream::FuturesUnordered};
+#[cfg(not(target_arch = "wasm32"))]
+use love_proto::dht::Prefix;
 use love_proto::{dht::bucket, records::NodeId};
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::HashMap;
 
 use super::{Admit, AsnTable, Contact, Dht, Id, Lookup, Mode, Op, Request, Response, Rules};
 use crate::Error;
@@ -27,6 +31,14 @@ pub const MAX_SERVED: usize = 256;
 /// Most nodes a server remembers having checked back in the last
 /// [`REFRESH_AFTER`] seconds; it checks back no others until they expire.
 pub const MAX_CHECKED: usize = 4096;
+/// Most of those nodes from one prefix group (LP-21-R6), so that one
+/// network cannot use up the budget with fresh identities.
+pub const MAX_CHECKED_PER_PREFIX: usize = 32;
+/// Most connections a server serves at once from one prefix group; one
+/// network cannot hold every slot.
+pub const MAX_SERVED_PER_PREFIX: usize = 16;
+/// Most streams a server answers on one connection.
+pub const MAX_STREAMS: usize = 64;
 /// Seconds a bucket goes without a lookup before [`Driver::refresh`] looks
 /// one up in it (LP-21-R8).
 pub const REFRESH_AFTER: u64 = 60 * 60;
@@ -70,16 +82,52 @@ pub struct Driver<W> {
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
-    /// When this server last checked back each node (LP-21-R21).
+    /// When this server last checked back each node, and the node's prefix
+    /// group if it has one (LP-21-R21).
     #[cfg(not(target_arch = "wasm32"))]
-    checked: Mutex<std::collections::HashMap<NodeId, u64>>,
-    /// Most nodes in `checked`.
+    checked: Mutex<HashMap<NodeId, (u64, Option<Prefix>)>>,
+    /// Most nodes in `checked`, and most of one prefix group.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_checked: usize,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) max_checked_per_prefix: usize,
+    /// Connections served now, by prefix group; `None` for addresses exempt
+    /// from the diversity limits.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) serving: Mutex<HashMap<Option<Prefix>, usize>>,
+    /// Most connections served at once from one prefix group, and from
+    /// exempt addresses together.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) max_served_per_prefix: usize,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) max_served_exempt: usize,
+    /// Most streams answered on one connection, and how long a connection
+    /// may stay without a new stream.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) max_streams: usize,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) idle: std::time::Duration,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A connection's place among those a server serves from one prefix group.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct Slot<'a> {
+    serving: &'a Mutex<HashMap<Option<Prefix>, usize>>,
+    prefix: Option<Prefix>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut serving = lock(self.serving);
+        let count = serving.entry(self.prefix).or_default();
+        *count = count.saturating_sub(1);
+        serving.retain(|_, count| *count > 0);
+    }
 }
 
 /// A random ID in bucket `b` of the node `own` (LP-21-R3): it shares the
@@ -122,22 +170,55 @@ impl<W: Wire> Driver<W> {
             checked: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             max_checked: MAX_CHECKED,
+            #[cfg(not(target_arch = "wasm32"))]
+            max_checked_per_prefix: MAX_CHECKED_PER_PREFIX,
+            #[cfg(not(target_arch = "wasm32"))]
+            serving: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            max_served_per_prefix: MAX_SERVED_PER_PREFIX,
+            #[cfg(not(target_arch = "wasm32"))]
+            max_served_exempt: MAX_SERVED,
+            #[cfg(not(target_arch = "wasm32"))]
+            max_streams: MAX_STREAMS,
+            #[cfg(not(target_arch = "wasm32"))]
+            idle: std::time::Duration::from_secs(10),
         }
     }
 
     /// Whether to check back `node`, which has just sent this server a
-    /// request it answered: not if it was checked back within
-    /// [`REFRESH_AFTER`] seconds, nor while `max_checked` others were.
+    /// request it answered from an address of prefix group `prefix`: not
+    /// if it was checked back within [`REFRESH_AFTER`] seconds, nor while
+    /// `max_checked` others were, or `max_checked_per_prefix` others of its
+    /// prefix group.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn check_back(&self, node: NodeId) -> bool {
+    pub(crate) fn check_back(&self, node: NodeId, prefix: Option<Prefix>) -> bool {
         let now = (self.clock)();
         let mut checked = lock(&self.checked);
-        checked.retain(|_, at| now.saturating_sub(*at) < REFRESH_AFTER);
-        let check = checked.len() < self.max_checked && !checked.contains_key(&node);
+        checked.retain(|_, (at, _)| now.saturating_sub(*at) < REFRESH_AFTER);
+        let crowded = prefix.is_some_and(|p| {
+            checked.values().filter(|(_, q)| *q == Some(p)).count() >= self.max_checked_per_prefix
+        });
+        let check = !crowded && checked.len() < self.max_checked && !checked.contains_key(&node);
         if check {
-            checked.insert(node, now);
+            checked.insert(node, (now, prefix));
         }
         check
+    }
+
+    /// Take a serving slot for a connection from `prefix`, or `None` when
+    /// that group already has its most; the slot frees when dropped.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn slot(&self, prefix: Option<Prefix>) -> Option<Slot<'_>> {
+        let most = prefix.map_or(self.max_served_exempt, |_| self.max_served_per_prefix);
+        let mut serving = lock(&self.serving);
+        let count = serving.entry(prefix).or_default();
+        (*count < most).then(|| {
+            *count += 1;
+            Slot {
+                serving: &self.serving,
+                prefix,
+            }
+        })
     }
 
     fn dht(&self) -> MutexGuard<'_, Dht> {
