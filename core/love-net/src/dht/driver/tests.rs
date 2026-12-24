@@ -61,16 +61,14 @@ impl Rules for FirstByte {
 async fn listener(
     node: &'static Node<SoftwareEcdsa>,
 ) -> Result<Listener<'static, SoftwareEcdsa>, Box<dyn Error>> {
-    let builder = Endpoint::builder(Empty)
-        .clear_ip_transports()
-        .bind_addr("127.0.0.1:0")?;
-    Ok(node.listen_with(RelayMap::empty(), builder).await?)
+    let local = SocketAddr::from(([127, 0, 0, 1], 0));
+    Ok(node.listen_on(RelayMap::empty(), local).await?)
 }
 
 /// The DHT of node `n` and its contact.
 async fn driver(n: u8, mode: Mode) -> Result<(Simple, Contact), Box<dyn Error>> {
     let listener = listener(node(n)?).await?;
-    let addrs = listener.endpoint.bound_sockets();
+    let addrs = listener.sockets();
     let driver = Driver::new(listener, mode, Box::new(NoAsn), Box::new(FirstByte));
     let contact = driver.contact(addrs);
     Ok((driver, contact))
@@ -353,7 +351,7 @@ async fn requests_to_a_silent_server_time_out() -> Test {
         let at = Contact {
             node: id_of(quiet_node),
             ep: *quiet_node.secret.public().as_bytes(),
-            addrs: quiet.endpoint.bound_sockets(),
+            addrs: quiet.sockets(),
         };
         let (accepted, conn) = tokio::join!(quiet.accept_any(), client.connection(&at));
         assert!(accepted.is_ok() && conn.is_some());
@@ -541,7 +539,7 @@ async fn bare(n: u8) -> Result<(Listener<'static, SoftwareEcdsa>, Contact), Box<
     let at = Contact {
         node: id_of(node),
         ep: *node.secret.public().as_bytes(),
-        addrs: listener.endpoint.bound_sockets(),
+        addrs: listener.sockets(),
     };
     Ok((listener, at))
 }

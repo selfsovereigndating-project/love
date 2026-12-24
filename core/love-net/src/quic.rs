@@ -31,6 +31,26 @@ impl<C: ClassicalSigner> Node<C> {
         self.listen_with(relays, Endpoint::builder(Empty)).await
     }
 
+    /// Bind a QUIC endpoint at `addr` only, as a server with a known
+    /// address does, using only the supplied relays.
+    ///
+    /// # Errors
+    /// Returns an I/O error when the endpoint cannot bind there.
+    pub async fn listen_on(
+        &self,
+        relays: RelayMap,
+        addr: std::net::SocketAddr,
+    ) -> Result<Listener<'_, C>, Error> {
+        // A socket address always parses, so only binding can fail.
+        let builder = Endpoint::builder(Empty)
+            .clear_ip_transports()
+            .bind_addr(addr)
+            .or(Err(Error::Io));
+        ready(builder)
+            .and_then(|builder| self.listen_with(relays, builder))
+            .await
+    }
+
     pub(super) async fn listen_with(
         &self,
         relays: RelayMap,
@@ -62,6 +82,12 @@ impl<C: ClassicalSigner> Listener<'_, C> {
     #[must_use]
     pub fn addr(&self) -> EndpointAddr {
         self.endpoint.addr()
+    }
+
+    /// The local socket addresses the endpoint is bound to.
+    #[must_use]
+    pub fn sockets(&self) -> Vec<std::net::SocketAddr> {
+        self.endpoint.bound_sockets()
     }
 
     /// Dial a pinned peer using QUIC, with no 0-RTT.

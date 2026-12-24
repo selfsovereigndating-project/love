@@ -1498,3 +1498,24 @@ async fn proof_frames_must_carry_a_pinned_node_profile_key() -> Test {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn quic_listens_on_a_given_address() -> Test {
+    let a = node(1)?;
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+    let listener = a.listen_on(RelayMap::empty(), local).await?;
+    let sockets = listener.sockets();
+    assert_eq!(sockets.len(), 1);
+    assert!(
+        sockets
+            .iter()
+            .all(|s| s.ip() == local.ip() && s.port() != 0)
+    );
+    // An address this host does not have cannot be bound.
+    let foreign = std::net::SocketAddr::from(([192, 0, 2, 1], 7000));
+    assert!(matches!(
+        a.listen_on(RelayMap::empty(), foreign).await,
+        Err(Error::Io)
+    ));
+    Ok(())
+}
