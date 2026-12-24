@@ -13,6 +13,7 @@ hex = "0.4"
 love-discovery = { path = "../love-discovery" }
 love-identity = { path = "../love-identity" }
 love-proto = { path = "../love-proto" }
+love-safety = { path = "../love-safety" }
 love-zk = { path = "../love-zk" }
 serde_json = "1"
 

@@ -1,0 +1,19 @@
+[package]
+name = "love-safety"
+description = "Love trust and safety (LP-60): signed labels, labeler subscriptions and hidden cards."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+love-identity = { path = "../love-identity" }
+love-proto = { path = "../love-proto" }
+
+[dev-dependencies]
+love-crypto = { path = "../love-crypto" }
+
+[lints]
+workspace = true

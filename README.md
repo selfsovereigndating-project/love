@@ -17,7 +17,7 @@ This is the monorepo for the Love Protocol and the Love app: the protocol specif
 | Folder | What lives there |
 |---|---|
 | `spec/` | LP-n documents (Markdown + CDDL) and test vectors (JSON + CBOR hex) |
-| `core/` | Rust workspace: love-proto, love-crypto, love-identity, love-zk, love-net, love-store, love-discovery, love-media, love-mailbox, love-chat, love-call, love-node, love-ffi |
+| `core/` | Rust workspace: love-proto, love-crypto, love-identity, love-zk, love-net, love-store, love-discovery, love-media, love-mailbox, love-chat, love-call, love-safety, love-node, love-ffi |
 | `daemon/` | `loved` (home node and anchor) and `lovectl` (command line) |
 | `gateway/` | Stateless push gateway: APNs, FCM, UnifiedPush |
 | `bindings/` | Generated and hand-written idiomatic layers per language: Swift, Kotlin, Dart, TypeScript, Python, C/C++ |

@@ -1771,6 +1771,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "love-safety"
+version = "0.0.0"
+dependencies = [
+ "love-crypto",
+ "love-identity",
+ "love-proto",
+]
+
+[[package]]
 name = "love-vectors"
 version = "0.0.0"
 dependencies = [
@@ -1779,6 +1788,7 @@ dependencies = [
  "love-discovery",
  "love-identity",
  "love-proto",
+ "love-safety",
  "love-zk",
  "serde_json",
 ]

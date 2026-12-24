@@ -2712,19 +2712,21 @@ impl Record for TurnRequest {
     }
 }
 
-/// Signed by the labeler. `label` (LP-60).
+/// Signed by the labeler; exp at most 90 days ahead. `label` (LP-60).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Label {
     /// The `hdr` field.
     pub hdr: Header,
     /// The `labeler` field.
     pub labeler: Aid,
-    /// Card reference or `N_bind`.
-    pub subject: Bytes,
-    /// The `reason` field.
+    /// AID of a card's signer, or its n-bind (LP-31).
+    pub subject: Digest,
+    /// §3 reason codes.
     pub reason: u64,
-    /// Appeal policy or address.
-    pub appeal: Option<String>,
+    /// Appeal policy or address, 1 to 256 bytes.
+    pub appeal: String,
+    /// 1 appeal received, 2 upheld, 3 reversed.
+    pub status: Option<u64>,
 }
 
 impl FromValue for Label {
@@ -2735,7 +2737,8 @@ impl FromValue for Label {
             labeler: r.req("labeler"),
             subject: r.req("subject"),
             reason: r.req("reason"),
-            appeal: r.opt("appeal"),
+            appeal: r.req("appeal"),
+            status: r.opt("status"),
         };
         r.finish(s)
     }
@@ -2748,7 +2751,8 @@ impl ToValue for Label {
             .field("labeler", &self.labeler)
             .field("subject", &self.subject)
             .field("reason", &self.reason)
-            .opt("appeal", self.appeal.as_ref())
+            .field("appeal", &self.appeal)
+            .opt("status", self.status.as_ref())
             .finish()
     }
 }
@@ -2760,9 +2764,10 @@ impl Record for Label {
         Self {
             hdr: Header::sample(),
             labeler: [7; 32],
-            subject: Bytes(vec![1, 2, 3]),
+            subject: [7; 32],
             reason: 1,
-            appeal: Some("sample".to_owned()),
+            appeal: "sample".to_owned(),
+            status: Some(1),
         }
     }
 }
