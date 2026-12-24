@@ -80,15 +80,15 @@ impl Store {
             return false;
         }
         // Drop expired values under every key before the cap can refuse a
-        // value (LP-21-R19).
+        // value (LP-21-R19). Below the cap, expired values left in the count
+        // cannot make it full.
         if self.len() >= self.cap {
             self.expire(now);
         }
         let total = self.len();
         let items = self.keys.entry(key).or_default();
-        let before = items.len();
         items.retain(|i| i.expires > now);
-        let full = items.len() == MAX_VALUES || total - (before - items.len()) >= self.cap;
+        let full = items.len() == MAX_VALUES || total >= self.cap;
         let item = Item {
             slot: a.slot,
             seq: a.seq,
