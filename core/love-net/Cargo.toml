@@ -1,6 +1,6 @@
 [package]
 name = "love-net"
-description = "Love authenticated transport (LP-20)."
+description = "Love authenticated transport (LP-20) and DHT engine (LP-21)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

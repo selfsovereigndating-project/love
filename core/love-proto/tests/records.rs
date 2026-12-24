@@ -28,8 +28,10 @@ fn decode_named_dispatches_every_record() {
     assert_eq!(decode_named("no-such-record", &[0xa0]), None);
     let stub = CardStub::sample().encode();
     assert_eq!(decode_named("card-stub", &stub), Some(Ok(stub.clone())));
-    for name in RECORD_NAMES {
-        // An empty map is never a valid record: every one has a required field.
+    // A DHT response to a ping is an empty map (LP-21-R11).
+    assert_eq!(decode_named("dht-response", &[0xa0]), Some(Ok(vec![0xa0])));
+    for name in RECORD_NAMES.iter().filter(|&&n| n != "dht-response") {
+        // An empty map is no other record: each has a required field.
         assert!(
             matches!(
                 decode_named(name, &[0xa0]),

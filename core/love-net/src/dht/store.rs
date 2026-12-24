@@ -1,0 +1,106 @@
+//! LP-21 §2.5: the values a server keeps.
+
+use std::collections::HashMap;
+
+use love_proto::dht::{Id, MAX_VALUES};
+
+/// Longest a server keeps a value, in seconds (LP-21-R19).
+const MAX_TTL: u64 = 24 * 60 * 60;
+
+/// What the rules of a record type say about a value they accept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Accepted {
+    /// The value's slot within its key: one value per slot.
+    pub slot: [u8; 32],
+    /// Its sequence number: a higher one replaces the slot's value.
+    pub seq: u64,
+    /// When it expires, in seconds since 1970-01-01T00:00:00Z.
+    pub expires: u64,
+}
+
+/// The DHT storage rules of the record types a server carries (LP-21-R18).
+/// The LP of each record type defines them.
+pub trait Rules {
+    /// Whether `value` may be stored under `key`, and how.
+    fn check(&self, key: &Id, value: &[u8]) -> Option<Accepted>;
+}
+
+/// No record types: every put is refused.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoRules;
+
+impl Rules for NoRules {
+    fn check(&self, _: &Id, _: &[u8]) -> Option<Accepted> {
+        None
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Item {
+    slot: [u8; 32],
+    seq: u64,
+    expires: u64,
+    value: Vec<u8>,
+}
+
+/// Values by key, at most [`MAX_VALUES`] per key and one per slot.
+#[derive(Clone, Debug, Default)]
+pub struct Store {
+    keys: HashMap<Id, Vec<Item>>,
+}
+
+impl Store {
+    /// Store `value` under `key` if `rules` accept it (LP-21-R18,
+    /// LP-21-R19). Returns whether it was stored.
+    pub fn put(&mut self, rules: &dyn Rules, key: Id, value: Vec<u8>, now: u64) -> bool {
+        let Some(a) = rules.check(&key, &value) else {
+            return false;
+        };
+        if a.expires <= now || a.expires - now > MAX_TTL {
+            return false;
+        }
+        let items = self.keys.entry(key).or_default();
+        items.retain(|i| i.expires > now);
+        let item = Item {
+            slot: a.slot,
+            seq: a.seq,
+            expires: a.expires,
+            value,
+        };
+        let full = items.len() == MAX_VALUES;
+        match items.iter_mut().find(|i| i.slot == a.slot) {
+            Some(old) if a.seq > old.seq => *old = item,
+            None if !full => items.push(item),
+            _ => return false,
+        }
+        true
+    }
+
+    /// The unexpired values under `key`.
+    pub fn get(&mut self, key: &Id, now: u64) -> Vec<Vec<u8>> {
+        self.keys.get_mut(key).map_or_else(Vec::new, |items| {
+            items.retain(|i| i.expires > now);
+            items.iter().map(|i| i.value.clone()).collect()
+        })
+    }
+
+    /// Drop every value that has expired (LP-21-R19).
+    pub fn expire(&mut self, now: u64) {
+        self.keys.retain(|_, items| {
+            items.retain(|i| i.expires > now);
+            !items.is_empty()
+        });
+    }
+
+    /// The number of values held.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.keys.values().map(Vec::len).sum()
+    }
+
+    /// Whether the store holds no value.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}

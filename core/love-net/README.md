@@ -27,6 +27,22 @@ from the connection they are meant to verify.
   No browser cryptographic provider has been selected or approved yet.
   Carrier establishment and certificate pinning remain in P1.NET.9 (#125).
 
+## DHT
+
+`love_net::dht` is the LP-21 §2 DHT engine, without I/O, and builds for
+WebAssembly too. `Dht` holds the routing table and, in server mode, the
+record store; `Dht::handle` turns an encoded request into an encoded answer,
+or `None` when the stream must be closed (client mode, invalid request).
+`Dht::lookup` starts a `Lookup`: send the requests `Lookup::requests`
+returns, report each with `answered` or `failed`, and stop at `done`.
+Admit a contact with `Table::admit` only after it answered over a direct,
+authenticated connection, passing the address the answer came from; on
+`Admit::Full`, ping the contact it names and remove it if the ping fails.
+Record types plug in through `Rules`; until NET.4 and DISC.3 add theirs,
+servers store nothing. Without an IP-to-ASN table (`AsnTable`, #343) the
+ASN limits use /16 and /32 prefixes. Running the engine over LP-20 streams
+is P1.NET.2 part 2 (#342).
+
 The platform split leaves native AWS-LC and iroh sockets out of the
 WebAssembly build. It uses browser-backed randomness, wall time and a
 15-second browser timer. The WebRTC adapter bounds queued input and

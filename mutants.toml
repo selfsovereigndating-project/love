@@ -16,10 +16,14 @@ exclude_re = [
   "Node<C>::dial_browser",
   "Node<C>::accept_browser",
 ]
-# love-net's unit tests and helpers, and its wasm32-only browser adapter.
+# love-net's unit tests and helpers (transport and DHT), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
 # (reads, end of stream, bounded writes, shutdown) and the handshake checks
 # above. WebRTC channel setup needs a browser RTCPeerConnection and is
 # exercised by spikes/browser-tls.
-exclude_globs = ["core/love-net/src/tests.rs", "core/love-net/src/browser.rs"]
+exclude_globs = [
+  "core/love-net/src/tests.rs",
+  "core/love-net/src/dht/tests.rs",
+  "core/love-net/src/browser.rs",
+]
 timeout_multiplier = 3.0

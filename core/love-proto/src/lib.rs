@@ -7,6 +7,8 @@
 //!   every non-canonical input (LP-10 §1), so one record has one byte form.
 //! - [`cose`] holds the `COSE_Sign1` and `COSE_Encrypt0` envelopes that sign
 //!   and seal records, with the record type bound in (LP-10 §2, §3).
+//! - [`dht`] holds the LP-21 DHT wire rules: node IDs, keys, distance,
+//!   address groups and the request and response messages.
 //! - [`lifetime`] decides expiry, replacement and tombstones (LP-10 §5).
 //! - [`schema`] holds the traits and readers the generated types use.
 //! - [`records`] holds the Rust types generated from the CDDL in the LPs by
@@ -14,6 +16,7 @@
 
 pub mod codec;
 pub mod cose;
+pub mod dht;
 pub mod lifetime;
 pub mod records;
 pub mod schema;
