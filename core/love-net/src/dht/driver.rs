@@ -139,7 +139,8 @@ fn in_bucket(own: &Id, b: u8, noise: &Id) -> Id {
     let flip = 0x80 >> bit;
     let low = flip - 1;
     let mut id = *own;
-    id[byte] ^= flip ^ ((id[byte] ^ noise[byte]) & low);
+    id[byte] ^= flip;
+    id[byte] ^= (id[byte] ^ noise[byte]) & low;
     id[byte + 1..].copy_from_slice(&noise[byte + 1..]);
     id
 }
