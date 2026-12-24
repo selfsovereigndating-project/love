@@ -270,11 +270,19 @@ async fn clients_answer_nothing_and_stay_out_of_tables() -> Test {
     within(Box::pin(async {
         let (server, server_at) = driver(20, Mode::Server).await?;
         let (client, client_at) = driver(21, Mode::Client).await?;
+        let dialer = listener(node(74)?).await?;
         serving(&[&server, &client], async {
             assert_eq!(client.bootstrap(std::slice::from_ref(&server_at)).await, 1);
             assert!(server.dht().table().is_empty());
             assert!(!server.ping(&client_at).await);
             assert!(server.dht().table().is_empty());
+            // A client refuses a DHT stream on its header, without waiting
+            // for a request.
+            let conn = dial(&dialer, &client_at).await?;
+            let (mut send, mut recv) = conn.open_bi().await?;
+            send.write_all(&client.header).await?;
+            let refused = timeout(Duration::from_secs(2), recv.read_to_end(usize::MAX)).await;
+            assert!(matches!(refused, Ok(Err(_))));
             // The client never checks the server back.
             assert!(lock(&client.checked).is_empty());
             Ok::<_, Box<dyn Error>>(())
