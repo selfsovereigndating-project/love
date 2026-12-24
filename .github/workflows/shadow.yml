@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "47 2 * * *"
   pull_request:
-    paths: ["sim/node/**", "sim/shadow/**", ".github/workflows/shadow.yml"]
+    paths: ["sim/node/**", "sim/shadow/**", "core/love-net/**", "core/love-proto/src/dht.rs", "core/love-proto/src/transport.rs", ".github/workflows/shadow.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,10 +16,23 @@ concurrency:
   cancel-in-progress: true
 jobs:
   shadow:
-    name: Shadow (two simnodes)
+    name: Shadow (${{ matrix.scenario }})
     # Shadow supports Ubuntu 22.04 and 24.04 on x86-64 only.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Two love-simnodes ping each other (P0.QA.4).
+          - scenario: two-nodes
+            workspace: sim/node
+            run: sim/shadow/run.sh
+          # Sybils next to a target cannot hide it from the real DHT driver
+          # (P1.NET.2).
+          - scenario: eclipse
+            workspace: .
+            run: sim/shadow/eclipse.sh
     env:
       SHADOW_VERSION: v3.3.0
     steps:
@@ -43,15 +56,15 @@ jobs:
           key: shadow-${{ env.SHADOW_VERSION }}-ubuntu-24.04
       - run: echo "$HOME/.local/shadow/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with: { workspaces: sim/node }
-      - run: sim/shadow/run.sh
+        with: { workspaces: "${{ matrix.workspace }}" }
+      - run: ${{ matrix.run }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: shadow-data, path: target/shadow }
+        with: { name: "shadow-data-${{ matrix.scenario }}", path: target/shadow }
       - if: failure() && github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue create -R "$GITHUB_REPOSITORY" --label quality \
-            --title "Nightly: Shadow simulation failed ($(date -u +%F))" \
+            --title "Nightly: Shadow ${{ matrix.scenario }} failed ($(date -u +%F))" \
             --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

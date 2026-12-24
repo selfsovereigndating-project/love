@@ -27,6 +27,9 @@ exclude_globs = [
   "core/love-net/src/tests.rs",
   "core/love-net/src/dht/tests.rs",
   "core/love-net/src/dht/driver/tests.rs",
+  # The Shadow DHT node, built only with the `sim` feature and run only
+  # under Shadow (sim/shadow/eclipse.sh).
+  "core/love-net/src/bin/**",
   "core/love-net/src/browser.rs",
 ]
 timeout_multiplier = 3.0

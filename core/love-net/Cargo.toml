@@ -8,6 +8,15 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The Shadow DHT node (sim/shadow/eclipse.sh): `--features sim --bin love-dhtnode`.
+sim = ["tokio/rt"]
+
+[[bin]]
+name = "love-dhtnode"
+path = "src/bin/love-dhtnode.rs"
+required-features = ["sim"]
+
 [dependencies]
 love-crypto = { path = "../love-crypto" }
 love-proto = { path = "../love-proto" }
