@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closeSession, rtcStreams, webTransportStreams } from "./carriers.js";
+import {
+  closeSession,
+  firstStream,
+  openWebTransport,
+  rtcStreams,
+} from "./carriers.js";
 
 class DataChannel extends EventTarget {
   readyState = "open";
@@ -121,12 +126,7 @@ function fakeWebTransport({ ready = true, stream = true } = {}) {
 test("WebTransport pins only the offered hashes and returns the first stream", async () => {
   const sessions = fakeWebTransport();
   const hash = new Uint8Array(32).fill(1);
-  const [readable, writable, transport] = await webTransportStreams(
-    "https://192.0.2.1:443/love/1",
-    [hash],
-  );
-  assert.equal(readable, "readable");
-  assert.equal(writable, "writable");
+  const transport = openWebTransport("https://192.0.2.1:443/love/1", [hash]);
   assert.equal(transport, sessions[0]);
   assert.equal(transport.url, "https://192.0.2.1:443/love/1");
   assert.deepEqual(transport.options, {
@@ -134,16 +134,17 @@ test("WebTransport pins only the offered hashes and returns the first stream", a
     allowPooling: false,
     requireUnreliable: false,
   });
+  assert.deepEqual(await firstStream(transport), ["readable", "writable"]);
   assert.equal(transport.closedCount, 0);
   closeSession(transport);
   closeSession(transport);
   assert.equal(transport.closedCount, 2);
 });
 
-test("a refused session or stream closes the session", async () => {
+test("a refused session or stream rejects", async () => {
   for (const options of [{ ready: false }, { stream: false }]) {
-    const sessions = fakeWebTransport(options);
-    await assert.rejects(webTransportStreams("https://192.0.2.1:443/love/1", []));
-    assert.equal(sessions[0].closedCount, 1);
+    fakeWebTransport(options);
+    const transport = openWebTransport("https://192.0.2.1:443/love/1", []);
+    await assert.rejects(firstStream(transport));
   }
 });

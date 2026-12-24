@@ -123,9 +123,10 @@ export function rtcStreams(channel) {
 }
 
 // Open a WebTransport session to an anchor at an IP address, accepting only
-// the derived outer certificates whose hashes LP-20-R21 offers, then its
-// first bidirectional stream (LP-20-R22). Nothing else is opened or sent.
-export async function webTransportStreams(url, hashes) {
+// the derived outer certificates whose hashes LP-20-R21 offers. The caller
+// owns the session from here on and closes it on every failure, cancellation
+// included (LP-20-R22).
+export function openWebTransport(url, hashes) {
   const transport = new WebTransport(url, {
     serverCertificateHashes: hashes.map((value) => ({
       algorithm: "sha-256",
@@ -136,14 +137,15 @@ export async function webTransportStreams(url, hashes) {
   });
   // The session's end is reported through the byte streams.
   transport.closed.catch(() => {});
-  try {
-    await transport.ready;
-    const stream = await transport.createBidirectionalStream();
-    return [stream.readable, stream.writable, transport];
-  } catch (error) {
-    closeSession(transport);
-    throw error;
-  }
+  return transport;
+}
+
+// The session's first bidirectional stream, the carrier of LP-20-R22.
+// Nothing else is opened or sent.
+export async function firstStream(transport) {
+  await transport.ready;
+  const stream = await transport.createBidirectionalStream();
+  return [stream.readable, stream.writable];
 }
 
 export function closeSession(transport) {

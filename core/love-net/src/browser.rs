@@ -25,8 +25,10 @@ const MAX_CHUNK: usize = 16 * 1024;
 extern "C" {
     #[wasm_bindgen(catch, js_name = rtcStreams)]
     fn rtc_streams(channel: &RtcDataChannel) -> Result<Array, JsValue>;
-    #[wasm_bindgen(catch, js_name = webTransportStreams)]
-    fn web_transport_streams(url: &str, hashes: &Array) -> Result<Promise, JsValue>;
+    #[wasm_bindgen(catch, js_name = openWebTransport)]
+    fn open_web_transport(url: &str, hashes: &Array) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = firstStream)]
+    fn first_stream(transport: &JsValue) -> Result<Promise, JsValue>;
     #[wasm_bindgen(js_name = closeSession)]
     fn close_session(transport: &JsValue);
 }
@@ -94,29 +96,21 @@ impl BrowserByteStream {
         if hashes.length() == 0 {
             return Err(Error::Carrier);
         }
-        let opened = web_transport_streams(&url, &hashes).map_err(|_| Error::Io)?;
-        let streams: Array = JsFuture::from(opened)
+        // The guard closes the session on every early return, and when the
+        // caller drops this future before the stream opens.
+        let transport = open_web_transport(&url, &hashes).map_err(|_| Error::Io)?;
+        let mut session = Session(Some(transport.clone()));
+        let pending = first_stream(&transport).map_err(|_| Error::Io)?;
+        let streams: Array = JsFuture::from(pending)
             .await
             .map_err(|_| Error::Io)?
             .dyn_into()
             .map_err(|_| Error::Carrier)?;
-        let session = streams.get(2);
-        let carrier = streams
-            .get(0)
-            .dyn_into()
-            .and_then(|readable| Ok((readable, streams.get(1).dyn_into()?)))
-            .map_err(|_| Error::Carrier)
-            .and_then(|(readable, writable)| Self::new(readable, writable, Carrier::WebTransport));
-        match carrier {
-            Ok(mut io) => {
-                io.session = Some(session);
-                Ok(io)
-            }
-            Err(error) => {
-                close_session(&session);
-                Err(error)
-            }
-        }
+        let readable = streams.get(0).dyn_into().map_err(|_| Error::Carrier)?;
+        let writable = streams.get(1).dyn_into().map_err(|_| Error::Carrier)?;
+        let mut io = Self::new(readable, writable, Carrier::WebTransport)?;
+        io.session = session.0.take();
+        Ok(io)
     }
 
     /// Take ownership of an established, reliable, ordered RTC data channel.
@@ -195,10 +189,19 @@ impl Drop for BrowserByteStream {
         spawn_local(async move {
             let _ = JsFuture::from(abort).await;
         });
-        if let Some(session) = self.session.take() {
+        drop(Session(self.session.take()));
+        // IntoAsyncRead cancels its underlying reader when dropped.
+    }
+}
+
+/// A WebTransport session that is closed when dropped unless taken.
+struct Session(Option<JsValue>);
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(session) = self.0.take() {
             close_session(&session);
         }
-        // IntoAsyncRead cancels its underlying reader when dropped.
     }
 }
 
@@ -289,9 +292,11 @@ mod tests {
                     record.url = url;
                     record.options = options;
                     this.closed = new Promise(() => {});
-                    this.ready = Promise.resolve().then(() => {
-                        if (mode === "refuse") throw new Error("opening handshake failed");
-                    });
+                    this.ready = mode === "pending"
+                        ? new Promise(() => {})
+                        : Promise.resolve().then(() => {
+                            if (mode === "refuse") throw new Error("opening handshake failed");
+                        });
                 }
                 async createBidirectionalStream() {
                     record.streams += 1;
@@ -401,6 +406,11 @@ mod tests {
             assert_eq!(result.err(), Some(error));
             assert_eq!(field(&record, "closed"), true);
         }
+        // A dial dropped before the session is ready closes it.
+        let record = fake_web_transport("pending");
+        let dial = BrowserByteStream::connect_webtransport(addr, endpoint);
+        assert!(futures_util::FutureExt::now_or_never(dial).is_none());
+        assert_eq!(field(&record, "closed"), true);
         let record = fake_web_transport("open");
         let late = BrowserByteStream::connect_webtransport_at(addr, endpoint, u64::MAX).await;
         assert_eq!(late.err(), Some(Error::Carrier));

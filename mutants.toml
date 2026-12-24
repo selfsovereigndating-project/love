@@ -20,7 +20,8 @@ exclude_re = [
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
 # (reads, end of stream, bounded writes, shutdown), the WebTransport opener
 # against a simulated WebTransport (URL, offered hashes, first stream,
-# closing on drop and on failure) and the handshake checks above. WebRTC channel setup needs a browser RTCPeerConnection and is
+# closing on drop, on failure and on a cancelled dial) and the
+# handshake checks above. WebRTC channel setup needs a browser RTCPeerConnection and is
 # exercised by spikes/browser-tls.
 exclude_globs = [
   "core/love-net/src/tests.rs",
