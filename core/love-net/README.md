@@ -9,6 +9,8 @@ from the connection they are meant to verify.
 - For native QUIC call `Node::listen` with the network's relay map. Use the
   resulting listener to connect or accept. An empty map disables relays.
   The connection becomes available after the proof exchange on stream 0.
+  Each proof frame carries the signer's node key; a dialer pins it by key
+  (`connect`) or by node ID (`connect_node`).
 - `Node::listen_with_options` takes the connectivity settings of
   [LP-20 §Connectivity](../../spec/LP-20.md#connectivity). Port mapping
   (PCP, NAT-PMP, UPnP IGD) is on by default and runs whenever a relay is
@@ -61,8 +63,16 @@ authenticated connection, passing the address the answer came from; on
 `Admit::Full`, ping the contact it names and remove it if the ping fails.
 Record types plug in through `Rules`; until NET.4 and DISC.3 add theirs,
 servers store nothing. Without an IP-to-ASN table (`AsnTable`, #343) the
-ASN limits use /16 and /32 prefixes. Running the engine over LP-20 streams
-is P1.NET.2 part 2 (#342).
+ASN limits use /16 and /32 prefixes.
+
+On native builds `dht::Driver` runs the engine over a QUIC `Listener`
+(LP-21 §2.6): `serve` answers DHT streams from any node until the endpoint
+closes, and checks back nodes that connect (LP-21-R22); `bootstrap`,
+`find_node`, `get`, `put` and `ping` send requests with a 10-second
+deadline, admitting servers that answered over a direct path; `refresh`
+looks up buckets idle for an hour. Connections to contacts pin the node by
+ID (`Listener::connect_node`); a server accepts unpinned nodes with
+`Listener::accept_any`, which returns the node key the peer proved.
 
 The platform split leaves native AWS-LC and iroh sockets out of the
 WebAssembly build. It uses browser-backed randomness, wall time and a

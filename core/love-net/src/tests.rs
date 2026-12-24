@@ -22,6 +22,11 @@ fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
     )?)
 }
 
+/// A proof frame body: `node`'s key and the `COSE_Sign1` `signed`.
+fn framed(node: &Node<SoftwareEcdsa>, signed: &[u8]) -> Vec<u8> {
+    proof(&composite_key(&node.signing.public_key()), signed)
+}
+
 #[tokio::test]
 async fn authenticated_streams() -> Test {
     let (a, b) = (node(1)?, node(2)?);
@@ -186,23 +191,28 @@ async fn rejects_replay_reflection_and_bad_lengths() -> Test {
         };
         for (old, role) in [(0, Side::Dialer), (1, Side::Acceptor)] {
             let payload = channel(old).payload(role, alice.endpoint);
-            let signed = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+            let signed = framed(&a, &cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?);
             let (mut x, mut y) = duplex(8192);
             x.write_u16(u16::try_from(signed.len())?).await?;
             x.write_all(&signed).await?;
             assert_eq!(
-                b.bind(&mut y, channel(1), Side::Acceptor, &alice).await,
+                b.bind(&mut y, channel(1), Side::Acceptor, (&alice).into())
+                    .await,
                 Err(Error::Binding)
             );
         }
         // spec: LP-20-R3. A valid proof for this session on another network fails.
         let payload = channel(1).payload(Side::Dialer, alice.endpoint);
-        let signed = cose::sign_payload(&a.signing, &[0xee; 32], TYPE, &payload)?;
+        let signed = framed(
+            &a,
+            &cose::sign_payload(&a.signing, &[0xee; 32], TYPE, &payload)?,
+        );
         let (mut x, mut y) = duplex(8192);
         x.write_u16(u16::try_from(signed.len())?).await?;
         x.write_all(&signed).await?;
         assert_eq!(
-            b.bind(&mut y, channel(1), Side::Acceptor, &alice).await,
+            b.bind(&mut y, channel(1), Side::Acceptor, (&alice).into())
+                .await,
             Err(Error::Binding)
         );
         // spec: LP-20-R4
@@ -210,7 +220,8 @@ async fn rejects_replay_reflection_and_bad_lengths() -> Test {
             let (mut x, mut y) = duplex(2);
             x.write_u16(len).await?;
             assert_eq!(
-                b.bind(&mut y, channel(1), Side::Acceptor, &alice).await,
+                b.bind(&mut y, channel(1), Side::Acceptor, (&alice).into())
+                    .await,
                 Err(Error::Binding)
             );
         }
@@ -318,8 +329,13 @@ async fn quic_tls_exporter_and_binding() -> Test {
         };
         let (mut send, mut receive) = duplex(512);
         let (left, right) = tokio::join!(
-            a.bind(&mut send, channel(&client)?, Side::Dialer, &bob),
-            b.bind(&mut receive, channel(&server)?, Side::Acceptor, &alice)
+            a.bind(&mut send, channel(&client)?, Side::Dialer, (&bob).into()),
+            b.bind(
+                &mut receive,
+                channel(&server)?,
+                Side::Acceptor,
+                (&alice).into()
+            )
         );
         left?;
         right?;
@@ -354,15 +370,16 @@ async fn bad_proof_gets_no_reply() -> Test {
         exporter: [3; 32],
     };
     let payload = channel.payload(Side::Dialer, a.peer().endpoint);
-    let mut signed = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
-    let len = u16::try_from(signed.len())?;
-    let last = signed.last_mut().ok_or(Error::Binding)?;
+    let mut sign1 = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+    let last = sign1.last_mut().ok_or(Error::Binding)?;
     *last ^= 1;
+    let signed = framed(&a, &sign1);
+    let len = u16::try_from(signed.len())?;
     let (mut client, mut server) = duplex(8192);
     client.write_u16(len).await?;
     client.write_all(&signed).await?;
     assert_eq!(
-        b.bind(&mut server, channel, Side::Acceptor, &a.peer())
+        b.bind(&mut server, channel, Side::Acceptor, (&a.peer()).into())
             .await,
         Err(Error::Binding)
     );
@@ -726,7 +743,7 @@ async fn binding_refuses_own_endpoint_and_other_node_profiles() -> Test {
         let (mut x, _y) = duplex(64);
         let own = a.peer();
         assert_eq!(
-            a.bind(&mut x, channel(), Side::Dialer, &own).await,
+            a.bind(&mut x, channel(), Side::Dialer, (&own).into()).await,
             Err(Error::Binding)
         );
         let device = CompositeSigningKey::new(
@@ -739,7 +756,8 @@ async fn binding_refuses_own_endpoint_and_other_node_profiles() -> Test {
             node: device.public_key(),
         };
         assert_eq!(
-            a.bind(&mut x, channel(), Side::Acceptor, &other).await,
+            a.bind(&mut x, channel(), Side::Acceptor, (&other).into())
+                .await,
             Err(Error::Binding)
         );
         Ok(())
@@ -1123,7 +1141,9 @@ async fn binding_reports_refusing_signers_and_failed_carriers() -> Test {
     let bob = node(2)?.peer();
     let (mut x, _y) = duplex(8192);
     assert_eq!(
-        refusing.bind(&mut x, channel(), Side::Dialer, &bob).await,
+        refusing
+            .bind(&mut x, channel(), Side::Dialer, (&bob).into())
+            .await,
         Err(Error::Binding)
     );
 
@@ -1132,14 +1152,15 @@ async fn binding_reports_refusing_signers_and_failed_carriers() -> Test {
     let (mut x, y) = duplex(64);
     drop(y);
     assert_eq!(
-        a.bind(&mut x, channel(), Side::Dialer, &bob).await,
+        a.bind(&mut x, channel(), Side::Dialer, (&bob).into()).await,
         Err(Error::Io)
     );
     // The dialer is gone before it sends anything.
     let (mut x, y) = duplex(64);
     drop(y);
     assert_eq!(
-        a.bind(&mut x, channel(), Side::Acceptor, &bob).await,
+        a.bind(&mut x, channel(), Side::Acceptor, (&bob).into())
+            .await,
         Err(Error::Io)
     );
     // A length without the proof it announces.
@@ -1147,7 +1168,8 @@ async fn binding_reports_refusing_signers_and_failed_carriers() -> Test {
     y.write_all(&[0, 10]).await?;
     y.shutdown().await?;
     assert_eq!(
-        a.bind(&mut x, channel(), Side::Acceptor, &bob).await,
+        a.bind(&mut x, channel(), Side::Acceptor, (&bob).into())
+            .await,
         Err(Error::Io)
     );
     Ok(())
@@ -1366,5 +1388,113 @@ async fn inner_tls_never_offers_early_data_or_tickets() -> Test {
     };
     assert_eq!(session.get_ref().1.tls13_tickets_received(), 0);
     assert!(!session.get_ref().1.is_early_data_accepted());
+    Ok(())
+}
+
+fn id(node: &Node<SoftwareEcdsa>) -> NodeId {
+    node_id(&composite_key(&node.signing.public_key()))
+}
+
+// spec: LP-20-R4
+#[tokio::test]
+async fn quic_pins_a_node_by_id_and_accepts_any_node() -> Test {
+    within(Box::pin(async move {
+        let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+        let client = a.listen(RelayMap::empty()).await?;
+        let server = b.listen(RelayMap::empty()).await?;
+        let (b_id, c_id) = (id(&b), id(&c));
+        let (dialed, accepted) = tokio::join!(
+            client.connect_node(server.addr(), &b_id),
+            server.accept_any()
+        );
+        assert_eq!(dialed?.remote_id(), b.peer().endpoint);
+        let (conn, key) = accepted?;
+        assert_eq!(key, a.peer().node);
+        assert_eq!(conn.remote_id(), a.peer().endpoint);
+        // Another node's ID at the right endpoint fails the binding.
+        let (dialed, accepted) = tokio::join!(
+            client.connect_node(server.addr(), &c_id),
+            server.accept_any()
+        );
+        assert!(matches!(dialed, Err(Error::Binding)));
+        // The dialer's own proof was valid, so the acceptor took it.
+        assert!(accepted.is_ok());
+        Ok(())
+    }))
+    .await?
+}
+
+/// Run an acceptor's binding against a dialer that sends `frame`.
+async fn refused(target: Target<'_>, frame: &[u8]) -> Result<Error, Box<dyn std::error::Error>> {
+    let b = node(2)?;
+    let (mut x, mut y) = duplex(16_384);
+    x.write_u16(u16::try_from(frame.len())?).await?;
+    x.write_all(frame).await?;
+    match b.bind(&mut y, channel(), Side::Acceptor, target).await {
+        Ok(_) => Err("accepted".into()),
+        Err(e) => Ok(e),
+    }
+}
+
+// spec: LP-20-R4
+#[tokio::test]
+async fn proof_frames_must_carry_a_pinned_node_profile_key() -> Test {
+    let (a, c) = (node(1)?, node(3)?);
+    let alice = a.peer();
+    let payload = channel().payload(Side::Dialer, alice.endpoint);
+    let sign1 = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+    let any = Target {
+        endpoint: alice.endpoint,
+        pin: Pin::Any,
+    };
+    // The proof verifies, and any key is welcome: accepted.
+    let (mut x, mut y) = duplex(16_384);
+    let frame = framed(&a, &sign1);
+    x.write_u16(u16::try_from(frame.len())?).await?;
+    x.write_all(&frame).await?;
+    assert_eq!(
+        node(2)?.bind(&mut y, channel(), Side::Acceptor, any).await,
+        Ok(alice.node.clone())
+    );
+    // Not a frame body.
+    assert_eq!(refused(any, &sign1).await?, Error::Binding);
+    // A key of another profile.
+    let device = CompositeSigningKey::new(
+        CompositeAlg::MlDsa65P256,
+        MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, &[5; 32]),
+        SoftwareEcdsa::from_scalar(Curve::P256, &[5; 32])?,
+    )?;
+    let other = proof(&composite_key(&device.public_key()), &sign1);
+    assert_eq!(refused(any, &other).await?, Error::Binding);
+    // A key of the right profile but the wrong length.
+    let mut short = composite_key(&alice.node);
+    short.pk.0.pop();
+    assert_eq!(refused(any, &proof(&short, &sign1)).await?, Error::Binding);
+    // The proof under another node's key, which the pin does not admit.
+    let a_id = id(&a);
+    let pinned = Target {
+        endpoint: alice.endpoint,
+        pin: Pin::Id(&a_id),
+    };
+    let c_sign1 = cose::sign_payload(&c.signing, &c.net, TYPE, &payload)?;
+    assert_eq!(
+        refused(pinned, &framed(&c, &c_sign1)).await?,
+        Error::Binding
+    );
+    let key_pin = Target::from(&alice);
+    assert_eq!(
+        refused(key_pin, &framed(&c, &c_sign1)).await?,
+        Error::Binding
+    );
+    // Its own key and proof, with a node ID pin: accepted.
+    let (mut x, mut y) = duplex(16_384);
+    x.write_u16(u16::try_from(frame.len())?).await?;
+    x.write_all(&frame).await?;
+    assert!(
+        node(2)?
+            .bind(&mut y, channel(), Side::Acceptor, pinned)
+            .await
+            .is_ok()
+    );
     Ok(())
 }

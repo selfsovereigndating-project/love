@@ -1,5 +1,10 @@
-//! LP-20 transport identifiers and the canonical COSE binding payload.
-use crate::{Value, encode, records::NetworkId};
+//! LP-20 transport identifiers, the canonical COSE binding payload, the
+//! binding proof frame and the protocol-ID header of application streams.
+use crate::{
+    Value, decode, encode,
+    records::{CompositeKey, NetworkId},
+    schema::{FromValue, ToValue},
+};
 
 /// Network selected by the local genesis policy (LP-33).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +27,13 @@ impl Network {
     /// Protocol ID sent as the only ALPN offer.
     #[must_use]
     pub fn alpn(self) -> Vec<u8> {
+        self.protocol("transport", 1)
+    }
+
+    /// The protocol ID `/love/<name>/<major>` on mainnet or
+    /// `/love-<net>/<name>/<major>` elsewhere (LP-20-R2, LP-20-R10).
+    #[must_use]
+    pub fn protocol(self, name: &str, major: u32) -> Vec<u8> {
         use std::fmt::Write as _;
         let mut id = String::from("/love");
         if let Self::Other(hash) = self {
@@ -30,8 +42,19 @@ impl Network {
                 let _ = write!(id, "{byte:02x}");
             }
         }
-        id.push_str("/transport/1");
+        let _ = write!(id, "/{name}/{major}");
         id.into_bytes()
+    }
+
+    /// The header that opens an application stream of protocol `name`,
+    /// major version `major`: one byte holding the protocol ID's length,
+    /// then the ID (LP-20-R10). `None` if the ID is longer than 255 bytes.
+    #[must_use]
+    pub fn stream_header(self, name: &str, major: u32) -> Option<Vec<u8>> {
+        let id = self.protocol(name, major);
+        let mut header = vec![u8::try_from(id.len()).ok()?];
+        header.extend_from_slice(&id);
+        Some(header)
     }
 }
 
@@ -105,4 +128,29 @@ impl PathClass {
     pub const fn is_direct(self) -> bool {
         !matches!(self, Self::Relay)
     }
+}
+
+/// LP-20-R4: the body of a proof frame, the CBOR array `[key, sign1]` of the
+/// signer's node key as a `composite-key` (LP-30) and its binding proof, a
+/// `COSE_Sign1` as a byte string.
+#[must_use]
+pub fn proof(key: &CompositeKey, sign1: &[u8]) -> Vec<u8> {
+    encode(&Value::Array(vec![
+        key.to_value(),
+        Value::Bytes(sign1.to_vec()),
+    ]))
+}
+
+/// Reads the body of a proof frame: exactly two items, a valid
+/// `composite-key` and a byte string, in canonical CBOR. The caller still
+/// checks the key against its pin and verifies the proof under it.
+#[must_use]
+pub fn parse_proof(bytes: &[u8]) -> Option<(CompositeKey, Vec<u8>)> {
+    let Value::Array(items) = decode(bytes).ok()? else {
+        return None;
+    };
+    let [key, Value::Bytes(sign1)] = items.as_slice() else {
+        return None;
+    };
+    Some((CompositeKey::from_value(key).ok()?, sign1.clone()))
 }

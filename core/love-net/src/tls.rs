@@ -329,7 +329,7 @@ impl<C: ClassicalSigner> Node<C> {
                     carrier: carrier.name(),
                 },
                 side,
-                peer,
+                peer.into(),
             )
             .await?;
             Ok(stream)

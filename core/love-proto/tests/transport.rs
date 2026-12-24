@@ -96,3 +96,42 @@ fn path_classes_name_the_network_not_the_address() {
         ]
     );
 }
+
+// spec: LP-20-R10
+#[test]
+fn stream_headers_hold_the_protocol_id_and_its_length() {
+    assert_eq!(Network::Mainnet([0; 32]).protocol("dht", 1), b"/love/dht/1");
+    let mut header = vec![11];
+    header.extend_from_slice(b"/love/dht/1");
+    assert_eq!(
+        Network::Mainnet([0; 32]).stream_header("dht", 1),
+        Some(header)
+    );
+    let other = format!("/love-{}/dht/2", "ab".repeat(32));
+    let header = Network::Other([0xab; 32]).stream_header("dht", 2);
+    assert_eq!(header.as_deref().map(|h| &h[1..]), Some(other.as_bytes()));
+    assert_eq!(header.map(|h| h[0]), Some(76));
+    assert!(
+        Network::Mainnet([0; 32])
+            .stream_header(&"n".repeat(248), 1)
+            .is_none()
+    );
+}
+
+// spec: LP-20-R4
+#[test]
+fn proof_frames_round_trip() {
+    use love_proto::{
+        records::CompositeKey,
+        schema::Bytes,
+        transport::{parse_proof, proof},
+    };
+    let key = CompositeKey {
+        alg: -65_537,
+        pk: Bytes(vec![1, 2, 3]),
+    };
+    let body = proof(&key, &[9, 9]);
+    assert_eq!(body[0], 0x82);
+    assert_eq!(parse_proof(&body), Some((key, vec![9, 9])));
+    assert_eq!(parse_proof(&[0x80]), None);
+}

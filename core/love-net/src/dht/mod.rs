@@ -15,10 +15,14 @@ pub use love_proto::dht::{
 };
 use love_proto::records::NodeId;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod driver;
 mod lookup;
 mod store;
 mod table;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use driver::{Driver, MAX_REQUEST, MAX_RESPONSE, REFRESH, REQUEST_TIMEOUT};
 pub use lookup::Lookup;
 pub use store::{Accepted, NoRules, Rules, Store};
 pub use table::{Admit, Table};
