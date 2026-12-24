@@ -12,6 +12,11 @@ use love_proto::{
 
 use super::AsnTable;
 
+/// Whether an address is exempt from the diversity limits (LP-21-R6).
+fn exempt(addr: &SocketAddr) -> bool {
+    groups(addr.ip(), None).is_none()
+}
+
 /// Candidates of one ASN group a path's selection may hold (LP-21-R15).
 pub(crate) const PER_GROUP: usize = 2;
 
@@ -38,10 +43,13 @@ struct Candidate {
 /// [`Lookup::done`].
 #[derive(Clone, Debug)]
 pub struct Lookup {
+    own: NodeId,
     target: Id,
     paths: Vec<Vec<Candidate>>,
-    seen: HashSet<NodeId>,
-    addrs: HashSet<SocketAddr>,
+    /// Every (node, first address) claim the lookup holds.
+    seen: HashSet<(NodeId, Option<SocketAddr>)>,
+    /// The nodes that have answered.
+    responders: HashSet<NodeId>,
     values: Vec<Vec<u8>>,
     per_group: usize,
 }
@@ -63,10 +71,11 @@ impl Lookup {
         per_group: usize,
     ) -> Self {
         let mut lookup = Self {
+            own: *own,
             target,
             paths: vec![Vec::new(); paths],
-            seen: HashSet::from([*own]),
-            addrs: HashSet::new(),
+            seen: HashSet::new(),
+            responders: HashSet::new(),
             values: Vec::new(),
             per_group,
         };
@@ -81,19 +90,17 @@ impl Lookup {
         lookup
     }
 
-    /// Whether the lookup has seen neither `contact`'s node nor its first
-    /// address, so that one address is dialled once (LP-21-R14). Records both.
+    /// Whether `contact` is a new claim: not the lookup's own node, not a
+    /// node that has answered, and no candidate yet with its node and first
+    /// address (LP-21-R14). Records it.
     fn fresh(&mut self, contact: &Contact) -> bool {
         let addr = contact
             .addrs
             .first()
             .map(|a| SocketAddr::new(a.ip().to_canonical(), a.port()));
-        if self.seen.contains(&contact.node) || addr.is_some_and(|a| self.addrs.contains(&a)) {
-            return false;
-        }
-        self.seen.insert(contact.node);
-        self.addrs.extend(addr);
-        true
+        contact.node != self.own
+            && !self.responders.contains(&contact.node)
+            && self.seen.insert((contact.node, addr))
     }
 
     fn add(&mut self, path: usize, contact: Contact, asn: &dyn AsnTable) {
@@ -144,7 +151,8 @@ impl Lookup {
 
     /// The requests to send now, at most `α` outstanding per path, each to
     /// the closest candidate of its path's selection not yet asked, at its
-    /// first address only (LP-21-R15).
+    /// first address only (LP-21-R15), and never to a node that already has
+    /// a request outstanding (LP-21-R14).
     pub fn requests(&mut self) -> Vec<Contact> {
         let mut out = Vec::new();
         for p in 0..self.paths.len() {
@@ -156,8 +164,9 @@ impl Lookup {
                 if outstanding == ALPHA {
                     break;
                 }
-                let c = &mut self.paths[p][i];
-                if c.state == State::New {
+                let node = self.paths[p][i].contact.node;
+                if self.paths[p][i].state == State::New && self.asked(&node).is_none() {
+                    let c = &mut self.paths[p][i];
                     c.state = State::Asked;
                     outstanding += 1;
                     // Only the first address, the one the selection counted
@@ -172,7 +181,7 @@ impl Lookup {
     }
 
     /// The path and index of the candidate `node`, if a request to it is
-    /// outstanding. Nodes are unique across paths (LP-21-R14).
+    /// outstanding. A node has at most one (LP-21-R14).
     fn asked(&self, node: &NodeId) -> Option<(usize, usize)> {
         self.paths.iter().enumerate().find_map(|(p, list)| {
             list.iter()
@@ -181,8 +190,9 @@ impl Lookup {
         })
     }
 
-    /// `from` answered with valid `nodes` and, for a get, `values`. New
-    /// contacts join the path that asked `from` (LP-21-R14).
+    /// `from` answered with valid `nodes` and, for a get, `values`. Its
+    /// other candidates are dropped, and new contacts join the path that
+    /// asked it; exempt addresses only if it was asked at one (LP-21-R14).
     pub fn answered(
         &mut self,
         from: &NodeId,
@@ -194,8 +204,15 @@ impl Lookup {
             return;
         };
         self.paths[path][i].state = State::Answered;
+        self.responders.insert(*from);
+        for c in self.paths.iter_mut().flatten() {
+            if c.contact.node == *from && c.state == State::New {
+                c.state = State::Failed;
+            }
+        }
+        let local = self.paths[path][i].contact.addrs.first().is_none_or(exempt);
         for contact in nodes {
-            if self.fresh(&contact) {
+            if (local || !contact.addrs.first().is_some_and(exempt)) && self.fresh(&contact) {
                 self.add(path, contact, asn);
             }
         }

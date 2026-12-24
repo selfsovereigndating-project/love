@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     net::{IpAddr, Ipv4Addr, SocketAddr},
 };
 
@@ -545,38 +545,85 @@ fn paths_never_share_a_node() {
 
 // spec: LP-21-R14
 #[test]
-fn a_lookup_dials_each_address_once() {
+fn claims_at_one_address_are_each_tried() {
     let victim = [60, 0, 0, 1];
     let at_victim = |d: u8| contact(at(d), victim);
     let mut l = Lookup::with(&ME, TARGET, vec![cand(9)], &NoAsn, 1, K);
-    // Made-up node IDs at one address, once in IPv4-mapped form: only the
-    // first listed joins.
+    assert_eq!(l.requests(), vec![cand(9)]);
+    // Made-up node IDs at one address are distinct claims, but one claim
+    // repeated in IPv4-mapped form is the same.
     let in_mapped_form = Contact {
-        node: at(4),
+        node: at(3),
         ep: [9; 32],
         addrs: vec![mapped(victim)],
     };
-    assert_eq!(l.requests(), vec![cand(9)]);
     l.answered(
         &at(9),
-        vec![at_victim(3), at_victim(2), in_mapped_form, cand(5)],
+        vec![at_victim(3), at_victim(2), in_mapped_form, at_victim(4)],
         vec![],
         &NoAsn,
     );
-    assert_eq!(l.requests(), vec![at_victim(3), cand(5)]);
-    // Among seeds at one address, the closest joins.
-    let seeded = Lookup::with(
-        &ME,
-        TARGET,
-        vec![cand(9), contact(at(8), [20, 0, 0, 1])],
-        &NoAsn,
-        1,
-        K,
-    );
-    assert_eq!(
-        seeded.clone().requests(),
-        vec![contact(at(8), [20, 0, 0, 1])]
-    );
+    assert_eq!(l.requests(), vec![at_victim(2), at_victim(3)]);
+    l.failed(&at(2));
+    l.failed(&at(3));
+    assert_eq!(l.requests(), vec![at_victim(4)]);
+}
+
+// spec: LP-21-R14
+#[test]
+fn a_false_claim_does_not_hide_a_node() {
+    let real = contact(at(1), [11, 0, 0, 1]);
+    let bogus = contact(at(1), [45, 0, 0, 1]);
+    // Seeds 10 and 11 start paths 0 and 1.
+    let mut l = Lookup::with(&ME, TARGET, vec![cand(10), cand(11)], &NoAsn, 2, K);
+    assert_eq!(l.requests(), vec![cand(10), cand(11)]);
+    // An honest server on path 1 lists node 1 at its address; a Sybil on
+    // path 0 claims node 1 at another.
+    l.answered(&at(11), vec![real.clone()], vec![], &NoAsn);
+    l.answered(&at(10), vec![bogus.clone()], vec![], &NoAsn);
+    // One request to a node at a time: path 1 waits for the claim on path 0.
+    assert_eq!(l.requests(), vec![bogus]);
+    assert!(l.requests().is_empty());
+    assert!(!l.done());
+    // The false claim fails, and path 1 asks the real node.
+    l.failed(&at(1));
+    assert_eq!(l.requests(), vec![real.clone()]);
+    l.answered(&at(1), vec![], vec![], &NoAsn);
+    assert!(l.done());
+    assert_eq!(l.result(), vec![real, cand(10), cand(11)]);
+}
+
+// spec: LP-21-R14
+#[test]
+fn an_answer_drops_the_nodes_other_claims() {
+    let real = contact(at(1), [11, 0, 0, 1]);
+    let bogus = contact(at(1), [45, 0, 0, 1]);
+    let mut l = Lookup::with(&ME, TARGET, vec![cand(10), cand(11)], &NoAsn, 2, K);
+    assert_eq!(l.requests(), vec![cand(10), cand(11)]);
+    l.answered(&at(10), vec![real.clone(), cand(5)], vec![], &NoAsn);
+    l.answered(&at(11), vec![bogus.clone()], vec![], &NoAsn);
+    // Path 0 asks the real node; the claim on path 1 waits...
+    assert_eq!(l.requests(), vec![real.clone(), cand(5)]);
+    // ...and is dropped once the node answers, as are later claims.
+    l.answered(&at(1), vec![bogus], vec![], &NoAsn);
+    assert!(l.requests().is_empty());
+    assert!(!l.done());
+    l.answered(&at(5), vec![], vec![], &NoAsn);
+    assert!(l.done());
+    assert_eq!(l.result(), vec![real, cand(5), cand(10), cand(11)]);
+}
+
+// spec: LP-21-R14
+#[test]
+fn exempt_addresses_are_dialled_only_when_listed_from_one() {
+    let lan = |d: u8| contact(at(d), [10, 0, 0, d]);
+    let mut l = Lookup::with(&ME, TARGET, vec![cand(9), lan(8)], &NoAsn, 1, K);
+    assert_eq!(l.requests(), vec![lan(8), cand(9)]);
+    // A server at a global address cannot point the lookup at a LAN...
+    l.answered(&at(9), vec![lan(3), cand(4)], vec![], &NoAsn);
+    // ...but one at a LAN address can.
+    l.answered(&at(8), vec![lan(2)], vec![], &NoAsn);
+    assert_eq!(l.requests(), vec![lan(2), cand(4)]);
 }
 
 // spec: LP-21-R15
@@ -623,6 +670,7 @@ fn a_path_ends_when_its_selection_has_answered() {
             break;
         }
         for c in next {
+            assert!(!asked.contains(&c.node), "asked twice");
             asked.push(c.node);
             l.answered(
                 &c.node,
@@ -692,6 +740,10 @@ fn contacts_without_addresses_have_no_group() {
     };
     let mut l = Lookup::with(&ME, TARGET, vec![bare.clone()], &NoAsn, 1, 0);
     assert_eq!(l.requests(), vec![bare]);
+    // Asked at no address, it is not a global server either.
+    let lan = contact(at(2), [10, 0, 0, 2]);
+    l.answered(&at(1), vec![lan.clone()], vec![], &NoAsn);
+    assert_eq!(l.requests(), vec![lan]);
 }
 
 #[test]
@@ -750,6 +802,9 @@ struct Sim {
     honest: Vec<(Contact, Dht)>,
     sybils: Vec<Contact>,
     target: Id,
+    /// Whether Sybil answers also claim the target's node at a Sybil
+    /// address, and a made-up node at the target's address.
+    poison: bool,
 }
 
 impl Sim {
@@ -794,6 +849,7 @@ impl Sim {
             honest,
             sybils,
             target,
+            poison: false,
         }
     }
 
@@ -812,29 +868,50 @@ impl Sim {
         let request = Request::FindNode(self.target).encode();
         let mut sybils = self.sybils.clone();
         sybils.sort_by_key(|c| love_proto::dht::distance(&c.node, &self.target));
+        let held: HashSet<(Id, SocketAddr)> = sybils.iter().map(|c| (c.node, c.addrs[0])).collect();
+        let mut made_up = self.target;
+        made_up[31] ^= 1;
+        let claims = [
+            contact(self.target, [45, 0, 200, 1]),
+            Contact {
+                node: made_up,
+                ..self.honest[0].0.clone()
+            },
+        ];
         // Each Sybil answer lists the next Sybils this lookup has not yet
         // heard of, closest first, to spread over every path.
         let mut cursor = 0;
+        let mut dialled = HashSet::new();
         loop {
             let asked = lookup.requests();
             if asked.is_empty() {
                 break;
             }
             for c in asked {
-                let answer = if let Some(&i) = index.get(&c.node) {
+                // No claim is asked twice (LP-21-R14).
+                assert!(dialled.insert((c.node, c.addrs[0])));
+                let honest = index
+                    .get(&c.node)
+                    .filter(|&&i| self.honest[i].0.addrs == c.addrs);
+                let answer = if let Some(&i) = honest {
                     self.honest[i].1.handle(&request, &NoRules, NOW).unwrap()
-                } else if c.node[31] % 8 == 0 {
-                    // Some Sybils answer with garbage, which fails them.
+                } else if !held.contains(&(c.node, c.addrs[0])) || c.node[31] % 8 == 0 {
+                    // A claim that the address cannot prove fails, and some
+                    // Sybils answer with garbage, which fails them too.
                     Response::Pong.encode()
                 } else {
-                    let next: Vec<Contact> = sybils
+                    let n = if self.poison { K - claims.len() } else { K };
+                    let mut next: Vec<Contact> = sybils
                         .iter()
                         .cycle()
                         .skip(cursor)
-                        .take(K)
+                        .take(n)
                         .cloned()
                         .collect();
-                    cursor = (cursor + K) % sybils.len();
+                    cursor = (cursor + n) % sybils.len();
+                    if self.poison {
+                        next.extend(claims.iter().cloned());
+                    }
                     Response::Nodes(next).encode()
                 };
                 match Response::decode(Op::FindNode, &answer) {
@@ -884,6 +961,10 @@ fn eclipse_attempt_fails_to_isolate_the_target() {
     assert_eq!(found(&mut sim, 100, super::PATHS, 2), 100);
     // One path without the group limit: the table limits alone.
     assert_eq!(found(&mut sim, 100, 1, usize::MAX), 24);
+    // Sybils that also claim the target's node at their own address, and a
+    // made-up node at the target's address, do not hide it either.
+    sim.poison = true;
+    assert_eq!(found(&mut sim, 100, super::PATHS, 2), 100);
 }
 
 // Without the table limits the same attack isolates the target, even with
