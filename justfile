@@ -142,10 +142,13 @@ natlab:
 # behind every pair of NAT types and a relay; every run must connect, and the
 # direct rate is logged. Linux and root only.
 natlab-ladder runs="2" timeout="10":
-    cd sim/natlab/peer && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked --release
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd sim/natlab/peer && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked --release)
     mkdir -p target
     sudo sim/natlab/ladder.sh matrix {{runs}} {{timeout}} | tee target/natlab-ladder.jsonl
-    python3 sim/natlab/ladder_summary.py target/natlab-ladder.jsonl
+    # Five NAT types, every ordered pair: a matrix that stopped partway fails.
+    python3 sim/natlab/ladder_summary.py target/natlab-ladder.jsonl $((25 * {{runs}}))
 
 # Device-lab battery and memory harness (docs/device-lab.md).
 devicelab *args:

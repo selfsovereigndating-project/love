@@ -33,10 +33,17 @@ class ParseTest(unittest.TestCase):
 
     # spec: LP-20-R9
     def test_addresses_are_refused(self):
-        for address in ("198.51.100.1", "2001:db8::1", "::ffff:10.0.0.1"):
+        for address in ("198.51.100.1", "2001:db8::1", "::ffff:10.0.0.1", "::1", "fe80::",
+                        "[::1]:443", "198.51.100.1:443", "fe80::1%eth0", "[2001:db8::7]"):
             _, problems = ls.parse([line("public>public", error=f"refused by {address}")])
             self.assertEqual(problems, ["line 1: public>public carries an address"], address)
         self.assertFalse(ls.looks_like_address("12:30:45 and 999.1.1.1 and 1.2.3"))
+        self.assertFalse(ls.looks_like_address(line("full-cone>symmetric", direct=True, path="ipv6")))
+
+    def test_a_partial_matrix_fails(self):
+        lines = [line("public>public"), line("public>full-cone")]
+        self.assertEqual(ls.parse(lines, expect=2)[1], [])
+        self.assertEqual(ls.parse(lines, expect=50)[1], ["expected 50 runs, got 2"])
 
     def test_malformed_lines_and_empty_input(self):
         _, problems = ls.parse(["not json", "[1]", json.dumps({"pair": "nopair"})])
@@ -67,6 +74,8 @@ class SummaryTest(unittest.TestCase):
             results.write_text(line("full-cone>public") + "\n")
             with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}), redirect_stdout(io.StringIO()):
                 self.assertEqual(ls.main(["x", str(results)]), 0)
+                self.assertEqual(ls.main(["x", str(results), "1"]), 0)
+                self.assertEqual(ls.main(["x", str(results), "2"]), 1)
 
 
 if __name__ == "__main__":

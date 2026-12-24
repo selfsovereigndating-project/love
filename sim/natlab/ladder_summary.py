@@ -8,7 +8,7 @@ connection completes through the relay when no direct path forms) and no line
 carries an address (LP-20-R9). With GITHUB_STEP_SUMMARY set, the summary is
 appended there too.
 
-    python3 sim/natlab/ladder_summary.py results.jsonl
+    python3 sim/natlab/ladder_summary.py results.jsonl [expected-runs]
 """
 
 import collections
@@ -18,22 +18,28 @@ import os
 import re
 import sys
 
-# Anything shaped like an IPv4 address, or an IPv6 one with at least two colons.
-ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\b", re.I)
+# Runs of the characters an address literal is made of; each is tried as an
+# address, and as one with a port after its last colon ("192.0.2.1:443").
+# Brackets, quotes and "%zone" end a run, so "[::1]:443" yields "::1".
+TOKEN = re.compile(r"[0-9a-f:.]+", re.I)
 
 
 def looks_like_address(text):
-    for match in ADDRESS.finditer(text):
-        try:
-            ipaddress.ip_address(match.group(0))
-            return True
-        except ValueError:
-            continue
+    for match in TOKEN.finditer(text):
+        token = match.group(0)
+        for candidate in (token, token.rsplit(":", 1)[0]):
+            try:
+                ipaddress.ip_address(candidate)
+                return True
+            except ValueError:
+                continue
     return False
 
 
-def parse(lines):
-    """Runs and problems. Each run is a dict from one dialer line."""
+def parse(lines, expect=None):
+    """Runs and problems. Each run is a dict from one dialer line. With
+    expect, a matrix with any other number of runs is a problem too: a lab
+    that stopped partway must not pass."""
     runs, problems = [], []
     for n, line in enumerate(lines, 1):
         line = line.strip()
@@ -56,6 +62,8 @@ def parse(lines):
         runs.append(run)
     if not runs:
         problems.append("no runs")
+    elif expect is not None and len(runs) != expect:
+        problems.append(f"expected {expect} runs, got {len(runs)}")
     return runs, problems
 
 
@@ -97,8 +105,9 @@ def summary(runs, problems):
 
 
 def main(argv):
+    expect = int(argv[2]) if len(argv) > 2 else None
     with (open(argv[1], encoding="utf-8") if len(argv) > 1 else sys.stdin) as f:
-        runs, problems = parse(f)
+        runs, problems = parse(f, expect)
     text = summary(runs, problems)
     sys.stdout.write(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
