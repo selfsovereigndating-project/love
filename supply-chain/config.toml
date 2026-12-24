@@ -556,7 +556,7 @@ notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported au
 [[exemptions.portmapper]]
 version = "0.20.3"
 criteria = "safe-to-deploy"
-notes = "Dependency of love-net (P1.NET.3) via iroh's portmapper feature: PCP, NAT-PMP and UPnP IGD clients that ask the gateway for a mapping of the QUIC port (LP-20-R6); no imported audit covers this version yet. Read: no unsafe code; PCP and NAT-PMP answers are read with a timeout on a UDP socket connected to the gateway, so other hosts cannot answer. Same maintainer as iroh."
+notes = "Dependency of love-net (P1.NET.3) via iroh's portmapper feature: PCP, NAT-PMP and UPnP IGD clients that ask the gateway for a mapping of the QUIC port (LP-20-R6); no imported audit covers this version yet. Read: no unsafe code; PCP and NAT-PMP answers are read with a timeout on a UDP socket connected to the gateway, which filters only by source address: a host on the LAN can spoof the gateway and at worst add a wrong candidate, which fails path validation (LP-20 security considerations). Same maintainer as iroh."
 
 [[exemptions.primefield]]
 version = "0.14.0"
