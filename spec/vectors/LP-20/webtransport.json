@@ -1,0 +1,276 @@
+{
+  "format": "love-vector/1",
+  "lp": 20,
+  "vectors": [
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "3082011f3081c7a00302010202020b9d300a06082a8648ce3d040302300f310d300b06035504030c046c6f7665301e170d3236313232333030303030305a170d3237303130313030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d030107034200045a7781318b5fa93768445e71157b46cea334e72cd54a0e2010ef57853b8b70e2d0d85ea52881b38edcb5e158165ee2c26dc08291d648e411c89e4f693cc14768a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d040302034700304402203a3f7f8fca905d228230cd35773032edae962fce3de98a2975f9e60b7291c9fb022054424d4b3de59c38def0041855de5887b91ac2749faf47140590ab76d0a32566",
+          "hash_hex": "e633c5949f916b9e3b76f4daf7193d265eb90706de09cc9c5ab39d9e53bc58df",
+          "key_hex": "c6f546af1e9d9c7493f112877e0f7d5d38eb0028f0481a9dfc65178f88ca2ca7",
+          "offer": [
+            "e652690d9ddcdc8580beaf1651a153398f0a15c12a084401b1df04f25accf64d",
+            "e633c5949f916b9e3b76f4daf7193d265eb90706de09cc9c5ab39d9e53bc58df",
+            "046f5e57132a28d8da88ab3b282b667d8d14ed7d02e67f6d7b2d8cf8e9426504"
+          ],
+          "window": 2973
+        }
+      },
+      "id": "LP-20/webtransport/2026",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 1798113600
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "3082011f3081c7a00302010202020b9d300a06082a8648ce3d040302300f310d300b06035504030c046c6f7665301e170d3236313232333030303030305a170d3237303130313030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004d60f24293e9e700e37ae313bfdde60c35841e4c2cba40bc549f2019007b0cec3fc9dc914f6f0f7295e812cf2a447587331affff8ffe765dbc8b4301470aac4b2a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d04030203470030440220344e4de18f784bf8a0823c27926044e469d27202ec7eb7840f3f47fc80b25eaf02200854a6d84c9fe4bb65af99106d61d4461b9e3f06593dae3c431d604192fdf623",
+          "hash_hex": "78f21b72b7a1b9ed35a2a0684be0edab66771346d4b3ff5f57f5ba3ac16c7284",
+          "key_hex": "20b2f2e30f36d77cc78d97235851691b82396926f37671bb0ff00c2e05829de5",
+          "offer": [
+            "59e30dba68e7f0253d8a436e3dd5f9b2e769305760cdc2f53759e362d897753f",
+            "78f21b72b7a1b9ed35a2a0684be0edab66771346d4b3ff5f57f5ba3ac16c7284",
+            "cdffe58bf09269c9e19b6ee66cd99302300e59ecb44fcbd888f44db755678a94"
+          ],
+          "window": 2973
+        }
+      },
+      "id": "LP-20/webtransport/other-endpoint",
+      "input": {
+        "endpoint_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "time": 1798113600
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "308201203081c7a00302010202020b7b300a06082a8648ce3d040302300f310d300b06035504030c046c6f7665301e170d3236303432393030303030305a170d3236303530383030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004407211c9553b996565103f482f6c54093667d78878e277c0a3d5975e34f4459eaf636bcaadd76ec14bb7adc7bd347ee63df5291c6ccb028639a578cb2decad41a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d0403020348003045022100bde78e229a0c8f0fb4064c0819d9493de46ab5ef82ed1e07188b8dc505652b1002206a113c5c9f3a7ee14e0c071bf381006700afc2b730578176bb3054134c50f2a3",
+          "hash_hex": "d9130abf9b1c7c842e632235b72071241bc837becb3a1b6a7d372d5ec963ff24",
+          "key_hex": "b5bd24bdbd71e9fdae86abe48b6bc410e419641df3dba6ddccb2a527479f6a3c",
+          "offer": [
+            "2dc0bd48217e99117befa40ceaaffc05ddf3c518e02935b079b92f740594cb18",
+            "d9130abf9b1c7c842e632235b72071241bc837becb3a1b6a7d372d5ec963ff24",
+            "65a3f77a36ae0b16e055b628467e3c26e263bd3c4f66cee9040fa9fbab101a41"
+          ],
+          "window": 2939
+        }
+      },
+      "id": "LP-20/webtransport/window-start",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 1777507200
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "308201203081c7a00302010202020b7b300a06082a8648ce3d040302300f310d300b06035504030c046c6f7665301e170d3236303432393030303030305a170d3236303530383030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004407211c9553b996565103f482f6c54093667d78878e277c0a3d5975e34f4459eaf636bcaadd76ec14bb7adc7bd347ee63df5291c6ccb028639a578cb2decad41a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d0403020348003045022100bde78e229a0c8f0fb4064c0819d9493de46ab5ef82ed1e07188b8dc505652b1002206a113c5c9f3a7ee14e0c071bf381006700afc2b730578176bb3054134c50f2a3",
+          "hash_hex": "d9130abf9b1c7c842e632235b72071241bc837becb3a1b6a7d372d5ec963ff24",
+          "key_hex": "b5bd24bdbd71e9fdae86abe48b6bc410e419641df3dba6ddccb2a527479f6a3c",
+          "offer": [
+            "2dc0bd48217e99117befa40ceaaffc05ddf3c518e02935b079b92f740594cb18",
+            "d9130abf9b1c7c842e632235b72071241bc837becb3a1b6a7d372d5ec963ff24",
+            "65a3f77a36ae0b16e055b628467e3c26e263bd3c4f66cee9040fa9fbab101a41"
+          ],
+          "window": 2939
+        }
+      },
+      "id": "LP-20/webtransport/window-end",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 1778111999
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "3082011e3081c6a003020102020101300a06082a8648ce3d040302300f310d300b06035504030c046c6f7665301e170d3730303130373030303030305a170d3730303131363030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d0301070342000451e5fac4115f90ab5188070871d1f479a3a26354f6b7d95434a12d03d92f6d724979e71c7cdcfeaa1252b66c47f123198b6a20e4e311a67c16b23352e433feafa3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d04030203470030440220107c621765bc59a6e84a122c3d65d3fa59651ccdb0b5678a05da3ded1552900702206297e049dde6c45a0ca838c9c399500d1718fa2ce5684a552246c03d23089825",
+          "hash_hex": "f78db444c048da395d36125b4a043cc9a5c300657cdab7381fdaf57f325a2e44",
+          "key_hex": "3ca670e857eb9c29cf89b2422949f660c13af36e83e743d8c8d6dc61535e3568",
+          "offer": [
+            "f78db444c048da395d36125b4a043cc9a5c300657cdab7381fdaf57f325a2e44",
+            "f251fc6e8e69098247333babaae848cf214825de598197e6c50e5b6853eb33d9"
+          ],
+          "window": 1
+        }
+      },
+      "id": "LP-20/webtransport/first-window",
+      "input": {
+        "endpoint_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "time": 604800
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "308201223081c9a0030201020202104e300a06082a8648ce3d040302300f310d300b06035504030c046c6f76653020170d3439313232393030303030305a180f32303530303130373030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004820228d41ba5625958bb8e326313629364dcf6a793a31e30067ebf34a5e39a4eb86f66586dfbcc95330a4082e85a0c027332cead8960229f0cebea89c8c01b25a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d040302034800304502210088e93e9cc8af0a46ef194794181f7fd1571dc27610db04beebae9c70d44f63b702200f86d76e6196a3717dedd6edba9e49c7b828fcccbf3c929ccfb5457216877127",
+          "hash_hex": "8eb4819daa1d4611ee1f5808f396abdf0ff6c70e4b011821eeb757a9abbb95f4",
+          "key_hex": "0f600d78f37a99ad4b7533da8a0478805ff0abc339db285f912758cb9173ee2d",
+          "offer": [
+            "219199667b9b62a5e0f2f3291af5c1032a0cc6e63ec4c07323e54662b1c63147",
+            "8eb4819daa1d4611ee1f5808f396abdf0ff6c70e4b011821eeb757a9abbb95f4",
+            "12cc6410a7c3020b83b0b111e91db6be00a050e94b25d44e53a5c33be7f0a547"
+          ],
+          "window": 4174
+        }
+      },
+      "id": "LP-20/webtransport/2050",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 2524608000
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "308201243081cba00302010202021a87300a06082a8648ce3d040302300f310d300b06035504030c046c6f76653022180f32313030303232343030303030305a180f32313030303330353030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004fd05810547c45acbd31e9db6e0e64b374d3a01bc2e9f620997c5c431f96d5be5fa46f0eaec3f0390723a4b9b0d0ad425b61fd1bb65e5d85ff9facdb09f4bd259a3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d04030203480030450221008125edbceb439526bf2850b71e235b1c3c91179b51c6cd3c584c6022078d8e6702204f3f537adc61eb49ab6df25c4751890505d90018f2874998b89e0f06131f4800",
+          "hash_hex": "d6b2f3d32e869e427e411a63ee1561bb880154f62b499b6b13eab64c07adb0b7",
+          "key_hex": "db3c5fe2996f6ff7a21f84c8f82206170c63a2fed8dd3ecf7f4150fd94e066d9",
+          "offer": [
+            "6d6879b22035dcf4cb17748a142f54df0fedabc5626dccfb638004950423feb4",
+            "d6b2f3d32e869e427e411a63ee1561bb880154f62b499b6b13eab64c07adb0b7",
+            "e8191ae02382d6fe6fda8ba5cd3249f26f9f09491aba5a089e0571820978d9fe"
+          ],
+          "window": 6791
+        }
+      },
+      "id": "LP-20/webtransport/2100-february",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 4107542399
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "certificate_hex": "308201243081cca00302010202030664a8300a06082a8648ce3d040302300f310d300b06035504030c046c6f76653022180f39393939313232323030303030305a180f39393939313233313030303030305a300f310d300b06035504030c046c6f76653059301306072a8648ce3d020106082a8648ce3d03010703420004fe9ee8c9a04d56e6a974437b6addfab7821d2187276aadbd72e70c0502ddb5741147211a2d5f0d4c8d4b67a2ae44d1ec856a18113d706f261a78549d49380d1aa3133011300f0603551d110408300682046c6f7665300a06082a8648ce3d0403020347003044022020f3f4e6d67c12e7c3e59cd7ca5020b77c67c805b57a689ebd790990abf39e6002204ec588034e2985f9c3fbe912796ccd677644ebea1951d7018ed7d8964e7eb233",
+          "hash_hex": "2c1fe48e06a46f00d025e2a8f4d38e707e4a8567362f2907132f3070d96946f2",
+          "key_hex": "182775ccc25f70e9ef77bb540984a5baf8d695a480d9896e965402c2653a0b99",
+          "offer": [
+            "711e5512ab9227c0082e7194b2863aa2b951e85619f935a4497340e8c03fb6f9",
+            "2c1fe48e06a46f00d025e2a8f4d38e707e4a8567362f2907132f3070d96946f2"
+          ],
+          "window": 418984
+        }
+      },
+      "id": "LP-20/webtransport/last-window",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 253401523200
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "error": "no-certificate",
+        "outcome": "reject"
+      },
+      "id": "LP-20/webtransport/window-zero",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 604799
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "error": "no-certificate",
+        "outcome": "reject"
+      },
+      "id": "LP-20/webtransport/after-last",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": 253402128000
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid-input",
+        "outcome": "reject"
+      },
+      "id": "LP-20/webtransport/short-endpoint",
+      "input": {
+        "endpoint_hex": "d75a",
+        "time": 1798113600
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid-input",
+        "outcome": "reject"
+      },
+      "id": "LP-20/webtransport/negative-time",
+      "input": {
+        "endpoint_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "time": -1
+      },
+      "operation": "transport.webtransport-certificate",
+      "spec": [
+        "LP-20-R20",
+        "LP-20-R21"
+      ]
+    }
+  ]
+}

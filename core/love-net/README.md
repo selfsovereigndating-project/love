@@ -27,17 +27,26 @@ from the connection they are meant to verify.
   of at most 8 KiB and answers other requests with 400 or 404. A peer that
   leaves more than 64 pongs unread is dropped.
 - An anchor can pass a reliable ordered browser stream to `Node::accept`.
-  The WebAssembly build uses `BrowserByteStream::webtransport` to wrap the
-  readable and writable byte streams of an established bidirectional
-  WebTransport stream. `BrowserByteStream::webrtc` wraps an open, ordered,
-  fully reliable RTC data channel. Native dialers cannot use either carrier.
+  On WebAssembly, `BrowserByteStream::connect_webtransport` opens the
+  carrier to an anchor by IP address and endpoint key, with no domain or
+  CA: it offers the hashes of the anchor's derived outer certificates
+  ([LP-20 §Browser carriers](../../spec/LP-20.md#browser-carriers),
+  [ADR-0011](../../docs/adr/0011-browser-carriers.md)) and uses the
+  session's first bidirectional stream. `BrowserByteStream::webtransport`
+  wraps a stream opened some other way. `BrowserByteStream::webrtc` wraps
+  an open, ordered, fully reliable RTC data channel. Native dialers cannot
+  use either carrier.
+- On native builds, `webtransport_certificate` gives the outer certificate
+  and key an anchor presents for the current week, as a rustls
+  `CertifiedKey`. Its key is public by design; the HTTP/3 server that
+  presents it is P1.NET.9 part 2 (#355).
 - On WebAssembly, `Node::dial_browser` and `Node::accept_browser` require
   an explicitly supplied browser-compatible rustls provider. The provider
   must offer SecP384r1MLKEM1024 and will be restricted to that group. The
   shared TLS engine verifies the same raw key pins, network ALPN, negotiated
   group, exporter and two composite proofs before returning a stream.
   No browser cryptographic provider has been selected or approved yet.
-  Carrier establishment and certificate pinning remain in P1.NET.9 (#125).
+  WebRTC signalling and peer pins are P1.NET.9 part 3 (#356).
 
 ## DHT
 
@@ -79,7 +88,7 @@ wasm-pack test --node core/love-net
 ```
 
 The JavaScript tests exercise the stream adapter with a simulated data
-channel. The WASM test uses actual WHATWG byte streams in Node to check
+channel and the WebTransport opener with a simulated `WebTransport`. The WASM test uses actual WHATWG byte streams in Node to check
 bounded writes, fragmented reads, payload integrity and EOF.
 For the actual RTC data-channel check, serve the `browser/` folder over
 localhost and open `browser-test.html`. It transfers 65,537 ordered bytes

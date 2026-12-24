@@ -16,6 +16,8 @@ mod quic;
 mod tls;
 #[cfg(not(target_arch = "wasm32"))]
 mod websocket;
+#[cfg(not(target_arch = "wasm32"))]
+mod webtransport;
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -32,6 +34,8 @@ pub use quic::Listener;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 #[cfg(not(target_arch = "wasm32"))]
 pub use websocket::ByteStream;
+#[cfg(not(target_arch = "wasm32"))]
+pub use webtransport::webtransport_certificate;
 
 const LABEL: &[u8] = b"EXPORTER-love-transport-binding";
 const TYPE: &str = "transport-binding";

@@ -9,6 +9,8 @@
 //!   and seal records, with the record type bound in (LP-10 §2, §3).
 //! - [`dht`] holds the LP-21 DHT wire rules: node IDs, keys, distance,
 //!   address groups and the request and response messages.
+//! - [`webtransport`] derives the outer WebTransport certificate of an
+//!   anchor (LP-20 browser carriers).
 //! - [`lifetime`] decides expiry, replacement and tombstones (LP-10 §5).
 //! - [`schema`] holds the traits and readers the generated types use.
 //! - [`records`] holds the Rust types generated from the CDDL in the LPs by
@@ -26,3 +28,4 @@ pub use codec::{DecodeError, decode, encode};
 pub use schema::{Record, SchemaError};
 pub use value::Value;
 pub mod transport;
+pub mod webtransport;

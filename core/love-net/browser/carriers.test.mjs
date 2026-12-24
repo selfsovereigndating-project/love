@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rtcStreams } from "./carriers.js";
+import {
+  closeSession,
+  firstStream,
+  openWebTransport,
+  rtcStreams,
+} from "./carriers.js";
 
 class DataChannel extends EventTarget {
   readyState = "open";
@@ -93,4 +98,53 @@ test("cancelling the reader closes its data channel", async () => {
   const [readable] = rtcStreams(ch);
   await readable.cancel();
   assert.equal(ch.readyState, "closed");
+});
+
+function fakeWebTransport({ ready = true, stream = true } = {}) {
+  const sessions = [];
+  globalThis.WebTransport = class {
+    constructor(url, options) {
+      this.url = url;
+      this.options = options;
+      this.closedCount = 0;
+      this.closed = Promise.reject(new Error("session ended"));
+      this.ready = ready ? Promise.resolve() : Promise.reject(new Error("refused"));
+      sessions.push(this);
+    }
+    async createBidirectionalStream() {
+      if (!stream) throw new Error("no stream");
+      return { readable: "readable", writable: "writable" };
+    }
+    close() {
+      this.closedCount += 1;
+      if (this.closedCount > 1) throw new Error("already closed");
+    }
+  };
+  return sessions;
+}
+
+test("WebTransport pins only the offered hashes and returns the first stream", async () => {
+  const sessions = fakeWebTransport();
+  const hash = new Uint8Array(32).fill(1);
+  const transport = openWebTransport("https://192.0.2.1:443/love/1", [hash]);
+  assert.equal(transport, sessions[0]);
+  assert.equal(transport.url, "https://192.0.2.1:443/love/1");
+  assert.deepEqual(transport.options, {
+    serverCertificateHashes: [{ algorithm: "sha-256", value: hash }],
+    allowPooling: false,
+    requireUnreliable: false,
+  });
+  assert.deepEqual(await firstStream(transport), ["readable", "writable"]);
+  assert.equal(transport.closedCount, 0);
+  closeSession(transport);
+  closeSession(transport);
+  assert.equal(transport.closedCount, 2);
+});
+
+test("a refused session or stream rejects", async () => {
+  for (const options of [{ ready: false }, { stream: false }]) {
+    fakeWebTransport(options);
+    const transport = openWebTransport("https://192.0.2.1:443/love/1", []);
+    await assert.rejects(firstStream(transport));
+  }
 });

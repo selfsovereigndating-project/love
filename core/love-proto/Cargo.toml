@@ -14,6 +14,7 @@ zeroize = { version = "1.8", features = ["derive"] }
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+x509-cert = { version = "0.3", default-features = false }
 
 [lints]
 workspace = true

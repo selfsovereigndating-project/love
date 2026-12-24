@@ -1,5 +1,5 @@
 // Adapt an already established RTCDataChannel to reliable byte streams.
-// Discovery, signalling and peer pin distribution belong to P1.NET.9.
+// WebRTC signalling and peer pin distribution belong to P1.NET.9 part 3.
 const MAX_PENDING = 256 * 1024;
 const MAX_CHUNK = 16 * 1024;
 
@@ -120,4 +120,38 @@ export function rtcStreams(channel) {
     },
   });
   return [readable, writable];
+}
+
+// Open a WebTransport session to an anchor at an IP address, accepting only
+// the derived outer certificates whose hashes LP-20-R21 offers. The caller
+// owns the session from here on and closes it on every failure, cancellation
+// included (LP-20-R22).
+export function openWebTransport(url, hashes) {
+  const transport = new WebTransport(url, {
+    serverCertificateHashes: hashes.map((value) => ({
+      algorithm: "sha-256",
+      value,
+    })),
+    allowPooling: false,
+    requireUnreliable: false,
+  });
+  // The session's end is reported through the byte streams.
+  transport.closed.catch(() => {});
+  return transport;
+}
+
+// The session's first bidirectional stream, the carrier of LP-20-R22.
+// Nothing else is opened or sent.
+export async function firstStream(transport) {
+  await transport.ready;
+  const stream = await transport.createBidirectionalStream();
+  return [stream.readable, stream.writable];
+}
+
+export function closeSession(transport) {
+  try {
+    transport.close();
+  } catch {
+    // Already closed.
+  }
 }

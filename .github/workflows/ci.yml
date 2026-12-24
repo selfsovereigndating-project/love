@@ -93,11 +93,13 @@ jobs:
           - name: wasm32
             tools: wasm-pack@0.15.1
             setup: rustup target add wasm32-unknown-unknown
-            # love-ffi and love-net's browser adapter: the other crates use
-            # files and processes, which wasm32-unknown-unknown does not have.
+            # love-ffi and love-net's browser adapter and its JavaScript
+            # carriers: the other crates use files and processes, which
+            # wasm32-unknown-unknown does not have.
             run: |
               wasm-pack test --headless --chrome --firefox core/love-ffi
               wasm-pack test --node core/love-net
+              node --test core/love-net/browser/carriers.test.mjs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

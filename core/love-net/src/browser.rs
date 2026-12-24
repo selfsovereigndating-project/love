@@ -1,8 +1,10 @@
-//! Reliable browser streams feeding the LP-20 inner TLS engine.
-use super::{Carrier, Error, TIMEOUT};
-use js_sys::Array;
+//! Reliable browser streams feeding the LP-20 inner TLS engine, and the
+//! WebTransport carrier to anchors (LP-20 browser carriers).
+use super::{Carrier, EndpointId, Error, TIMEOUT};
+use js_sys::{Array, Promise, Uint8Array};
 use std::{
     io,
+    net::{IpAddr, SocketAddr},
     pin::Pin,
     task::{Context, Poll},
 };
@@ -23,6 +25,12 @@ const MAX_CHUNK: usize = 16 * 1024;
 extern "C" {
     #[wasm_bindgen(catch, js_name = rtcStreams)]
     fn rtc_streams(channel: &RtcDataChannel) -> Result<Array, JsValue>;
+    #[wasm_bindgen(catch, js_name = openWebTransport)]
+    fn open_web_transport(url: &str, hashes: &Array) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = firstStream)]
+    fn first_stream(transport: &JsValue) -> Result<Promise, JsValue>;
+    #[wasm_bindgen(js_name = closeSession)]
+    fn close_session(transport: &JsValue);
 }
 
 /// An established WebTransport or WebRTC carrier, with bounded writes and
@@ -31,18 +39,78 @@ pub struct BrowserByteStream {
     reader: Compat<IntoAsyncRead<'static>>,
     writer: Option<Compat<IntoAsyncWrite<'static>>>,
     writable: WritableStream,
+    session: Option<JsValue>,
     pub(super) carrier: Carrier,
 }
 
 impl BrowserByteStream {
     /// Wrap the readable and writable byte streams of an established
-    /// WebTransport bidirectional stream. Carrier establishment and pinning
-    /// belong to P1.NET.9.
+    /// WebTransport bidirectional stream opened by the caller; see
+    /// [`Self::connect_webtransport`] for the LP-20 way to open one.
     ///
     /// # Errors
     /// Rejects locked streams and readable streams without byte-reader support.
     pub fn webtransport(readable: ReadableStream, writable: WritableStream) -> Result<Self, Error> {
         Self::new(readable, writable, Carrier::WebTransport)
+    }
+
+    /// Open a WebTransport carrier to the anchor at `addr` whose transport
+    /// identity is `endpoint`, both from an authenticated endpoint or
+    /// bootstrap entry: no domain and no CA. Only the outer certificates
+    /// derived for `endpoint` are accepted (LP-20-R21), and the carrier is
+    /// the session's first bidirectional stream (LP-20-R22). Run
+    /// [`crate::Node::dial_browser`] on it next. Dropping it closes the session.
+    ///
+    /// # Errors
+    /// [`Error::Io`] if the session or stream cannot be opened,
+    /// [`Error::Carrier`] if the clock is outside every certificate window
+    /// or the browser returns unusable streams.
+    pub async fn connect_webtransport(
+        addr: SocketAddr,
+        endpoint: EndpointId,
+    ) -> Result<Self, Error> {
+        // Whole seconds since 1970; a clock before 1970 counts as 1970.
+        let seconds = JsValue::from_f64((js_sys::Date::now() / 1000.0).floor());
+        let unix = js_sys::BigInt::new(&seconds)
+            .ok()
+            .and_then(|big| u64::try_from(big).ok())
+            .unwrap_or(0);
+        Self::connect_webtransport_at(addr, endpoint, unix).await
+    }
+
+    async fn connect_webtransport_at(
+        addr: SocketAddr,
+        endpoint: EndpointId,
+        unix: u64,
+    ) -> Result<Self, Error> {
+        // An IPv4-mapped address is the IPv4 address it carries (as in R9).
+        let url = match addr.ip().to_canonical() {
+            IpAddr::V4(ip) => format!("https://{ip}:{}/love/1", addr.port()),
+            IpAddr::V6(ip) => format!("https://[{ip}]:{}/love/1", addr.port()),
+        };
+        let hashes = love_proto::webtransport::hashes(endpoint.as_bytes(), unix)
+            .iter()
+            .map(|hash| Uint8Array::from(&hash[..]))
+            .collect::<Array>();
+        // Without hashes the browser would fall back to CA validation.
+        if hashes.length() == 0 {
+            return Err(Error::Carrier);
+        }
+        // The guard closes the session on every early return, and when the
+        // caller drops this future before the stream opens.
+        let transport = open_web_transport(&url, &hashes).map_err(|_| Error::Io)?;
+        let mut session = Session(Some(transport.clone()));
+        let pending = first_stream(&transport).map_err(|_| Error::Io)?;
+        let streams: Array = JsFuture::from(pending)
+            .await
+            .map_err(|_| Error::Io)?
+            .dyn_into()
+            .map_err(|_| Error::Carrier)?;
+        let readable = streams.get(0).dyn_into().map_err(|_| Error::Carrier)?;
+        let writable = streams.get(1).dyn_into().map_err(|_| Error::Carrier)?;
+        let mut io = Self::new(readable, writable, Carrier::WebTransport)?;
+        io.session = session.0.take();
+        Ok(io)
     }
 
     /// Take ownership of an established, reliable, ordered RTC data channel.
@@ -70,6 +138,7 @@ impl BrowserByteStream {
             reader: reader.compat(),
             writer: Some(writer.compat_write()),
             writable,
+            session: None,
             carrier,
         })
     }
@@ -120,7 +189,19 @@ impl Drop for BrowserByteStream {
         spawn_local(async move {
             let _ = JsFuture::from(abort).await;
         });
+        drop(Session(self.session.take()));
         // IntoAsyncRead cancels its underlying reader when dropped.
+    }
+}
+
+/// A WebTransport session that is closed when dropped unless taken.
+struct Session(Option<JsValue>);
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(session) = self.0.take() {
+            close_session(&session);
+        }
     }
 }
 
@@ -200,6 +281,140 @@ mod tests {
         io.shutdown()
             .await
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        Ok(())
+    }
+
+    #[wasm_bindgen(inline_js = r#"
+        export function fakeWebTransport(mode) {
+            const record = { url: null, options: null, closed: false, streams: 0 };
+            globalThis.WebTransport = class {
+                constructor(url, options) {
+                    record.url = url;
+                    record.options = options;
+                    this.closed = new Promise(() => {});
+                    this.ready = mode === "pending"
+                        ? new Promise(() => {})
+                        : Promise.resolve().then(() => {
+                            if (mode === "refuse") throw new Error("opening handshake failed");
+                        });
+                }
+                async createBidirectionalStream() {
+                    record.streams += 1;
+                    if (mode === "unusable") return { readable: 1, writable: 2 };
+                    return {
+                        readable: new ReadableStream({
+                            type: "bytes",
+                            start(c) {
+                                c.enqueue(new Uint8Array([1, 2, 3]));
+                                c.close();
+                            },
+                        }),
+                        writable: new WritableStream(),
+                    };
+                }
+                close() {
+                    record.closed = true;
+                }
+            };
+            return record;
+        }
+        export function offered(record) {
+            const hex = (v) => Array.from(v, (b) => b.toString(16).padStart(2, "0")).join("");
+            const options = record.options;
+            return [
+                String(options.allowPooling),
+                String(options.requireUnreliable),
+                ...options.serverCertificateHashes.map((h) => h.algorithm + ":" + hex(h.value)),
+            ].join(",");
+        }
+    "#)]
+    extern "C" {
+        #[wasm_bindgen(js_name = fakeWebTransport)]
+        fn fake_web_transport(mode: &str) -> JsValue;
+        fn offered(record: &JsValue) -> String;
+    }
+
+    fn field(record: &JsValue, name: &str) -> JsValue {
+        js_sys::Reflect::get(record, &JsValue::from_str(name)).unwrap_or(JsValue::UNDEFINED)
+    }
+
+    fn expected_offer(endpoint: EndpointId, unix: u64) -> String {
+        use std::fmt::Write as _;
+        let hashes = love_proto::webtransport::hashes(endpoint.as_bytes(), unix);
+        let mut parts = vec!["false".to_owned(), "false".to_owned()];
+        for hash in &hashes {
+            let mut entry = String::from("sha-256:");
+            for byte in hash {
+                let _ = write!(entry, "{byte:02x}");
+            }
+            parts.push(entry);
+        }
+        assert_eq!(hashes.len(), 3);
+        parts.join(",")
+    }
+
+    // spec: LP-20-R21, LP-20-R22
+    #[wasm_bindgen_test]
+    async fn webtransport_pins_the_derived_hashes() -> Result<(), JsValue> {
+        let fail = |error: Error| JsValue::from_str(&error.to_string());
+        let endpoint = iroh_base::SecretKey::from_bytes(&[5; 32]).public();
+        let unix = 2973 * love_proto::webtransport::PERIOD + 7;
+        let record = fake_web_transport("open");
+        let addr = "192.0.2.7:4433".parse().map_err(|_| JsValue::NULL)?;
+        let mut io = BrowserByteStream::connect_webtransport_at(addr, endpoint, unix)
+            .await
+            .map_err(fail)?;
+        assert_eq!(field(&record, "url"), "https://192.0.2.7:4433/love/1");
+        assert_eq!(offered(&record), expected_offer(endpoint, unix));
+        assert_eq!(field(&record, "streams"), 1);
+        let mut received = [0; 3];
+        io.read_exact(&mut received)
+            .await
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        assert_eq!(received, [1, 2, 3]);
+        assert_eq!(field(&record, "closed"), false);
+        drop(io);
+        assert_eq!(field(&record, "closed"), true);
+
+        let record = fake_web_transport("open");
+        let addr = "[2001:db8::1]:443".parse().map_err(|_| JsValue::NULL)?;
+        let io = BrowserByteStream::connect_webtransport(addr, endpoint)
+            .await
+            .map_err(fail)?;
+        assert_eq!(field(&record, "url"), "https://[2001:db8::1]:443/love/1");
+        assert_eq!(io.carrier, Carrier::WebTransport);
+
+        let record = fake_web_transport("open");
+        let addr = "[::ffff:192.0.2.9]:443"
+            .parse()
+            .map_err(|_| JsValue::NULL)?;
+        let _io = BrowserByteStream::connect_webtransport(addr, endpoint)
+            .await
+            .map_err(fail)?;
+        assert_eq!(field(&record, "url"), "https://192.0.2.9:443/love/1");
+        Ok(())
+    }
+
+    // spec: LP-20-R21, LP-20-R22
+    #[wasm_bindgen_test]
+    async fn failed_webtransport_sessions_are_closed() -> Result<(), JsValue> {
+        let endpoint = iroh_base::SecretKey::from_bytes(&[5; 32]).public();
+        let addr = "192.0.2.7:4433".parse().map_err(|_| JsValue::NULL)?;
+        for (mode, error) in [("refuse", Error::Io), ("unusable", Error::Carrier)] {
+            let record = fake_web_transport(mode);
+            let result = BrowserByteStream::connect_webtransport(addr, endpoint).await;
+            assert_eq!(result.err(), Some(error));
+            assert_eq!(field(&record, "closed"), true);
+        }
+        // A dial dropped before the session is ready closes it.
+        let record = fake_web_transport("pending");
+        let dial = BrowserByteStream::connect_webtransport(addr, endpoint);
+        assert!(futures_util::FutureExt::now_or_never(dial).is_none());
+        assert_eq!(field(&record, "closed"), true);
+        let record = fake_web_transport("open");
+        let late = BrowserByteStream::connect_webtransport_at(addr, endpoint, u64::MAX).await;
+        assert_eq!(late.err(), Some(Error::Carrier));
+        assert_eq!(field(&record, "url"), JsValue::NULL);
         Ok(())
     }
 
