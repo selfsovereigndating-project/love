@@ -19,23 +19,35 @@ import re
 import sys
 
 # Runs of the characters an address literal is made of; each is tried as an
-# address, and as one with a port after its last colon ("192.0.2.1:443").
+# address, and as one with a port after its last colon ("192.0.2.1:443"), with
+# and without the periods around it ("2001:db8::1." ends a sentence).
 # Brackets, quotes and "%zone" end a run, so "[::1]:443" yields "::1". A run
 # without a digit ("d::" in "std::io") is not taken for an address.
 TOKEN = re.compile(r"[0-9a-f:.]+", re.I)
+# Four dotted octets not inside a longer number, so "1.2.3.4a" and the IPv4
+# tail of "::ffff:10.0.0.1" are found but "999.1.1.1" is not read as
+# "99.1.1.1", nor a version "1.2.3.4.5" as "1.2.3.4".
+IPV4 = re.compile(r"(?<![0-9.])[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?!\.?[0-9])")
+
+
+def is_address(candidate):
+    try:
+        ipaddress.ip_address(candidate)
+        return True
+    except ValueError:
+        return False
 
 
 def looks_like_address(text):
+    if any(is_address(m.group(0)) for m in IPV4.finditer(text)):
+        return True
     for match in TOKEN.finditer(text):
         token = match.group(0)
         if not any(c.isdigit() for c in token):
             continue
-        for candidate in (token, token.rsplit(":", 1)[0]):
-            try:
-                ipaddress.ip_address(candidate)
+        for bare in (token, token.strip(".")):
+            if is_address(bare) or is_address(bare.rsplit(":", 1)[0]):
                 return True
-            except ValueError:
-                continue
     return False
 
 

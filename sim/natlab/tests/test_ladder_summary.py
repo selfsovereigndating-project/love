@@ -34,10 +34,11 @@ class ParseTest(unittest.TestCase):
     # spec: LP-20-R9
     def test_addresses_are_refused(self):
         for address in ("198.51.100.1", "2001:db8::1", "::ffff:10.0.0.1", "::1", "fe80::",
-                        "[::1]:443", "198.51.100.1:443", "fe80::1%eth0", "[2001:db8::7]"):
+                        "[::1]:443", "198.51.100.1:443", "fe80::1%eth0", "[2001:db8::7]",
+                        "198.51.100.1.", "2001:db8::1.", "1.2.3.4a", "10.0.0.1:443.", "fe80::."):
             _, problems = ls.parse([line("public>public", error=f"refused by {address}")])
             self.assertEqual(problems, ["line 1: public>public carries an address"], address)
-        self.assertFalse(ls.looks_like_address("12:30:45 and 999.1.1.1 and 1.2.3"))
+        self.assertFalse(ls.looks_like_address("12:30:45 and 999.1.1.1 and 1.2.3 and 1.2.3.4.5"))
         self.assertFalse(ls.looks_like_address("std::io::Error from iroh::endpoint::connect"))
         self.assertFalse(ls.looks_like_address(line("full-cone>symmetric", direct=True, path="ipv6")))
 
