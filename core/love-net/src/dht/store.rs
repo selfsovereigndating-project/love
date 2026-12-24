@@ -43,13 +43,33 @@ struct Item {
     value: Vec<u8>,
 }
 
-/// Values by key, at most [`MAX_VALUES`] per key and one per slot.
-#[derive(Clone, Debug, Default)]
+/// Most values a server keeps over all keys, by default.
+const MAX_STORED: usize = 16_384;
+
+/// Values by key, at most [`MAX_VALUES`] per key, one per slot, and at most
+/// a cap over all keys.
+#[derive(Clone, Debug)]
 pub struct Store {
     keys: HashMap<Id, Vec<Item>>,
+    cap: usize,
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Self::with_cap(MAX_STORED)
+    }
 }
 
 impl Store {
+    /// An empty store that keeps at most `cap` values over all keys.
+    #[must_use]
+    pub fn with_cap(cap: usize) -> Self {
+        Self {
+            keys: HashMap::new(),
+            cap,
+        }
+    }
+
     /// Store `value` under `key` if `rules` accept it (LP-21-R18,
     /// LP-21-R19). Returns whether it was stored.
     pub fn put(&mut self, rules: &dyn Rules, key: Id, value: Vec<u8>, now: u64) -> bool {
@@ -59,29 +79,45 @@ impl Store {
         if a.expires <= now || a.expires - now > MAX_TTL {
             return false;
         }
+        let total = self.len();
         let items = self.keys.entry(key).or_default();
+        let before = items.len();
         items.retain(|i| i.expires > now);
+        let full = items.len() == MAX_VALUES || total - (before - items.len()) >= self.cap;
         let item = Item {
             slot: a.slot,
             seq: a.seq,
             expires: a.expires,
             value,
         };
-        let full = items.len() == MAX_VALUES;
-        match items.iter_mut().find(|i| i.slot == a.slot) {
-            Some(old) if a.seq > old.seq => *old = item,
-            None if !full => items.push(item),
-            _ => return false,
+        let stored = match items.iter_mut().find(|i| i.slot == a.slot) {
+            Some(old) if a.seq > old.seq => {
+                *old = item;
+                true
+            }
+            None if !full => {
+                items.push(item);
+                true
+            }
+            _ => false,
+        };
+        if items.is_empty() {
+            self.keys.remove(&key);
         }
-        true
+        stored
     }
 
     /// The unexpired values under `key`.
     pub fn get(&mut self, key: &Id, now: u64) -> Vec<Vec<u8>> {
-        self.keys.get_mut(key).map_or_else(Vec::new, |items| {
-            items.retain(|i| i.expires > now);
-            items.iter().map(|i| i.value.clone()).collect()
-        })
+        let Some(items) = self.keys.get_mut(key) else {
+            return Vec::new();
+        };
+        items.retain(|i| i.expires > now);
+        let values = items.iter().map(|i| i.value.clone()).collect();
+        if items.is_empty() {
+            self.keys.remove(key);
+        }
+        values
     }
 
     /// Drop every value that has expired (LP-21-R19).

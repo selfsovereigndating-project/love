@@ -88,17 +88,23 @@ impl Table {
             addrs: vec![from],
         };
         let entries = &mut self.buckets[usize::from(b)];
+        let mut old = None;
         if let Some(i) = entries.iter().position(|e| e.contact.node == node) {
             if entries[i].contact == contact {
                 let entry = entries.remove(i);
                 entries.push(entry);
                 return Admit::Seen;
             }
-            // A new address or endpoint key: admit it afresh, under the limits.
+            // A new address or endpoint key: admit it afresh, under the
+            // limits, and keep the old entry if they refuse it (LP-21-R7).
+            old = Some((i, entries[i].clone()));
             self.remove(&node);
         }
         let groups = groups(from.ip(), asn);
         if groups.is_some_and(|g| !self.fits(usize::from(b), g)) {
+            if let Some((i, entry)) = old {
+                self.restore(usize::from(b), i, entry);
+            }
             return Admit::Refused;
         }
         let entries = &mut self.buckets[usize::from(b)];
@@ -110,6 +116,13 @@ impl Table {
             *self.prefixes.entry(g.prefix).or_default() += 1;
         }
         Admit::Added
+    }
+
+    fn restore(&mut self, b: usize, i: usize, entry: Entry) {
+        if let Some(g) = entry.groups {
+            *self.prefixes.entry(g.prefix).or_default() += 1;
+        }
+        self.buckets[b].insert(i, entry);
     }
 
     fn fits(&self, b: usize, g: Groups) -> bool {

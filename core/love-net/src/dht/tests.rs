@@ -89,6 +89,21 @@ fn diversity_limits_per_bucket() {
     assert_eq!(admit(&mut t, far(3), [11, 0, 0, 3], None), Admit::Refused);
     // Another /24 of the same fallback /16 passes the prefix limit.
     assert_eq!(admit(&mut t, far(3), [11, 0, 1, 3], None), Admit::Added);
+    // A known contact whose new address breaks a limit keeps its old entry,
+    // in its place.
+    assert_eq!(admit(&mut t, far(1), [11, 0, 1, 1], None), Admit::Added);
+    assert_eq!(admit(&mut t, far(2), [11, 0, 1, 2], None), Admit::Refused);
+    assert_eq!(
+        t.bucket(0),
+        vec![
+            contact(far(2), [11, 0, 0, 2]),
+            contact(far(3), [11, 0, 1, 3]),
+            contact(far(1), [11, 0, 1, 1])
+        ]
+    );
+    // Its group still counts: 11.0.0/24 holds one place, 11.0.1/24 two.
+    assert_eq!(admit(&mut t, far(9), [11, 0, 1, 9], None), Admit::Refused);
+    assert_eq!(admit(&mut t, far(1), [11, 0, 0, 1], None), Admit::Added);
     // Five per ASN group in a bucket: /16 fallback, then a table's ASN.
     assert_eq!(admit(&mut t, far(4), [11, 0, 2, 1], None), Admit::Added);
     assert_eq!(admit(&mut t, far(5), [11, 0, 3, 1], None), Admit::Added);
@@ -157,6 +172,37 @@ fn diversity_limit_per_table() {
         admit(&mut t, in_bucket(9), [12, 0, 0, 1], None),
         Admit::Added
     );
+}
+
+// spec: LP-21-R7
+#[test]
+fn a_kept_entry_still_counts_against_the_table_limit() {
+    let mut t = Table::new(OWN);
+    let in_bucket = |b: usize| {
+        let mut id = [0; 32];
+        id[b / 8] = 0x80 >> (b % 8);
+        id
+    };
+    assert_eq!(admit(&mut t, far(1), [12, 0, 0, 1], None), Admit::Added);
+    assert_eq!(admit(&mut t, far(2), [12, 0, 0, 2], None), Admit::Added);
+    assert_eq!(admit(&mut t, far(3), [11, 0, 0, 3], None), Admit::Added);
+    for b in 1..10 {
+        assert_eq!(
+            admit(&mut t, in_bucket(b), [11, 0, 0, 1], None),
+            Admit::Added
+        );
+    }
+    // 12.0.0/24 is full in bucket 0, so far(3) stays at 11.0.0.3, and the
+    // table still holds ten of 11.0.0/24.
+    assert_eq!(admit(&mut t, far(3), [12, 0, 0, 3], None), Admit::Refused);
+    assert_eq!(
+        admit(&mut t, in_bucket(10), [11, 0, 0, 5], None),
+        Admit::Refused
+    );
+    // An entry at an exempt address is kept the same way.
+    assert_eq!(admit(&mut t, far(4), [192, 168, 0, 4], None), Admit::Added);
+    assert_eq!(admit(&mut t, far(4), [12, 0, 0, 4], None), Admit::Refused);
+    assert!(t.bucket(0).contains(&contact(far(4), [192, 168, 0, 4])));
 }
 
 // spec: LP-21-R6
@@ -273,6 +319,27 @@ fn store_slots_sequence_numbers_and_expiry() {
     assert_eq!(s.len(), 1);
     assert_eq!(s.get(&[2; 32], NOW + 30).len(), 1);
     s.expire(NOW + 40);
+    assert!(s.is_empty());
+}
+
+// spec: LP-21-R19
+#[test]
+fn store_has_a_cap_over_all_keys() {
+    let mut s = Store::with_cap(2);
+    assert!(s.put(&TestRules, [1; 32], value(1, 0, NOW + 10), NOW));
+    assert!(s.put(&TestRules, [2; 32], value(1, 0, NOW + 20), NOW));
+    // Full: a new key or slot is refused and leaves nothing behind...
+    assert!(!s.put(&TestRules, [3; 32], value(1, 0, NOW + 20), NOW));
+    assert!(!s.put(&TestRules, [2; 32], value(2, 0, NOW + 20), NOW));
+    assert_eq!(s.len(), 2);
+    // ...but a slot may still be replaced,
+    assert!(s.put(&TestRules, [2; 32], value(1, 1, NOW + 20), NOW));
+    // and a value that expires under the same key frees its place.
+    assert!(s.put(&TestRules, [1; 32], value(2, 0, NOW + 20), NOW + 10));
+    assert_eq!(s.get(&[1; 32], NOW + 10), vec![value(2, 0, NOW + 20)]);
+    // A key whose values have all expired is gone after a get.
+    assert!(s.get(&[1; 32], NOW + 20).is_empty());
+    assert!(s.get(&[2; 32], NOW + 20).is_empty());
     assert!(s.is_empty());
 }
 
@@ -482,6 +549,31 @@ fn a_path_ends_when_its_selection_has_answered() {
     assert_eq!(l.values()[0], b"v".to_vec());
 }
 
+// spec: LP-21-R15
+#[test]
+fn a_candidate_is_dialled_at_its_first_address_only() {
+    let many = Contact {
+        node: at(1),
+        ep: [1; 32],
+        addrs: vec![addr([11, 0, 0, 1]), addr([45, 0, 0, 1])],
+    };
+    let mut l = Lookup::new(&ME, TARGET, vec![many], &NoAsn);
+    let first = Contact {
+        node: at(1),
+        ep: [1; 32],
+        addrs: vec![addr([11, 0, 0, 1])],
+    };
+    assert_eq!(l.requests(), vec![first]);
+    // An exempt first address counts in no group, whatever follows it.
+    let lan = Contact {
+        node: at(2),
+        ep: [9; 32],
+        addrs: vec![addr([192, 168, 0, 1]), addr([11, 0, 0, 1])],
+    };
+    let mut l = Lookup::with(&ME, TARGET, vec![lan.clone()], &NoAsn, 1, 0);
+    assert_eq!(l.requests(), vec![contact(at(2), [192, 168, 0, 1])]);
+}
+
 #[test]
 fn contacts_without_addresses_have_no_group() {
     let bare = Contact {
@@ -680,11 +772,11 @@ fn eclipse_attempt_fails_to_isolate_the_target() {
         }
     }
     assert_eq!(SimAsn.asn("2001:db8::1".parse().unwrap()), None);
-    let hits = found(&mut sim, 100, super::PATHS, 2);
-    assert!(hits >= 98, "found by {hits} of 100");
+    // The simulation is deterministic; LP-21's security considerations
+    // quote these counts.
+    assert_eq!(found(&mut sim, 100, super::PATHS, 2), 100);
     // One path without the group limit: the table limits alone.
-    let hits = found(&mut sim, 100, 1, usize::MAX);
-    assert!(hits <= 40, "found by {hits} of 100 with one plain path");
+    assert_eq!(found(&mut sim, 100, 1, usize::MAX), 24);
 }
 
 // Without the table limits the same attack isolates the target, even with

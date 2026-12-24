@@ -122,8 +122,8 @@ impl Lookup {
     }
 
     /// The requests to send now, at most `α` outstanding per path, each to
-    /// the closest candidate of its path's selection not yet asked
-    /// (LP-21-R15).
+    /// the closest candidate of its path's selection not yet asked, at its
+    /// first address only (LP-21-R15).
     pub fn requests(&mut self) -> Vec<Contact> {
         let mut out = Vec::new();
         for p in 0..self.paths.len() {
@@ -139,7 +139,11 @@ impl Lookup {
                 if c.state == State::New {
                     c.state = State::Asked;
                     outstanding += 1;
-                    out.push(c.contact.clone());
+                    // Only the first address, the one the selection counted
+                    // (LP-21-R15).
+                    let mut dial = c.contact.clone();
+                    dial.addrs.truncate(1);
+                    out.push(dial);
                 }
             }
         }
