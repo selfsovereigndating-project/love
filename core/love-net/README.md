@@ -61,8 +61,20 @@ authenticated connection, passing the address the answer came from; on
 `Admit::Full`, ping the contact it names and remove it if the ping fails.
 Record types plug in through `Rules`; until NET.4 and DISC.3 add theirs,
 servers store nothing. Without an IP-to-ASN table (`AsnTable`, #343) the
-ASN limits use /16 and /32 prefixes. Running the engine over LP-20 streams
-is P1.NET.2 part 2 (#342).
+ASN limits use /16 and /32 prefixes.
+
+`Driver` runs the engine over a `Wire`: it sends the lookups' requests,
+admits contacts by the address they answered from, pings the oldest contact
+of a full bucket, bootstraps from seeds and refreshes idle buckets
+(`Driver::refresh`, LP-21-R8). Natively, `Driver::quic` uses a `Listener` as
+the wire: one connection and one stream per request, pinned by node ID, with
+a 10-second timeout, and `Driver::serve` answers inbound DHT streams (in
+client mode it resets them) for at most `MAX_SERVED` connections at once.
+`Listener::connect_node` and `Listener::accept_any` bind a peer known only by
+node ID, or any peer, because the binding proof now carries the node key.
+`stream` holds the LP-20 protocol-ID and message frames. Every request opens
+a new connection; a connection cache comes later. `sim/dht` runs the driver
+in the Shadow eclipse scenario (`sim/shadow/eclipse.py`).
 
 The platform split leaves native AWS-LC and iroh sockets out of the
 WebAssembly build. It uses browser-backed randomness, wall time and a

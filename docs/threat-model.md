@@ -159,7 +159,7 @@ Goal: isolate a node, take over a region of the DHT, or make the network unusabl
 
 - **NET.1** Sybil: run many cheap nodes → **mitigated:** contacts enter routing tables only after answering over a direct connection, at the address they answered from; at most 2 per /24 (/48) and 5 per ASN in a bucket, 10 per /24 in a table; S/Kademlia disjoint lookup paths, each asking at most 2 candidates of one ASN at a time (LP-21 §2). **Residual:** anchors are permissionless, so a well-funded attacker with real addresses in many ASNs can be a large share of a shard's anchors and poison lookup paths; until nodes carry an IP-to-ASN table, the ASN limit falls back to /16 prefixes (#343).
 - **NET.2** Eclipse a client → **mitigated:** multiple bootstrap sources, persistent address books, Mainline DHT fallback (PLAN §6.6, §11.3).
-- **NET.3** Flood expensive operations → **mitigated:** RLN on expensive operations, retry tokens, per-IP limits. **Residual:** a large attacker degrades service locally.
+- **NET.3** Flood expensive operations → **mitigated:** RLN on expensive operations, retry tokens, per-IP limits. A DHT server binds clients it has no pin for, so any peer can make it verify a composite signature per connection; it serves at most 256 connections at once and caps every message (LP-20-R10, R11; LP-21-R20). **Residual:** a large attacker degrades service locally; per-peer limits on DHT connections and costly requests come with #352.
 - **NET.4** Flood a member's intro mailbox with valid likes → **mitigated:** each like costs the sender budget (12 a day); a mailbox can be flooded only by many verified humans.
 
 ### IPV: intimate partner with access to the phone

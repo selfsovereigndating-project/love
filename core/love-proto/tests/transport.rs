@@ -18,6 +18,17 @@ fn alpn_names_the_network() {
     assert_eq!(Network::Other([0xab; 32]).alpn(), other.as_bytes());
 }
 
+// spec: LP-20-R10
+#[test]
+fn protocol_ids_name_the_protocol_and_the_network() {
+    assert_eq!(Network::Mainnet([0; 32]).protocol("dht", 1), b"/love/dht/1");
+    let other = format!("/love-{}/dht/12", "ab".repeat(32));
+    assert_eq!(
+        Network::Other([0xab; 32]).protocol("dht", 12),
+        other.as_bytes()
+    );
+}
+
 // spec: LP-20-R3
 #[test]
 fn binding_payloads_match_the_vectors() {

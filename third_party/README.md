@@ -54,3 +54,27 @@ supply-chain/transport-review.md; the patch changes only the manifest and the
 README and is reviewed here. Remove the path patch and its cargo-vet
 policy together once a compatible registry version drops chrono. Verify with `cargo tree -p love-net --target all -i chrono`,
 the Windows test job and the root dependency checks.
+
+## noq-udp (simulator only)
+
+`noq-udp` 1.7.0 from crates.io (MIT or Apache 2.0), plus
+[noq-udp-1.7.0.patch](noq-udp-1.7.0.patch). The source is the
+[crates.io release](https://crates.io/crates/noq-udp/1.7.0) from n0 team,
+repository revision `192aa482b8f4cdbf39f97b757cebb6b4a787f023`; the crate file
+has SHA-256
+`644078bb3d5ba45fcc5319a86bef2edcfbfd513affa0ac0a4d81a0d7a9079684`.
+`noq-udp-1.7.0.sha256` lists the published files, and the same test checks the
+copy.
+
+Only the Shadow DHT node (`sim/dht`, P1.NET.2) uses this copy; the root
+workspace and the app use the registry crate. Shadow 3.3 has neither the
+`IP_PKTINFO` socket option nor `recvmmsg`, so iroh cannot bind a socket or
+receive under it. The patch treats `IP_PKTINFO` as optional, as the crate
+already does on platforms that lack it, and receives one datagram per call
+on Linux, as the BSDs do. The simulated nodes then get no destination
+address on received packets and no batched receive, which changes nothing
+the eclipse scenario measures.
+
+`sim/dht/supply-chain` vets the copy as the crates.io release
+(`audit-as-crates-io = true`). Upgrade it together with iroh, or drop it once
+Shadow supports both calls.

@@ -5,7 +5,8 @@ use super::TIMEOUT;
 #[cfg(not(target_arch = "wasm32"))]
 use super::provider;
 use super::{
-    Carrier, Channel, ClassicalSigner, EndpointId, Error, LABEL, Node, Peer, SecretKey, Side,
+    Carrier, Channel, ClassicalSigner, EndpointId, Error, Expect, LABEL, Node, Peer, SecretKey,
+    Side,
 };
 use rustls::{
     ClientConfig, DigitallySignedStruct, DistinguishedName, ServerConfig, SignatureScheme,
@@ -322,14 +323,14 @@ impl<C: ClassicalSigner> Node<C> {
                             == Some(rustls::NamedGroup::secp384r1MLKEM1024)
                 })
                 .ok_or(Error::Tls)?;
-            self.bind(
+            self.bind_pin(
                 &mut stream,
                 Channel {
                     exporter,
                     carrier: carrier.name(),
                 },
                 side,
-                peer,
+                Expect::Peer(peer),
             )
             .await?;
             Ok(stream)

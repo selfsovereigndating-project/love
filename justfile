@@ -68,19 +68,22 @@ mutants base="origin/main":
 mutants-all:
     cargo mutants --config mutants.toml --workspace
 
-# The app's bridge (app/rust), the simulator node (sim/node) and the NAT-lab
-# peer (sim/natlab/peer) are workspaces of their own and are checked too.
+# The app's bridge (app/rust), the simulator nodes (sim/node, sim/dht) and
+# the NAT-lab peer (sim/natlab/peer) are workspaces of their own and are
+# checked too.
 deny:
     cargo deny check
     cd app/rust && cargo deny check
     cd sim/node && cargo deny check
     cd sim/natlab/peer && cargo deny check
+    cd sim/dht && cargo deny check
 
 machete:
     cargo machete
     cd app/rust && cargo machete
     cd sim/node && cargo machete
     cd sim/natlab/peer && cargo machete
+    cd sim/dht && cargo machete
 
 # Supply-chain audits (supply-chain/): every dependency is audited, covered by
 # an imported audit, or exempted on the record. --locked uses imports.lock.
@@ -89,6 +92,7 @@ vet:
     cd app/rust && cargo vet --locked
     cd sim/node && cargo vet --locked
     cd sim/natlab/peer && cargo vet --locked
+    cd sim/dht && cargo vet --locked
 
 # Public API compatibility against the last release tag; no-op until the first release.
 semver:
@@ -154,10 +158,15 @@ natlab-ladder runs="2" timeout="10":
 devicelab *args:
     python3 tools/devicelab.py {{args}}
 
-# The throwaway Shadow node and the Shadow result checker (no Shadow needed).
+# The throwaway Shadow node and the Shadow result checkers (no Shadow needed).
 sim-test:
     cd sim/node && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --quiet
     python3 -m unittest discover -s sim/shadow/tests
+
+# The Shadow DHT node (no Shadow needed). It builds love-net and iroh in a
+# workspace of its own, so it runs in the Shadow workflow, not in `check`.
+sim-dht:
+    cd sim/dht && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked --quiet
 
 # Shadow simulation (sim/shadow/README.md). Linux x86-64 with Shadow on PATH.
 shadow *scenario:

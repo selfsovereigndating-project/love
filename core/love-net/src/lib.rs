@@ -13,6 +13,7 @@ mod ladder;
 pub use ladder::{Families, Options, PathClass, PathReport, class, watch};
 #[cfg(not(target_arch = "wasm32"))]
 mod quic;
+pub mod stream;
 mod tls;
 #[cfg(not(target_arch = "wasm32"))]
 mod websocket;
@@ -28,7 +29,11 @@ pub use iroh::{EndpointAddr, RelayMap};
 pub use iroh_base::{EndpointId, SecretKey};
 use love_crypto::sig::{ClassicalSigner, CompositeAlg, CompositePublicKey, CompositeSigningKey};
 pub use love_proto::transport::Network;
-use love_proto::{cose, records::NetworkId};
+use love_proto::{
+    Value, cose,
+    records::{CompositeKey, NetworkId, NodeId},
+    schema::{Bytes, FromValue, ToValue},
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use quic::Listener;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -39,7 +44,7 @@ pub use webtransport::webtransport_certificate;
 
 const LABEL: &[u8] = b"EXPORTER-love-transport-binding";
 const TYPE: &str = "transport-binding";
-const LIMIT: u16 = 4096;
+const LIMIT: u16 = 8192;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Reasons a transport was refused. Never include secret material or proofs.
@@ -104,11 +109,80 @@ pub struct Peer {
     pub node: CompositePublicKey,
 }
 
+/// What one side must find in the other's binding proof (LP-20-R3).
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        dead_code,
+        reason = "only native QUIC dials by node ID or accepts any node"
+    )
+)]
+pub(crate) enum Expect<'a> {
+    /// The pinned endpoint and node key.
+    Peer(&'a Peer),
+    /// The pinned endpoint and node ID (LP-21-R1), as a DHT contact gives
+    /// them.
+    Node(EndpointId, &'a NodeId),
+    /// Any node, at the endpoint TLS authenticated: a DHT server answering
+    /// clients it has never heard of.
+    Any(EndpointId),
+}
+
+impl Expect<'_> {
+    const fn endpoint(self) -> EndpointId {
+        match self {
+            Self::Peer(peer) => peer.endpoint,
+            Self::Node(endpoint, _) | Self::Any(endpoint) => endpoint,
+        }
+    }
+
+    /// Whether `key`, carried by the peer's proof, is the one pinned.
+    fn admits(self, key: &CompositeKey, public: &CompositePublicKey) -> bool {
+        match self {
+            Self::Peer(peer) => &peer.node == public,
+            Self::Node(_, id) => &love_proto::dht::node_id(key) == id,
+            Self::Any(_) => true,
+        }
+    }
+}
+
+/// The record form of a node key (LP-30 `composite-key`).
+fn composite_key(public: &CompositePublicKey) -> CompositeKey {
+    CompositeKey {
+        alg: cose::sig_alg_id(public.alg()),
+        pk: Bytes(public.as_bytes().to_vec()),
+    }
+}
+
+/// A proof frame's body: the canonical CBOR array `[key, proof]`, the
+/// signer's `composite-key` and its `COSE_Sign1` (LP-20-R4).
+fn proof_body(key: &CompositeKey, proof: Vec<u8>) -> Vec<u8> {
+    love_proto::encode(&Value::Array(vec![key.to_value(), Value::Bytes(proof)]))
+}
+
+/// The key and proof of a proof frame's body, if it is canonical and the
+/// key is an ML-DSA-65 + P-384 node key.
+fn parse_body(body: &[u8]) -> Option<(CompositeKey, CompositePublicKey, Vec<u8>)> {
+    let Ok(Value::Array(items)) = love_proto::decode(body) else {
+        return None;
+    };
+    let [key, Value::Bytes(proof)] = <[Value; 2]>::try_from(items).ok()? else {
+        return None;
+    };
+    let key = CompositeKey::from_value(&key).ok()?;
+    let public = cose::sig_alg_from_id(key.alg)
+        .filter(|alg| *alg == CompositeAlg::MlDsa65P384)
+        .and_then(|alg| CompositePublicKey::from_bytes(alg, &key.pk.0).ok())?;
+    Some((key, public, proof))
+}
+
 /// Per-device transport key, node signer and network-specific protocol ID.
 pub struct Node<C: ClassicalSigner> {
     secret: SecretKey,
     signing: CompositeSigningKey<C>,
     alpn: Vec<u8>,
+    network: Network,
     net: NetworkId,
 }
 
@@ -168,8 +242,23 @@ impl<C: ClassicalSigner> Node<C> {
             secret,
             signing,
             alpn,
+            network,
             net: network.id(),
         })
+    }
+
+    /// This node's ID (LP-21-R1): BLAKE3 of its node key as a
+    /// `composite-key`.
+    #[must_use]
+    pub fn id(&self) -> NodeId {
+        love_proto::dht::node_id(&composite_key(&self.signing.public_key()))
+    }
+
+    /// The ID of protocol `name`, major version `major`, on this node's
+    /// network: what an application stream's protocol-ID frame carries.
+    #[must_use]
+    pub fn protocol(&self, name: &str, major: u32) -> Vec<u8> {
+        self.network.protocol(name, major)
     }
 
     /// Public pins to distribute through authenticated discovery.
@@ -181,6 +270,7 @@ impl<C: ClassicalSigner> Node<C> {
         }
     }
 
+    #[cfg(test)]
     async fn bind<S: AsyncRead + AsyncWrite + Unpin>(
         &self,
         stream: &mut S,
@@ -188,9 +278,28 @@ impl<C: ClassicalSigner> Node<C> {
         side: Side,
         peer: &Peer,
     ) -> Result<(), Error> {
-        if peer.node.alg() != CompositeAlg::MlDsa65P384 || peer.endpoint == self.secret.public() {
+        self.bind_pin(stream, channel, side, Expect::Peer(peer))
+            .await
+            .map(drop)
+    }
+
+    /// Exchange binding proofs and return the peer they authenticate.
+    async fn bind_pin<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        stream: &mut S,
+        channel: Channel,
+        side: Side,
+        pin: Expect<'_>,
+    ) -> Result<Peer, Error> {
+        let endpoint = pin.endpoint();
+        let profile = match pin {
+            Expect::Peer(peer) => peer.node.alg() == CompositeAlg::MlDsa65P384,
+            Expect::Node(..) | Expect::Any(_) => true,
+        };
+        if !profile || endpoint == self.secret.public() {
             return Err(Error::Binding);
         }
+        let own = composite_key(&self.signing.public_key());
         // Signing waits until the exchange needs the proof, so an acceptor
         // signs only after it has verified the dialer.
         let sign = || {
@@ -201,23 +310,30 @@ impl<C: ClassicalSigner> Node<C> {
                 &channel.payload(side, self.secret.public()),
             )
             .ok()
+            .map(|proof| proof_body(&own, proof))
         };
-        let verify = |proof: &[u8]| {
-            cose::verify_payload(&peer.node, &self.net, TYPE, proof)
-                .is_ok_and(|payload| payload == channel.payload(side.opposite(), peer.endpoint))
+        let verify = |body: &[u8]| {
+            let (key, public, proof) = parse_body(body)?;
+            let expected = channel.payload(side.opposite(), endpoint);
+            (pin.admits(&key, &public)
+                && cose::verify_payload(&public, &self.net, TYPE, &proof)
+                    .is_ok_and(|payload| payload == expected))
+            .then_some(public)
         };
-        exchange(stream, side, &sign, &verify).await
+        let node = exchange(stream, side, &sign, &verify).await?;
+        Ok(Peer { endpoint, node })
     }
 }
 
-/// Send this side's proof and check the peer's, in the order `side` sets.
-/// Not generic over the signer, so one carrier type exercises every path.
+/// Send this side's proof and check the peer's, in the order `side` sets,
+/// returning the node key the peer's proof carried. Not generic over the
+/// signer, so one carrier type exercises every path.
 async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     side: Side,
     sign: &dyn Fn() -> Option<Vec<u8>>,
-    verify: &dyn Fn(&[u8]) -> bool,
-) -> Result<(), Error> {
+    verify: &dyn Fn(&[u8]) -> Option<CompositePublicKey>,
+) -> Result<CompositePublicKey, Error> {
     let send = async |io: &mut S| -> Result<(), Error> {
         // A hardware signer may refuse. The composite proof is always far
         // below LIMIT, which the receiving side enforces.
@@ -233,17 +349,14 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         let flushed = io.flush().await;
         Ok(wrote.and(flushed)?)
     };
-    let receive = async |io: &mut S| -> Result<(), Error> {
+    let receive = async |io: &mut S| -> Result<CompositePublicKey, Error> {
         let len = io.read_u16().await?;
         if !(1..=LIMIT).contains(&len) {
             return Err(Error::Binding);
         }
         let mut proof = vec![0; usize::from(len)];
         io.read_exact(&mut proof).await?;
-        if !verify(&proof) {
-            return Err(Error::Binding);
-        }
-        Ok(())
+        verify(&proof).ok_or(Error::Binding)
     };
     match side {
         Side::Dialer => {
@@ -251,8 +364,8 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             receive(stream).await
         }
         Side::Acceptor => {
-            receive(stream).await?;
-            send(stream).await
+            let node = receive(stream).await?;
+            send(stream).await.map(|()| node)
         }
     }
 }

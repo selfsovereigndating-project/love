@@ -1,0 +1,5 @@
+# Shadow emulates the cycle counter, so AWS-LC's CPU jitter entropy sees no
+# jitter and aborts the process. Without it, AWS-LC seeds from the operating
+# system's random source, which Shadow provides. Simulator build only.
+[env]
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
