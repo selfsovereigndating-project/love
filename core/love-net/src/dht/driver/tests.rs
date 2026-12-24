@@ -142,6 +142,10 @@ async fn messages_are_one_to_max_bytes() -> Test {
     x.write_all(&[1]).await?;
     drop(x);
     assert_eq!(read_message(&mut y, 4).await, None);
+    // No length at all.
+    let (x, mut y) = duplex(64);
+    drop(x);
+    assert_eq!(read_message(&mut y, 4).await, None);
     Ok(())
 }
 
@@ -282,9 +286,7 @@ async fn servers_refuse_streams_that_break_the_framing() -> Test {
         let (server, at) = driver(22, Mode::Server).await?;
         let dialer = listener(node(23)?).await?;
         serving(&[&server], async {
-            let id = EndpointId::from_bytes(&at.ep)?;
-            let addr = EndpointAddr::from_parts(id, at.addrs.iter().map(|a| TransportAddr::Ip(*a)));
-            let conn = dialer.connect_node(addr, &at.node).await?;
+            let conn = dial(&dialer, &at).await?;
             let header = server.header.clone();
             let with = |message: &[u8]| [header.clone(), frame(message)].concat();
             let ping = Request::Ping.encode();
@@ -298,6 +300,12 @@ async fn servers_refuse_streams_that_break_the_framing() -> Test {
             assert_eq!(raw(&conn, &[other, frame(&ping)].concat()).await, None);
             assert_eq!(raw(&conn, &with(&[])).await, None);
             assert_eq!(raw(&conn, &with(&[0xff])).await, None);
+            // A stream that ends inside its header, or inside its request.
+            assert_eq!(raw(&conn, &header[..1]).await, None);
+            assert_eq!(
+                raw(&conn, &[header.clone(), vec![0, 0, 0, 5, 1]].concat()).await,
+                None
+            );
             let mut long = header.clone();
             long.extend_from_slice(&(MAX_REQUEST + 1).to_be_bytes());
             assert_eq!(raw(&conn, &long).await, None);
@@ -365,9 +373,7 @@ async fn servers_stop_waiting_for_a_request() -> Test {
         let (server, at) = driver(28, Mode::Server).await?;
         let dialer = listener(node(29)?).await?;
         serving(&[&server], async {
-            let id = EndpointId::from_bytes(&at.ep)?;
-            let addr = EndpointAddr::from_parts(id, at.addrs.iter().map(|a| TransportAddr::Ip(*a)));
-            let conn = dialer.connect_node(addr, &at.node).await?;
+            let conn = dial(&dialer, &at).await?;
             let (mut send, mut recv) = conn.open_bi().await?;
             // The header makes the stream visible; the request never comes.
             send.write_all(&server.header).await?;
@@ -516,4 +522,152 @@ async fn nodes_are_checked_at_most_once_an_hour() -> Test {
     assert!(a.due(&c.id().map(|x| !x)));
     assert_eq!(lock(&a.checked).len(), 1);
     Ok(())
+}
+
+/// Dial `at` from `dialer` without a driver.
+async fn dial(
+    dialer: &Listener<'static, SoftwareEcdsa>,
+    at: &Contact,
+) -> Result<Connection, Box<dyn Error>> {
+    let id = EndpointId::from_bytes(&at.ep)?;
+    let addr = EndpointAddr::from_parts(id, at.addrs.iter().map(|a| TransportAddr::Ip(*a)));
+    Ok(dialer.connect_node(addr, &at.node).await?)
+}
+
+/// A node without a driver, as a contact.
+async fn bare(n: u8) -> Result<(Listener<'static, SoftwareEcdsa>, Contact), Box<dyn Error>> {
+    let node = node(n)?;
+    let listener = listener(node).await?;
+    let at = Contact {
+        node: id_of(node),
+        ep: *node.secret.public().as_bytes(),
+        addrs: listener.endpoint.bound_sockets(),
+    };
+    Ok((listener, at))
+}
+
+// spec: LP-21-R11
+// spec: LP-21-R16
+#[tokio::test]
+async fn answers_that_break_the_rules_and_dead_servers_fail() -> Test {
+    within(Box::pin(async {
+        let (client, _) = driver(60, Mode::Server).await?;
+        let (broken, at) = bare(61).await?;
+        // A ping answered with something that is not a pong.
+        let answer = async {
+            let (conn, _) = broken.accept_any().await?;
+            let (mut send, mut recv) = conn.accept_bi().await?;
+            recv.read_to_end(usize::MAX).await?;
+            send.write_all(&frame(&[0xff])).await?;
+            send.finish()?;
+            conn.closed().await;
+            Ok::<_, Box<dyn Error>>(())
+        };
+        let ping = async {
+            let pinged = client.ping(&at).await;
+            client.listener.endpoint.close().await;
+            pinged
+        };
+        let (answered, pinged) = tokio::join!(answer, ping);
+        answered?;
+        assert!(!pinged);
+        assert!(client.dht().table().is_empty());
+
+        // A lookup goes past a contact that fails.
+        let (server, server_at) = driver(62, Mode::Server).await?;
+        let (seeker, _) = driver(63, Mode::Server).await?;
+        serving(&[&server], async {
+            let dead = in_bucket(&seeker.id(), 0, &[1; 32]);
+            let at = SocketAddr::from(([127, 0, 0, 1], 9));
+            seeker.dht().table_mut().admit(dead, bad_ep(), at, &NoAsn);
+            assert!(seeker.ping(&server_at).await);
+            let found = seeker.find_node(server.id()).await;
+            assert_eq!(found, vec![server_at.clone()]);
+            Ok::<_, Box<dyn Error>>(())
+        })
+        .await
+    }))
+    .await?
+}
+
+#[tokio::test]
+async fn a_closed_connection_carries_no_request() -> Test {
+    within(Box::pin(async {
+        let (server, at) = driver(64, Mode::Server).await?;
+        let (dialer, _) = bare(65).await?;
+        serving(&[&server], async {
+            let conn = dial(&dialer, &at).await?;
+            conn.close(0_u32.into(), b"done");
+            assert_eq!(ask_on(&conn, &server.header).await, None);
+            Ok::<_, Box<dyn Error>>(())
+        })
+        .await
+    }))
+    .await?
+}
+
+#[tokio::test]
+async fn servers_refuse_connections_past_their_limit() -> Test {
+    within(Box::pin(async {
+        let (mut server, at) = driver(66, Mode::Server).await?;
+        server.limits.inbound = 1;
+        let (first, _) = driver(67, Mode::Client).await?;
+        let (second, _) = driver(68, Mode::Client).await?;
+        serving(&[&server], async {
+            // The first client keeps its connection open; the second is
+            // refused.
+            assert!(first.ping(&at).await);
+            assert!(!second.ping(&at).await);
+            Ok::<_, Box<dyn Error>>(())
+        })
+        .await
+    }))
+    .await?
+}
+
+#[tokio::test]
+async fn servers_close_idle_connections() -> Test {
+    within(Box::pin(async {
+        let (mut server, at) = driver(69, Mode::Server).await?;
+        server.limits.idle = Duration::from_millis(100);
+        let (client, _) = driver(70, Mode::Client).await?;
+        serving(&[&server], async {
+            assert!(client.ping(&at).await);
+            let conn = lock(&client.conns)
+                .values()
+                .next()
+                .cloned()
+                .ok_or("no connection")?;
+            conn.closed().await;
+            // The next request opens a new connection.
+            assert!(client.ping(&at).await);
+            Ok::<_, Box<dyn Error>>(())
+        })
+        .await
+    }))
+    .await?
+}
+
+#[tokio::test]
+async fn nodes_keep_a_bounded_number_of_connections() -> Test {
+    within(Box::pin(async {
+        let (mut client, _) = driver(71, Mode::Client).await?;
+        client.limits.outbound = 1;
+        let (a, a_at) = driver(72, Mode::Server).await?;
+        let (b, b_at) = driver(73, Mode::Server).await?;
+        serving(&[&a, &b], async {
+            assert!(client.ping(&a_at).await);
+            let to_a = lock(&client.conns)
+                .values()
+                .next()
+                .cloned()
+                .ok_or("no connection")?;
+            assert!(client.ping(&b_at).await);
+            assert!(to_a.close_reason().is_some());
+            assert_eq!(lock(&client.conns).len(), 1);
+            Ok::<_, Box<dyn Error>>(())
+        })
+        .await
+    }))
+    .await?
 }

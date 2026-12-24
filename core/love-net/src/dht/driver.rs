@@ -9,7 +9,10 @@
 use std::{
     collections::HashMap,
     net::SocketAddr,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -51,6 +54,23 @@ const REFUSED: u32 = 1;
 /// Most nodes whose last check a server remembers (LP-21-R22).
 const MAX_CHECKED: usize = 4096;
 
+/// Bounds on the connections a node keeps, which iroh keeps alive.
+#[derive(Clone, Copy, Debug)]
+struct Limits {
+    /// Most connections a node serves at once; it refuses others.
+    inbound: usize,
+    /// How long a served connection may go without a new stream.
+    idle: Duration,
+    /// Most connections to contacts a node keeps open.
+    outbound: usize,
+}
+
+const LIMITS: Limits = Limits {
+    inbound: 1024,
+    idle: Duration::from_mins(1),
+    outbound: 256,
+};
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -79,9 +99,20 @@ async fn read_message(recv: &mut (impl AsyncRead + Unpin), max: u32) -> Option<V
     if !(1..=max).contains(&len) {
         return None;
     }
-    let mut message = vec![0; usize::try_from(len).ok()?];
+    // A u32 fits in usize on every target the driver builds for.
+    let mut message = vec![0; usize::try_from(len).unwrap_or_default()];
     recv.read_exact(&mut message).await.ok()?;
     Some(message)
+}
+
+/// Send `request`, a stream header and message, on a stream of its own,
+/// and read the response message (LP-21-R20).
+async fn ask_on(conn: &Connection, request: &[u8]) -> Option<Vec<u8>> {
+    let (mut send, mut recv) = conn.open_bi().await.ok()?;
+    // A send that fails shows as a failed read.
+    drop(send.write_all(request).await);
+    drop(send.finish());
+    read_message(&mut recv, MAX_RESPONSE).await
 }
 
 /// The socket address of a direct path: not a relay (LP-21-R4).
@@ -134,6 +165,8 @@ pub struct Driver<'a, C: ClassicalSigner> {
     conns: Mutex<HashMap<([u8; 32], NodeId), Connection>>,
     looked_up: Mutex<HashMap<u8, Instant>>,
     checked: Mutex<HashMap<NodeId, Instant>>,
+    limits: Limits,
+    serving: AtomicUsize,
 }
 
 impl<'a, C: ClassicalSigner> Driver<'a, C> {
@@ -165,6 +198,8 @@ impl<'a, C: ClassicalSigner> Driver<'a, C> {
             conns: Mutex::new(HashMap::new()),
             looked_up: Mutex::new(HashMap::new()),
             checked: Mutex::new(HashMap::new()),
+            limits: LIMITS,
+            serving: AtomicUsize::new(0),
         }
     }
 
@@ -201,7 +236,14 @@ impl<'a, C: ClassicalSigner> Driver<'a, C> {
                 .map(|incoming| (incoming, ()))
         });
         incoming
-            .for_each_concurrent(None, |incoming| self.serve_connection(incoming))
+            .for_each_concurrent(None, |incoming| async {
+                if self.serving.fetch_add(1, Ordering::Relaxed) < self.limits.inbound {
+                    self.serve_connection(incoming).await;
+                } else {
+                    incoming.refuse();
+                }
+                self.serving.fetch_sub(1, Ordering::Relaxed);
+            })
             .await;
     }
 
@@ -212,9 +254,10 @@ impl<'a, C: ClassicalSigner> Driver<'a, C> {
             return;
         };
         let streams = async {
-            while let Ok((send, recv)) = conn.accept_bi().await {
+            while let Ok(Ok((send, recv))) = timeout(self.limits.idle, conn.accept_bi()).await {
                 self.answer(send, recv).await;
             }
+            conn.close(0_u32.into(), b"idle");
         };
         join(self.check_back(&conn, &key), streams).await;
     }
@@ -299,7 +342,13 @@ impl<'a, C: ClassicalSigner> Driver<'a, C> {
         let addr =
             EndpointAddr::from_parts(id, contact.addrs.iter().map(|a| TransportAddr::Ip(*a)));
         let conn = self.listener.connect_node(addr, &contact.node).await.ok()?;
-        lock(&self.conns).insert(key, conn.clone());
+        let mut conns = lock(&self.conns);
+        if conns.len() >= self.limits.outbound {
+            for (_, old) in conns.drain() {
+                old.close(0_u32.into(), b"full");
+            }
+        }
+        conns.insert(key, conn.clone());
         Some(conn)
     }
 
@@ -310,14 +359,11 @@ impl<'a, C: ClassicalSigner> Driver<'a, C> {
         contact: &Contact,
         request: &Request,
     ) -> Option<(Response, Option<SocketAddr>)> {
+        let mut out = self.header.clone();
+        out.extend_from_slice(&frame(&request.encode()));
         let attempt = async {
             let conn = self.connection(contact).await?;
-            let (mut send, mut recv) = conn.open_bi().await.ok()?;
-            let mut out = self.header.clone();
-            out.extend_from_slice(&frame(&request.encode()));
-            send.write_all(&out).await.ok()?;
-            send.finish().ok()?;
-            let message = read_message(&mut recv, MAX_RESPONSE).await?;
+            let message = ask_on(&conn, &out).await?;
             let response = Response::decode(request.op(), &message).ok()?;
             Some((response, direct(&conn)))
         };
