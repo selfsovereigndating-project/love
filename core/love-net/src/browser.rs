@@ -4,7 +4,7 @@ use super::{Carrier, EndpointId, Error, TIMEOUT};
 use js_sys::{Array, Promise, Uint8Array};
 use std::{
     io,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     pin::Pin,
     task::{Context, Poll},
 };
@@ -81,9 +81,10 @@ impl BrowserByteStream {
         endpoint: EndpointId,
         unix: u64,
     ) -> Result<Self, Error> {
-        let url = match addr {
-            SocketAddr::V4(a) => format!("https://{}:{}/love/1", a.ip(), a.port()),
-            SocketAddr::V6(a) => format!("https://[{}]:{}/love/1", a.ip(), a.port()),
+        // An IPv4-mapped address is the IPv4 address it carries (as in R9).
+        let url = match addr.ip().to_canonical() {
+            IpAddr::V4(ip) => format!("https://{ip}:{}/love/1", addr.port()),
+            IpAddr::V6(ip) => format!("https://[{ip}]:{}/love/1", addr.port()),
         };
         let hashes = love_proto::webtransport::hashes(endpoint.as_bytes(), unix)
             .iter()
@@ -377,6 +378,15 @@ mod tests {
             .map_err(fail)?;
         assert_eq!(field(&record, "url"), "https://[2001:db8::1]:443/love/1");
         assert_eq!(io.carrier, Carrier::WebTransport);
+
+        let record = fake_web_transport("open");
+        let addr = "[::ffff:192.0.2.9]:443"
+            .parse()
+            .map_err(|_| JsValue::NULL)?;
+        let _io = BrowserByteStream::connect_webtransport(addr, endpoint)
+            .await
+            .map_err(fail)?;
+        assert_eq!(field(&record, "url"), "https://192.0.2.9:443/love/1");
         Ok(())
     }
 
