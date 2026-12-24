@@ -112,7 +112,7 @@ pub fn class(addr: &TransportAddr) -> PathClass {
 /// logged as it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PathReport {
-    /// Class of the first path selected for sending.
+    /// Class of the path selected for sending when watching started.
     pub first: Option<PathClass>,
     /// Class of the path selected when watching stopped.
     pub last: Option<PathClass>,
@@ -136,8 +136,10 @@ impl fmt::Display for PathReport {
 }
 
 /// Watch a connection's selected path until it is direct, the connection
-/// closes, or `within` has passed, and report it (LP-20-R8, R9). A
-/// connection that starts direct reports at once.
+/// closes, or `within` has passed, and report it (LP-20-R8, R9). Call it as
+/// soon as `connect` or `accept` returns: the report starts when it is
+/// called, so a path that went direct during the handshake and binding
+/// reports as direct from the start, at once.
 pub async fn watch(conn: &Connection, within: Duration) -> PathReport {
     let mut selected = std::pin::pin!(conn.paths_stream().map(|paths| {
         paths
