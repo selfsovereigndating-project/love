@@ -1,0 +1,28 @@
+# cargo-deny for the NAT-lab peer: the root rules (../../../deny.toml), except
+# that duplicate versions only warn. iroh's relay server, which only this lab
+# harness builds, brings second versions the core never ships.
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = ["0BSD", "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "CC0-1.0", "Unlicense", "BSL-1.0"]
+confidence-threshold = 0.9
+# Mozilla trust data only. Ship core/love-net/CDLA-Permissive-2.0.txt with it.
+exceptions = [
+    { crate = "webpki-roots@1.0.12", allow = ["CDLA-Permissive-2.0"] },
+    { crate = "webpki-root-certs@1.0.12", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

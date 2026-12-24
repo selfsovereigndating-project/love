@@ -37,3 +37,62 @@ fn binding_payloads_match_the_vectors() {
     tcp.extend_from_slice(&counting(1));
     assert_eq!(binding("tcp", true, &ENDPOINT, &counting(1)), tcp);
 }
+
+// spec: LP-20-R9
+#[test]
+fn path_classes_name_the_network_not_the_address() {
+    use love_proto::transport::PathClass;
+    let class = |ip: &str| PathClass::of_ip(ip.parse().unwrap());
+    for ip in [
+        "10.1.2.3",
+        "172.16.0.1",
+        "172.31.255.255",
+        "192.168.1.2",
+        "127.0.0.1",
+        "169.254.1.1",
+        "100.64.0.1",
+        "100.127.255.255",
+        "::1",
+        "fe80::1",
+        "fd00::1",
+        "fc00::1",
+        "::ffff:192.168.1.2",
+    ] {
+        assert_eq!(class(ip), PathClass::Local, "{ip}");
+    }
+    for ip in [
+        "198.51.100.1",
+        "100.63.255.255",
+        "100.128.0.0",
+        "172.32.0.1",
+        "8.8.8.8",
+        "101.64.0.1",
+        "::ffff:198.51.100.1",
+    ] {
+        assert_eq!(class(ip), PathClass::Ipv4, "{ip}");
+    }
+    for ip in [
+        "2001:db8::1",
+        "2001:db8:64::c633:640a",
+        "fec0::1",
+        "fe00::1",
+    ] {
+        assert_eq!(class(ip), PathClass::Ipv6, "{ip}");
+    }
+    let names = [
+        PathClass::Relay,
+        PathClass::Local,
+        PathClass::Ipv4,
+        PathClass::Ipv6,
+    ]
+    .map(|c| (c.name(), c.is_direct()));
+    assert_eq!(
+        names,
+        [
+            ("relay", false),
+            ("local", true),
+            ("ipv4", true),
+            ("ipv6", true)
+        ]
+    );
+}

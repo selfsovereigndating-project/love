@@ -1,10 +1,21 @@
 //! Transport wire vectors independent of TLS or an operating system socket.
-use love_proto::transport::{Network, binding};
+use love_proto::transport::{Network, PathClass, binding};
 use serde_json::{Value, json};
 
-/// Register the LP-20 payload and ALPN operation.
+/// Register the LP-20 payload, ALPN and path class operations.
 pub fn register(registry: &mut crate::Registry) {
     registry.register("transport.binding", transport_binding);
+    registry.register("transport.path-class", transport_path_class);
+}
+
+/// LP-20-R9: `path` is `relay` or an IP address literal.
+fn transport_path_class(input: &Value) -> Result<Value, String> {
+    let class = match input["path"].as_str() {
+        Some("relay") => PathClass::Relay,
+        Some(ip) => PathClass::of_ip(ip.parse().map_err(|_| "invalid-input".to_owned())?),
+        None => return Err("invalid-input".to_owned()),
+    };
+    Ok(json!({"class": class.name(), "direct": class.is_direct()}))
 }
 
 fn transport_binding(input: &Value) -> Result<Value, String> {

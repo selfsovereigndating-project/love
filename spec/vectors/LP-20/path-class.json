@@ -1,0 +1,352 @@
+{
+  "format": "love-vector/1",
+  "lp": 20,
+  "vectors": [
+    {
+      "id": "LP-20/path-relay",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "relay"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "relay",
+          "direct": false
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-private-v4",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "192.168.1.2"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-private-10",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "10.0.0.7"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-private-172",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "172.20.1.1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-loopback-v4",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "127.0.0.1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-link-local-v4",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "169.254.10.20"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-carrier-shared",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "100.64.0.2"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-carrier-shared-top",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "100.127.255.254"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-loopback-v6",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "::1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-link-local-v6",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "fe80::1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-unique-local-v6",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "fd12:3456::1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-mapped-private",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "::ffff:10.0.0.1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "local",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-public-v4",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "198.51.100.1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv4",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-below-carrier-shared",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "100.63.255.255"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv4",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-above-carrier-shared",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "100.128.0.1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv4",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-mapped-public",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "::ffff:203.0.113.9"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv4",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-public-v6",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "2001:db8::1"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv6",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-nat64-v6",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "2001:db8:64::c633:640a"
+      },
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "class": "ipv6",
+          "direct": true
+        }
+      }
+    },
+    {
+      "id": "LP-20/path-not-an-address",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "relay.example"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-input"
+      }
+    },
+    {
+      "id": "LP-20/path-missing",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {},
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-input"
+      }
+    },
+    {
+      "id": "LP-20/path-with-port",
+      "spec": [
+        "LP-20-R9"
+      ],
+      "operation": "transport.path-class",
+      "input": {
+        "path": "192.168.1.2:4433"
+      },
+      "expected": {
+        "outcome": "reject",
+        "error": "invalid-input"
+      }
+    }
+  ]
+}

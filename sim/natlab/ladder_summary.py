@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Check and summarise the NAT-lab connectivity matrix (ladder.sh, P1.NET.3).
+
+Reads the dialer's JSON lines (a file argument or stdin) and prints a Markdown
+summary: runs, connected and direct per ordered pair and per NAT type, with
+the path classes seen. Exits 1 unless every run connected (LP-20-R8: a
+connection completes through the relay when no direct path forms) and no line
+carries an address (LP-20-R9). With GITHUB_STEP_SUMMARY set, the summary is
+appended there too.
+
+    python3 sim/natlab/ladder_summary.py results.jsonl
+"""
+
+import collections
+import ipaddress
+import json
+import os
+import re
+import sys
+
+# Anything shaped like an IPv4 address, or an IPv6 one with at least two colons.
+ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\b", re.I)
+
+
+def looks_like_address(text):
+    for match in ADDRESS.finditer(text):
+        try:
+            ipaddress.ip_address(match.group(0))
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def parse(lines):
+    """Runs and problems. Each run is a dict from one dialer line."""
+    runs, problems = [], []
+    for n, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            run = json.loads(line)
+        except json.JSONDecodeError:
+            problems.append(f"line {n}: not JSON")
+            continue
+        if not isinstance(run, dict) or not isinstance(run.get("pair"), str) or ">" not in run["pair"]:
+            problems.append(f"line {n}: no pair")
+            continue
+        # spec: LP-20-R9. Reports name path classes, never addresses.
+        if looks_like_address(line):
+            problems.append(f"line {n}: {run['pair']} carries an address")
+        # spec: LP-20-R8. Every run connects, through the relay if need be.
+        if run.get("connected") is not True:
+            problems.append(f"line {n}: {run['pair']} did not connect: {run.get('error')}")
+        runs.append(run)
+    if not runs:
+        problems.append("no runs")
+    return runs, problems
+
+
+def tally(runs, key):
+    """Rows of (group, runs, connected, direct, paths) by key(run)."""
+    groups = collections.OrderedDict()
+    for run in runs:
+        for group in key(run):
+            row = groups.setdefault(group, [0, 0, 0, collections.Counter()])
+            row[0] += 1
+            row[1] += run.get("connected") is True
+            row[2] += run.get("direct") is True
+            row[3][run.get("path") or "none"] += 1
+    return [(g, r[0], r[1], r[2], r[3]) for g, r in groups.items()]
+
+
+def table(title, rows):
+    out = [f"### {title}", "", "| | runs | connected | direct | direct rate | last path |", "|---|---|---|---|---|---|"]
+    for group, n, connected, direct, paths in rows:
+        last = ", ".join(f"{p} {c}" for p, c in sorted(paths.items()))
+        out.append(f"| {group} | {n} | {connected} | {direct} | {100 * direct // n} % | {last} |")
+    return out
+
+
+def summary(runs, problems):
+    connected = sum(r.get("connected") is True for r in runs)
+    direct = sum(r.get("direct") is True for r in runs)
+    out = ["## NAT-lab connectivity matrix (LP-20)", ""]
+    if runs:
+        out.append(f"{len(runs)} runs: {connected} connected ({100 * connected // len(runs)} %), "
+                   f"{direct} direct ({100 * direct // len(runs)} %).")
+        out.append("")
+        out += table("By pair (dialer > listener)", tally(runs, lambda r: [r["pair"]]))
+        out.append("")
+        out += table("By NAT type (either side)", tally(runs, lambda r: sorted(set(r["pair"].split(">")))))
+    if problems:
+        out += ["", "### Problems", ""] + [f"- {p}" for p in problems]
+    return "\n".join(out) + "\n"
+
+
+def main(argv):
+    with (open(argv[1], encoding="utf-8") if len(argv) > 1 else sys.stdin) as f:
+        runs, problems = parse(f)
+    text = summary(runs, problems)
+    sys.stdout.write(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(text)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
