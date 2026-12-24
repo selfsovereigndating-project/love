@@ -1,15 +1,17 @@
 //! NAT-lab peer for the LP-20 connectivity matrix (P1.NET.3), run by
 //! `sim/natlab/ladder.sh` inside network namespaces:
 //!
-//!   love-natlab-peer relay  <ip> <dir>                 relay on <ip>: HTTPS :443, HTTP :80, QUIC :7842
-//!                                                      (LADDER_HTTPS_PORT, LADDER_HTTP_PORT move the first two)
-//!   love-natlab-peer listen <dir> [no-portmap]         listener, echoes one stream per connection
-//!   love-natlab-peer dial   <dir> <pair> <timeout-s> [no-portmap]
+//! ```text
+//! love-natlab-peer relay  <ip> <dir>          relay on <ip>: HTTPS :443, HTTP :80, QUIC :7842
+//!                                             (LADDER_HTTPS_PORT, LADDER_HTTP_PORT move the first two)
+//! love-natlab-peer listen <dir> [no-portmap]  listener, echoes one stream per connection
+//! love-natlab-peer dial   <dir> <pair> <timeout-s> [no-portmap]
+//! ```
 //!
 //! The dialer prints one JSON line per run. Both peers authenticate with the
 //! full LP-20 binding, know each other's pins from fixed seeds, and learn
 //! each other's addresses only through the relay. Every TLS session, the
-//! relay's included, offers only SecP384r1MLKEM1024 (LP-20-R1). Lines carry
+//! relay's included, offers only `SecP384r1MLKEM1024` (LP-20-R1). Lines carry
 //! path classes, never addresses (LP-20-R9).
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -97,8 +99,7 @@ async fn relay(ip: &str, dir: &Path) -> Res<()> {
             server_config: tls.clone(),
         },
     ));
-    relay.relay_urls =
-        Some(rs::RelayUrls::new([url.clone().into()]).map_err(|e| format!("{e:?}"))?);
+    relay.relay_urls = Some(rs::RelayUrls::new([url.clone()]).map_err(|e| format!("{e:?}"))?);
     let mut quic = rs::QuicConfig::new(SocketAddr::new(any, QUIC_PORT));
     quic.server_config = Some(tls);
     let mut config = rs::ServerConfig::default();
@@ -129,8 +130,13 @@ async fn listen(dir: &Path, port_mapping: bool) -> Res<()> {
     let dialer = pin(DIALER)?;
     let (map, options, _) = options(dir, port_mapping).await?;
     let listener = me.listen_with_options(map, &options).await?;
-    if !listener.online(Duration::from_secs(15)).await {
-        return Err("relay not reached".into());
+    // Reachable once the endpoint has picked its home relay and lists it.
+    let start = Instant::now();
+    while listener.addr().relay_urls().next().is_none() {
+        if start.elapsed() > Duration::from_secs(15) {
+            return Err("relay not reached".into());
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     tokio::fs::write(dir.join("listening"), b"").await?;
     loop {

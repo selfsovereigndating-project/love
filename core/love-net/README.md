@@ -16,7 +16,7 @@ from the connection they are meant to verify.
   certificate authority of their own. Endpoints bind IPv4 and IPv6. A
   connection dialed through a relay moves to a direct path without a second
   handshake; `watch` reports its first and current path class and when it
-  went direct, without addresses. `Listener::online` waits for the home relay.
+  went direct, without addresses.
 - A relay must offer SecP384r1MLKEM1024, the only group a Love endpoint
   offers, also on relay connections. iroh's stock relay server uses the
   provider's default groups, which lack it, so a Love relay sets its own TLS

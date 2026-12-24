@@ -77,13 +77,6 @@ impl<C: ClassicalSigner> Node<C> {
 }
 
 impl<C: ClassicalSigner> Listener<'_, C> {
-    /// Wait up to `within` until the endpoint is connected to a home relay,
-    /// so that peers can reach it through the relay. Returns whether it is.
-    /// Without relays it never is.
-    pub async fn online(&self, within: Duration) -> bool {
-        timeout(within, self.endpoint.online()).await.is_ok()
-    }
-
     /// Address families this endpoint is bound on, IPv4 first (LP-20-R7).
     #[must_use]
     pub fn families(&self) -> Families {
@@ -320,8 +313,6 @@ mod sockets {
         // IPv6 can only bind IPv4.
         let host_v6 = std::net::UdpSocket::bind("[::1]:0").is_ok();
         assert_eq!(families.ipv6, host_v6);
-        // Without relays an endpoint never comes online.
-        assert!(!listener.online(Duration::from_millis(20)).await);
         Ok(())
     }
 
