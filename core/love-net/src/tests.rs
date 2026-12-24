@@ -976,7 +976,13 @@ async fn quic_dialer_refuses_wrong_and_unreachable_peers() -> Test {
 async fn quic_listens_with_custom_relays() -> Test {
     let relay: iroh::RelayUrl = "https://relay.invalid".parse()?;
     let a = node(1)?;
-    let listener = a.listen(RelayMap::from(relay)).await?;
+    // With a relay configured iroh asks the router for a port mapping, so
+    // keep the test off the host's real router.
+    let quiet = Options {
+        port_mapping: false,
+        ..Options::default()
+    };
+    let listener = a.listen_with_options(RelayMap::from(relay), &quiet).await?;
     assert_eq!(listener.addr().id, a.peer().endpoint);
     Ok(())
 }

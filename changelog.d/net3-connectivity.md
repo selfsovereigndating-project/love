@@ -1,0 +1,4 @@
+### Added
+
+- Connectivity ladder for native QUIC, part 1 (P1.NET.3, LP-20 §Connectivity, LP-20-R6 to R9): `love-net` builds iroh with port mapping (PCP, NAT-PMP, UPnP IGD), on by default with an off switch in `Options`; endpoints bind IPv4 and IPv6; a relayed connection upgrades to a direct path without a second handshake; `watch` reports the first and current path class (`relay`, `local`, `ipv4`, `ipv6`) and when the path went direct, never an address. Vectors in `spec/vectors/LP-20/path-class.json`.
+- NAT-lab connectivity matrix (`sim/natlab/ladder.sh`, `just natlab-ladder`, CI job "NAT lab"): two love-net peers behind every pair of five NAT types and a relay in the lab; every run must connect, and the direct rate is logged per pair and NAT type. The lab peer and relay live in their own workspace, `sim/natlab/peer`.

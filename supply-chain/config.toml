@@ -336,6 +336,11 @@ version = "0.1.22"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The Tokio read adapters trust a buffer that a reader can replace, so safe code can expose memory that was never filled. Use: iroh-relay, hyper-rustls and reqwest wrap only Tokio sockets and TLS streams, which fill the buffer they are given. Condition: Never wrap a reader in TokioIo or WithHyperIo that replaces its buffer."
 
+[[exemptions.igd-next]]
+version = "0.18.0"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-net (P1.NET.3) via portmapper, for UPnP IGD port mapping (LP-20-R6); no imported audit covers this version yet. Read: no unsafe code; SSDP answers are read into a fixed buffer, a LOCATION must point at the host that answered (validate_location), and SOAP bodies are capped (MAX_RESPONSE_BYTES) under a request timeout. Only the aio_tokio feature is on. Input comes from any host on the LAN, which can at worst offer a wrong mapping."
+
 [[exemptions.indexmap]]
 version = "2.15.0"
 criteria = "safe-to-deploy"
@@ -547,6 +552,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via chacha20poly1305, hpke; no im
 version = "0.7.3"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.portmapper]]
+version = "0.20.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-net (P1.NET.3) via iroh's portmapper feature: PCP, NAT-PMP and UPnP IGD clients that ask the gateway for a mapping of the QUIC port (LP-20-R6); no imported audit covers this version yet. Read: no unsafe code; PCP and NAT-PMP answers are read with a timeout on a UDP socket connected to the gateway, which filters only by source address: a host on the LAN can spoof the gateway and at worst add a wrong candidate, which fails path validation (LP-20 security considerations). Same maintainer as iroh."
 
 [[exemptions.primefield]]
 version = "0.14.0"
@@ -975,6 +985,16 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke ha
 version = "0.3.2"
 criteria = "safe-to-deploy"
 notes = "Parses CSCA certificates in love-zk (P1.ZK.2), default features off; RustCrypto; no imported audit covers this version yet."
+
+[[exemptions.xml-rs]]
+version = "0.8.29"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-net (P1.NET.3) via igd-next and xmltree, to parse UPnP device descriptions and SOAP replies from the LAN gateway; no imported audit covers this version yet. The crate forbids unsafe code and does not fetch external entities; the bodies it parses are capped by igd-next."
+
+[[exemptions.xmltree]]
+version = "0.10.3"
+criteria = "safe-to-deploy"
+notes = "Dependency of love-net (P1.NET.3) via igd-next, a small tree over xml-rs for UPnP replies; no imported audit covers this version yet. No unsafe code."
 
 [[exemptions.yoke-derive]]
 version = "0.8.4"

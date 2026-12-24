@@ -109,6 +109,7 @@ Goal: learn that someone uses Love, and with whom they talk.
 
 - **OBS.1** Detect use → **residual:** traffic is QUIC/TLS on 443 to anchor addresses that can be listed; pluggable transports come later.
 - **OBS.2** Link two people by timing of direct QUIC sessions → **residual:** when both are online, chat goes directly peer to peer and reveals both IPs to each other and to observers of both paths. LP-53 proposes an opt-in "always relay" for calls, and LP-21 proposes the same for chat; both are still proposals, so this stays **open (O2)**.
+- **OBS.3** Detect use on the local network through port mapping → **residual:** by default a native node asks the router for a mapping of its QUIC port with PCP, NAT-PMP or UPnP IGD (LP-20-R6). Anyone who can open the router's admin page sees the mapping, the host and the port (UPnP entries are labelled `iroh-portmap`, not Love), and anyone on the LAN sees the requests. A person who controls the home network (IPV) learns that some peer-to-peer app runs on the device. Port mapping can be turned off, at the cost of more relayed connections.
 
 ### STA: state actor
 

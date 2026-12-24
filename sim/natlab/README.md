@@ -60,6 +60,20 @@ docker run --rm --privileged -v "$PWD/sim/natlab:/natlab:ro" ubuntu:26.04 bash -
 - **Port:** compares private and public ports on 16 fresh sockets; a random allocator keeps parity on all 16 by chance once in 65 536 runs.
 - **Hairpin:** two sockets learn their public endpoints, punch to each other, and check that a datagram gets through. The classification logic has unit tests (`just natlab-test`).
 
+## Connectivity matrix (LP-20)
+
+`ladder.sh` puts two love-net peers each behind its own NAT (public, full-cone, restricted-cone, port-restricted or symmetric) with a relay on the internet, 10 ms one way on each uplink, and dials every ordered pair (P1.NET.3). The peers know each other's pins and the relay, never each other's addresses; they authenticate with the full LP-20 binding and offer only SecP384r1MLKEM1024, on the relay too. Each run prints one JSON line with path classes (`relay`, `local`, `ipv4`, `ipv6`), never addresses. `ladder_summary.py` fails unless every run connected and logs the direct rate per pair and per NAT type. The peer and its relay are the `sim/natlab/peer` workspace. Its dependencies (iroh's relay server among them) are exempted for cargo-vet at safe-to-run as a block, not one by one: the binary never ships, and CI builds and runs it, as root, only inside the NAT-lab job's throwaway runner, whose token can only read the repository. The core crates it links are vetted at safe-to-deploy in the root workspace. Path classes are those the dialer sees once its connection is authenticated (LP-20-R9): a pair that went direct during the handshake reports as direct from the start.
+
+```bash
+just natlab-ladder
+```
+
+```bash
+sudo sim/natlab/ladder.sh run symmetric public 3 10
+```
+
+The lab has no UPnP or NAT-PMP gateway, so port mapping (on by default) finds nothing here. Pairs where both sides would have to predict a new port per destination stay relayed, as they did on both stacks in the spike.
+
 ## Not covered yet
 
 Mapping lifetimes, TCP, DNS64 and NAT64 prefix discovery, 464XLAT (CLAT on the client) and captive portals. The real-world NAT matrix (PLAN §14) covers what a lab cannot.

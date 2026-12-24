@@ -8,6 +8,10 @@ pub mod dht;
 #[cfg(target_arch = "wasm32")]
 pub use browser::BrowserByteStream;
 #[cfg(not(target_arch = "wasm32"))]
+mod ladder;
+#[cfg(not(target_arch = "wasm32"))]
+pub use ladder::{Families, Options, PathClass, PathReport, class, watch};
+#[cfg(not(target_arch = "wasm32"))]
 mod quic;
 mod tls;
 #[cfg(not(target_arch = "wasm32"))]

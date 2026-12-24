@@ -68,17 +68,19 @@ mutants base="origin/main":
 mutants-all:
     cargo mutants --config mutants.toml --workspace
 
-# The app's bridge (app/rust) and the simulator node (sim/node) are
-# workspaces of their own and are checked too.
+# The app's bridge (app/rust), the simulator node (sim/node) and the NAT-lab
+# peer (sim/natlab/peer) are workspaces of their own and are checked too.
 deny:
     cargo deny check
     cd app/rust && cargo deny check
     cd sim/node && cargo deny check
+    cd sim/natlab/peer && cargo deny check
 
 machete:
     cargo machete
     cd app/rust && cargo machete
     cd sim/node && cargo machete
+    cd sim/natlab/peer && cargo machete
 
 # Supply-chain audits (supply-chain/): every dependency is audited, covered by
 # an imported audit, or exempted on the record. --locked uses imports.lock.
@@ -86,6 +88,7 @@ vet:
     cargo vet --locked
     cd app/rust && cargo vet --locked
     cd sim/node && cargo vet --locked
+    cd sim/natlab/peer && cargo vet --locked
 
 # Public API compatibility against the last release tag; no-op until the first release.
 semver:
@@ -134,6 +137,18 @@ natlab-test:
 # NAT lab (sim/natlab/README.md): every topology, checked. Linux and root only.
 natlab:
     sudo sim/natlab/natlab.sh check-all
+
+# LP-20 connectivity matrix in the NAT lab (P1.NET.3): two love-net peers
+# behind every pair of NAT types and a relay; every run must connect, and the
+# direct rate is logged. Linux and root only.
+natlab-ladder runs="2" timeout="10":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd sim/natlab/peer && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked --release)
+    mkdir -p target
+    sudo sim/natlab/ladder.sh matrix {{runs}} {{timeout}} | tee target/natlab-ladder.jsonl
+    # Five NAT types, every ordered pair: a matrix that stopped partway fails.
+    python3 sim/natlab/ladder_summary.py target/natlab-ladder.jsonl $((25 * {{runs}}))
 
 # Device-lab battery and memory harness (docs/device-lab.md).
 devicelab *args:

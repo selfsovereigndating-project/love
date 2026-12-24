@@ -1,0 +1,34 @@
+[package]
+name = "love-natlab-peer"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "0BSD"
+publish = false
+description = "NAT-lab peer and relay for the LP-20 connectivity matrix (P1.NET.3). Lab only, never shipped."
+
+# A workspace of its own, like sim/node: a lab harness outside the core's
+# coverage gate. It needs iroh's relay server, which the core does not ship.
+[workspace]
+
+[dependencies]
+love-crypto = { path = "../../../core/love-crypto" }
+love-net = { path = "../../../core/love-net" }
+iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-aws-lc-rs"] }
+iroh-relay = { version = "1.7", default-features = false, features = ["server", "tls-aws-lc-rs"] }
+rcgen = "0.14"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs"] }
+
+# The core's vendored netwatch (third_party/README.md), so the lab runs the
+# same code as love-net in the root workspace.
+[patch.crates-io]
+netwatch = { path = "../../../third_party/netwatch-0.20.3" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }

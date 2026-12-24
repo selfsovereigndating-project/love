@@ -9,6 +9,18 @@ from the connection they are meant to verify.
 - For native QUIC call `Node::listen` with the network's relay map. Use the
   resulting listener to connect or accept. An empty map disables relays.
   The connection becomes available after the proof exchange on stream 0.
+- `Node::listen_with_options` takes the connectivity settings of
+  [LP-20 §Connectivity](../../spec/LP-20.md#connectivity). Port mapping
+  (PCP, NAT-PMP, UPnP IGD) is on by default and runs whenever a relay is
+  configured; `relay_roots` replaces the web roots for relays with a
+  certificate authority of their own. Endpoints bind IPv4 and IPv6. A
+  connection dialed through a relay moves to a direct path without a second
+  handshake; `watch` reports its first and current path class and when it
+  went direct, without addresses.
+- A relay must offer SecP384r1MLKEM1024, the only group a Love endpoint
+  offers, also on relay connections. iroh's stock relay server uses the
+  provider's default groups, which lack it, so a Love relay sets its own TLS
+  configuration, as the NAT-lab relay in `sim/natlab/peer` does.
 - For native TCP or WSS call `Node::connect_443` with a host and carrier.
   On the receiving side pass a TCP stream to `Node::accept` or an HTTPS
   stream to `Node::accept_websocket`. The latter expects an HTTP/1.1 upgrade
@@ -148,7 +160,7 @@ dependency review before deployment.
 
 ## Dependency review
 
-iroh provides QUIC and relays. rustls with AWS-LC provides the hybrid group,
+iroh provides QUIC, relays and, through portmapper and igd-next, port mapping. rustls with AWS-LC provides the hybrid group,
 raw public keys and TLS exporters. Tokio and tokio-rustls run bounded
 asynchronous handshakes. tokio-websockets and futures-util adapt message
 frames to ordered I/O. The WebSocket handshake uses httparse, sha1_smol and
