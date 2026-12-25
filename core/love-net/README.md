@@ -43,8 +43,8 @@ from the connection they are meant to verify.
   next session whose carrier is open (`None` once the endpoint is closed).
   A QUIC Retry validates each browser's address; its connection then
   holds a slot until the inner session is authenticated or ends, at most
-  64 in all and 8 per IPv4 address or IPv6 /64, and setups run
-  concurrently, 15 seconds each. `WebTransportSession::accept` runs the inner TLS session
+  64 in all and 8 per IPv4 /24 or IPv6 /48, and setups run concurrently,
+  15 seconds each, while `next` is awaited. `WebTransportSession::accept` runs the inner TLS session
   and binding as acceptor. Call `next` again while a session
   authenticates.
 - On WebAssembly, `Node::dial_browser` and `Node::accept_browser` require

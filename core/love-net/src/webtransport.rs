@@ -29,7 +29,7 @@ use std::time::Duration;
 use std::{
     collections::HashMap,
     io,
-    net::{IpAddr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     pin::{Pin, pin},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
@@ -128,7 +128,7 @@ fn browser_groups() -> CryptoProvider {
 
 /// An anchor's WebTransport endpoint (LP-20-R26). A browser first proves
 /// its address with a QUIC Retry. Its connection then holds a slot, at most
-/// 64 in all and 8 from one source, until its inner session is
+/// 64 in all and 8 from one IPv4 /24 or IPv6 /48, until its inner session is
 /// authenticated or it ends; sessions are set up concurrently, and a setup
 /// that fails or takes longer than the transport deadline is dropped
 /// without a word.
@@ -179,12 +179,13 @@ const MAX_PENDING: usize = 64;
 /// are refused. Firefox opens two connections at once.
 const PER_SOURCE: usize = 8;
 
-/// Where a connection comes from, for the per-source limit: its IPv4
-/// address, or the /64 of its IPv6 address, which one host may fill.
+/// Where a connection comes from, for the per-source limit: the /24 of
+/// its IPv4 address or the /48 of its IPv6 address, the groups the DHT
+/// limits too, since one customer may hold a whole /48.
 fn source(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) >> 64 << 64)),
-        v4 @ IpAddr::V4(_) => v4,
+        IpAddr::V4(v4) => IpAddr::V4(Ipv4Addr::from(u32::from(v4) >> 8 << 8)),
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) >> 80 << 80)),
     }
 }
 
@@ -227,6 +228,9 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
     /// is not authenticated yet: run [`WebTransportSession::accept`] on it,
     /// while calling this again for the next one. `None` once the endpoint
     /// is closed.
+    ///
+    /// Setups make progress only while this is awaited, so run `accept`
+    /// concurrently with it, never between two calls.
     pub async fn next(&mut self) -> Option<WebTransportSession<'a, C>> {
         loop {
             let event =
@@ -860,18 +864,21 @@ mod tests {
             let (serving, stop) = future::abortable(listener.next());
             let browser = client();
             let relay = async {
-                let mut datagram = [0; 2048];
+                let mut datagram = vec![0; 2048];
                 let (len, _) = inbox.recv_from(&mut datagram).await.unwrap();
                 spoofer.send_to(&datagram[..len], addr).await.unwrap();
                 spoofer.recv_from(&mut datagram).await.unwrap();
                 datagram[0]
             };
             let (stopped, first) = tokio::join!(serving, async {
-                let dialing = dial(&browser, inbox.local_addr().unwrap(), bob.endpoint);
-                let first = match future::select(pin!(dialing), pin!(relay)).await {
-                    Either::Left(_) => 0,
-                    Either::Right((first, _)) => first,
-                };
+                // The dial never completes: the browser never hears back.
+                let (dialing, hang_up) =
+                    future::abortable(dial(&browser, inbox.local_addr().unwrap(), bob.endpoint));
+                let (_, first) = tokio::join!(dialing, async {
+                    let first = relay.await;
+                    hang_up.abort();
+                    first
+                });
                 stop.abort();
                 first
             });
@@ -950,11 +957,11 @@ mod tests {
 
     // spec: LP-20-R26
     #[test]
-    fn sources_are_addresses_or_ipv6_prefixes() {
+    fn sources_are_prefixes() {
         let ip = |text: &str| text.parse::<IpAddr>().unwrap();
-        assert_eq!(source(ip("192.0.2.7")), ip("192.0.2.7"));
-        assert_eq!(source(ip("::ffff:192.0.2.7")), ip("192.0.2.7"));
-        assert_eq!(source(ip("2001:db8:1:2:3:4:5:6")), ip("2001:db8:1:2::"));
+        assert_eq!(source(ip("192.0.2.7")), ip("192.0.2.0"));
+        assert_eq!(source(ip("::ffff:192.0.2.7")), ip("192.0.2.0"));
+        assert_eq!(source(ip("2001:db8:1:2:3:4:5:6")), ip("2001:db8:1::"));
     }
 
     #[tokio::test]

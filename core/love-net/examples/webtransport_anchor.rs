@@ -15,6 +15,7 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
+    use futures_util::{StreamExt, stream::FuturesUnordered};
     use std::{error::Error, io::Write, net::SocketAddr};
 
     use love_crypto::sig::{
@@ -48,12 +49,19 @@ mod native {
         let mut listener = anchor.listen_webtransport(addr)?;
         let mut out = std::io::stdout();
         writeln!(out, "listening on {}", listener.local_addr()?)?;
-        while let Some(session) = listener.next().await {
-            match session.accept(&browser).await {
-                Ok(_) => writeln!(out, "session: authenticated")?,
-                Err(error) => writeln!(out, "session: {error:?}")?,
+        // Inner handshakes run while the listener sets up the next ones.
+        let mut accepts = FuturesUnordered::new();
+        loop {
+            tokio::select! {
+                session = listener.next() => match session {
+                    Some(session) => accepts.push(session.accept(&browser)),
+                    None => return Ok(()),
+                },
+                Some(done) = accepts.next() => match done {
+                    Ok(_) => writeln!(out, "session: authenticated")?,
+                    Err(error) => writeln!(out, "session: {error:?}")?,
+                },
             }
         }
-        Ok(())
     }
 }
