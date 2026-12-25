@@ -41,9 +41,10 @@ from the connection they are meant to verify.
   (`webtransport_certificate`, whose key is public by design). Its HTTP/3
   layer is only what a browser needs (LP-20-R24–R26): `next` returns the
   next session whose carrier is open (`None` once the endpoint is closed).
-  A QUIC Retry validates each browser's address; setups then run
-  concurrently, at most 64 in all and 8 per IPv4 address or IPv6 /64, 15
-  seconds each. `WebTransportSession::accept` runs the inner TLS session
+  A QUIC Retry validates each browser's address; its connection then
+  holds a slot until the inner session is authenticated or ends, at most
+  64 in all and 8 per IPv4 address or IPv6 /64, and setups run
+  concurrently, 15 seconds each. `WebTransportSession::accept` runs the inner TLS session
   and binding as acceptor. Call `next` again while a session
   authenticates.
 - On WebAssembly, `Node::dial_browser` and `Node::accept_browser` require

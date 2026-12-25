@@ -31,7 +31,7 @@ use std::{
     io,
     net::{IpAddr, Ipv6Addr, SocketAddr},
     pin::{Pin, pin},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     task::{Context, Poll},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -127,28 +127,56 @@ fn browser_groups() -> CryptoProvider {
 }
 
 /// An anchor's WebTransport endpoint (LP-20-R26). A browser first proves
-/// its address with a QUIC Retry; sessions are then set up concurrently, at
-/// most 64 at a time and 8 from one source, and a setup that fails or takes
-/// longer than the transport deadline is dropped without a word.
+/// its address with a QUIC Retry. Its connection then holds a slot, at most
+/// 64 in all and 8 from one source, until its inner session is
+/// authenticated or it ends; sessions are set up concurrently, and a setup
+/// that fails or takes longer than the transport deadline is dropped
+/// without a word.
 pub struct WebTransportListener<'a, C: ClassicalSigner> {
     endpoint: noq::Endpoint,
     node: &'a Node<C>,
-    /// Setups in progress with their sources, and one future that never
-    /// finishes, so that waiting on the set never returns at once.
-    pending: FuturesUnordered<BoxFuture<'static, Setup>>,
-    /// Setups in progress per source.
-    sources: HashMap<IpAddr, usize>,
+    /// Setups in progress, and one future that never finishes, so that
+    /// waiting on the set never returns at once.
+    pending: FuturesUnordered<BoxFuture<'static, Option<(WebTransportStream, Slot)>>>,
+    slots: Arc<Mutex<Slots>>,
     max_pending: usize,
     per_source: usize,
 }
 
-/// A finished setup: where it came from and its carrier, if it opened.
-type Setup = (IpAddr, Option<WebTransportStream>);
+/// Connections that hold a slot, in all and per source.
+#[derive(Default)]
+struct Slots {
+    total: usize,
+    sources: HashMap<IpAddr, usize>,
+}
 
-/// Session setups in progress beyond which new connections are refused.
+fn lock(slots: &Mutex<Slots>) -> MutexGuard<'_, Slots> {
+    slots.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A connection's slot, from its setup to the end of its inner handshake;
+/// dropping it frees the slot.
+struct Slot {
+    slots: Arc<Mutex<Slots>>,
+    source: IpAddr,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut slots = lock(&self.slots);
+        slots.total -= 1;
+        let count = slots.sources.entry(self.source).or_default();
+        *count -= 1;
+        if *count == 0 {
+            slots.sources.remove(&self.source);
+        }
+    }
+}
+
+/// Connections holding a slot beyond which new ones are refused.
 const MAX_PENDING: usize = 64;
-/// Setups in progress from one source beyond which its connections are
-/// refused. Firefox opens two connections at once.
+/// Connections from one source holding a slot beyond which its new ones
+/// are refused. Firefox opens two connections at once.
 const PER_SOURCE: usize = 8;
 
 /// Where a connection comes from, for the per-source limit: its IPv4
@@ -178,7 +206,7 @@ impl<C: ClassicalSigner> Node<C> {
                 endpoint: noq::Endpoint::server(config, addr)?,
                 node: self,
                 pending,
-                sources: HashMap::new(),
+                slots: Arc::default(),
                 max_pending: MAX_PENDING,
                 per_source: PER_SOURCE,
             })
@@ -209,14 +237,11 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
             match event {
                 Ok(incoming) => self.admit(incoming?),
                 Err(done) => {
-                    let opened = done.and_then(|(source, stream)| {
-                        self.release(source);
-                        stream
-                    });
-                    if let Some(stream) = opened {
+                    if let Some(Some((stream, slot))) = done {
                         return Some(WebTransportSession {
                             stream,
                             node: self.node,
+                            _slot: slot,
                         });
                     }
                 }
@@ -226,31 +251,30 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
 
     fn admit(&mut self, incoming: noq::Incoming) {
         if !incoming.remote_address_validated() {
-            // A Retry proves the source address before a setup takes a
-            // slot; a refused Retry drops the connection.
+            // A Retry proves the source address before the connection takes
+            // a slot; a refused Retry drops the connection.
             incoming.retry().ok();
             return;
         }
         let source = source(incoming.remote_address().ip());
-        let count = self.sources.entry(source).or_default();
-        // The set also holds the future that never finishes.
-        if self.pending.len() > self.max_pending || *count >= self.per_source {
+        let mut slots = lock(&self.slots);
+        let count = slots.sources.get(&source).copied().unwrap_or(0);
+        if slots.total >= self.max_pending || count >= self.per_source {
+            drop(slots);
             incoming.refuse();
         } else {
-            *count += 1;
+            slots.total += 1;
+            slots.sources.insert(source, count + 1);
+            drop(slots);
+            let slot = Slot {
+                slots: Arc::clone(&self.slots),
+                source,
+            };
             self.pending.push(
                 timeout(TIMEOUT, session(incoming))
-                    .map(move |done| (source, done.ok().and_then(Result::ok)))
+                    .map(move |done| done.ok().and_then(Result::ok).map(|stream| (stream, slot)))
                     .boxed(),
             );
-        }
-    }
-
-    fn release(&mut self, source: IpAddr) {
-        let count = self.sources.entry(source).or_default();
-        *count -= 1;
-        if *count == 0 {
-            self.sources.remove(&source);
         }
     }
 }
@@ -260,6 +284,9 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
 pub struct WebTransportSession<'a, C: ClassicalSigner> {
     stream: WebTransportStream,
     node: &'a Node<C>,
+    /// Held until the inner handshake ends, so that a source's connections
+    /// count against its limit while they authenticate.
+    _slot: Slot,
 }
 
 impl<C: ClassicalSigner> WebTransportSession<'_, C> {
@@ -864,7 +891,7 @@ mod tests {
             let mut listener = b
                 .listen_webtransport("127.0.0.1:0".parse().unwrap())
                 .unwrap();
-            listener.per_source = 2;
+            (listener.max_pending, listener.per_source) = (2, 2);
             let addr = listener.local_addr().unwrap();
             let (serving, stop) = future::abortable(listener.next());
             let browser = client();
@@ -872,7 +899,8 @@ mod tests {
                 let first = dial(&browser, addr, bob.endpoint).await.unwrap();
                 let _second = dial(&browser, addr, bob.endpoint).await.unwrap();
                 let third = dial(&browser, addr, bob.endpoint).await;
-                // A setup that ends frees its slot, and only its slot.
+                // A setup that ends frees its slot, and only its slot, in
+                // all and for its source.
                 first.close(0u32.into(), b"");
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 let fourth = dial(&browser, addr, bob.endpoint).await;
@@ -882,6 +910,40 @@ mod tests {
             });
             assert!(stopped.is_err());
             assert_eq!(dials, [true, false, true]);
+        })
+        .await;
+    }
+
+    // An open carrier keeps its slot until its session ends.
+    // spec: LP-20-R26
+    #[tokio::test]
+    async fn open_carriers_hold_their_slot_until_the_session_ends() {
+        within(async {
+            let b = node(2).unwrap();
+            let bob = b.peer();
+            let mut listener = b
+                .listen_webtransport("127.0.0.1:0".parse().unwrap())
+                .unwrap();
+            listener.per_source = 1;
+            let addr = listener.local_addr().unwrap();
+            let browser = client();
+            let (session, _carrier) = tokio::join!(listener.next(), async {
+                let conn = dial(&browser, addr, bob.endpoint).await.unwrap();
+                settings(&conn).await;
+                let streams = open(&conn, b"/love/1").await;
+                (conn, streams)
+            });
+            let session = session.unwrap();
+            let (serving, stop) = future::abortable(listener.next());
+            let (stopped, dials) = tokio::join!(serving, async {
+                let second = dial(&browser, addr, bob.endpoint).await;
+                drop(session);
+                let third = dial(&browser, addr, bob.endpoint).await;
+                stop.abort();
+                [refused(&second), refused(&third)]
+            });
+            assert!(stopped.is_err());
+            assert_eq!(dials, [true, false]);
         })
         .await;
     }
