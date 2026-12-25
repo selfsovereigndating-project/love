@@ -40,6 +40,22 @@ trace base="origin/main":
 vectors *args:
     cargo run -q -p love-vectors -- spec/vectors {{args}}
 
+# Browser end-to-end check (P1.NET.9, LP-20-R24): headless Chromium and
+# Firefox open the WebTransport carrier to a native anchor on loopback. The
+# anchor must report that its inner TLS refused each browser's ClientHello.
+browser-e2e port="4433":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cargo build -q -p love-net --example webtransport_anchor
+    log=$(mktemp)
+    target/debug/examples/webtransport_anchor "127.0.0.1:{{port}}" > "$log" &
+    anchor=$!
+    trap 'kill "$anchor" 2>/dev/null || true; rm -f "$log"' EXIT
+    for _ in $(seq 50); do grep -q '^listening' "$log" && break; sleep 0.2; done
+    LOVE_E2E_ANCHOR="127.0.0.1:{{port}}" wasm-pack test --headless --chrome --firefox core/love-net --test browser_e2e
+    cat "$log"
+    test "$(grep -c '^session: Tls$' "$log")" -eq 2
+
 # Unit tests for the Python tools in tools/.
 tools-test:
     python3 -m unittest discover -s tools/tests

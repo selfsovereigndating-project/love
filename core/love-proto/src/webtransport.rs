@@ -2,6 +2,8 @@
 //! party derives from an anchor's endpoint key and a seven-day window
 //! (LP-20-R20, LP-20-R21). Its private key is public by construction: the
 //! outer session is a carrier, and the inner TLS session authenticates.
+pub mod request;
+
 use love_crypto::{
     hash::{blake3_derive_key, sha256},
     sig::{ClassicalSigner, Curve, SoftwareEcdsa},

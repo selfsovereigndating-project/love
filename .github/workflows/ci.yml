@@ -91,15 +91,17 @@ jobs:
             # processes, which QEMU user mode cannot run.
             run: cross test -p love-ffi --target aarch64-linux-android
           - name: wasm32
-            tools: wasm-pack@0.15.1
+            tools: wasm-pack@0.15.1,just@1.59.0
             setup: rustup target add wasm32-unknown-unknown
             # love-ffi and love-net's browser adapter and its JavaScript
             # carriers: the other crates use files and processes, which
-            # wasm32-unknown-unknown does not have.
+            # wasm32-unknown-unknown does not have. Then Chromium and
+            # Firefox open WebTransport to a native anchor (P1.NET.9).
             run: |
               wasm-pack test --headless --chrome --firefox core/love-ffi
               wasm-pack test --node core/love-net
               node --test core/love-net/browser/carriers.test.mjs
+              just browser-e2e
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

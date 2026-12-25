@@ -1,0 +1,193 @@
+{
+  "format": "love-vector/1",
+  "lp": 20,
+  "vectors": [
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": true
+        }
+      },
+      "id": "LP-20/webtransport-request/chromium-159",
+      "input": {
+        "section_hex": "0000d7cf508b089d5c0b8170dc0bcd380f51856283f72b012f00b95d8749c87a3f89f058d360ea4567b13f2f0e4148b782c69b07522b3d895a74a6b65692c1ca900b01315f4b909d29aee30c044eae05c0b86e05e69d07"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": true
+        }
+      },
+      "id": "LP-20/webtransport-request/literal",
+      "input": {
+        "section_hex": "0000cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/other-path",
+      "input": {
+        "section_hex": "0000cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f32"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/root-path",
+      "input": {
+        "section_hex": "0000cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e31c1"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/get",
+      "input": {
+        "section_hex": "0000d127023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": true
+        }
+      },
+      "id": "LP-20/webtransport-request/method-by-name",
+      "input": {
+        "section_hex": "00005f0207434f4e4e45435427023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/dynamic-table",
+      "input": {
+        "section_hex": "0100cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/duplicate-path",
+      "input": {
+        "section_hex": "0000cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/pseudo-after-regular",
+      "input": {
+        "section_hex": "00005f4b026162cf27023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/bad-huffman",
+      "input": {
+        "section_hex": "0000cf2f00b95d8749c87a3f89000000000000000000d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "session": false
+        }
+      },
+      "id": "LP-20/webtransport-request/truncated",
+      "input": {
+        "section_hex": "0000d7cf508b089d5c0b8170dc0bcd380f51856283f72b012f00b95d8749c87a3f89f058d360ea4567b13f2f0e4148b782c69b07522b3d895a74a6b65692c1ca900b01315f4b909d29aee30c044eae05c0b86e05e69d"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    }
+  ]
+}

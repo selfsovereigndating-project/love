@@ -9,7 +9,7 @@ async fn within<T>(work: impl Future<Output = T>) -> Result<T, tokio::time::erro
     tokio::time::timeout(Duration::from_secs(10), work).await
 }
 
-fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
+pub(crate) fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
     let signing = CompositeSigningKey::new(
         CompositeAlg::MlDsa65P384,
         MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, &[n; 32]),

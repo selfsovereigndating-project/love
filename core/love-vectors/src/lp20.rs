@@ -5,8 +5,8 @@ use love_proto::{
 };
 use serde_json::{Value, json};
 
-/// Register the LP-20 payload, ALPN and path class operations and the
-/// WebTransport certificate derivation.
+/// Register the LP-20 payload, ALPN and path class operations, the
+/// WebTransport certificate derivation and the session request check.
 pub fn register(registry: &mut crate::Registry) {
     registry.register("transport.binding", transport_binding);
     registry.register("transport.path-class", transport_path_class);
@@ -14,6 +14,17 @@ pub fn register(registry: &mut crate::Registry) {
         "transport.webtransport-certificate",
         webtransport_certificate,
     );
+    registry.register("transport.webtransport-request", webtransport_request);
+}
+
+/// LP-20-R24 and R25: whether a QPACK field section is the session's
+/// extended CONNECT.
+fn webtransport_request(input: &Value) -> Result<Value, String> {
+    let section = input["section_hex"]
+        .as_str()
+        .and_then(|text| hex::decode(text).ok())
+        .ok_or("invalid-input")?;
+    Ok(json!({"session": webtransport::request::is_session(&section)}))
 }
 
 /// LP-20-R9: `path` is `relay` or an IP address literal.

@@ -481,12 +481,12 @@ notes = "Reviewed and held. Every UDP sender on one socket shares a single waker
 [[exemptions.noq]]
 version = "1.7.0"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. A path opened after the peer already closed it panics when asked for statistics, which aborts the process. Use: Only iroh and iroh-relay use it. iroh gets paths by a checked lookup and reads statistics through a call that can return nothing. Condition: Never use noq OpenPath or Path::stats directly."
+notes = "Reviewed and held. A path opened after the peer already closed it panics when asked for statistics, which aborts the process. Use: iroh and iroh-relay, and love-net's anchor WebTransport endpoint, which uses only Endpoint::server, Incoming, Connection and its streams. iroh gets paths by a checked lookup and reads statistics through a call that can return nothing. Condition: Never use noq OpenPath or Path::stats directly."
 
 [[exemptions.noq-proto]]
 version = "1.7.0"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. An unresolved finding was reported privately upstream; details stay private until a fix is released. Use: iroh's QUIC transport. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
+notes = "Reviewed and held. An unresolved finding was reported privately upstream; details stay private until a fix is released. Use: iroh's QUIC transport and love-net's anchor WebTransport endpoint. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
 
 [[exemptions.noq-udp]]
 version = "1.7.0"
