@@ -14,7 +14,7 @@ use love_proto::webtransport::{
     request::{self, ACCEPTED, ALPN, CONTROL},
     window,
 };
-use noq::{RecvStream, SendStream, crypto::rustls::QuicServerConfig};
+use noq::{RecvStream, SendStream, VarInt, crypto::rustls::QuicServerConfig};
 use rustls::{
     crypto::{
         CryptoProvider,
@@ -27,8 +27,9 @@ use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivateSec1KeyDer};
 #[cfg(test)]
 use std::time::Duration;
 use std::{
+    collections::HashMap,
     io,
-    net::SocketAddr,
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     pin::{Pin, pin},
     sync::Arc,
     task::{Context, Poll},
@@ -49,6 +50,12 @@ const SEC1_CURVE: [u8; 12] = [
 /// Bytes of browser datagrams buffered and never read: the anchor must
 /// accept them (`SETTINGS_H3_DATAGRAM`), but LP-20-R22 sends none.
 const DATAGRAMS: usize = 2048;
+
+/// Receive windows, per stream and per connection: what a browser can make
+/// the anchor buffer, unauthenticated, on the streams it never reads (the
+/// browser's control and QPACK streams and the rest of its request).
+const STREAM_WINDOW: u32 = 262_144;
+const CONNECTION_WINDOW: u32 = 524_288;
 
 /// The outer certificate and key an anchor with transport identity
 /// `endpoint` presents on WebTransport at Unix time `unix` (seconds): the
@@ -82,9 +89,9 @@ impl ResolvesServerCert for Current {
 }
 
 /// The outer QUIC and TLS configuration: TLS 1.3, ALPN `h3`, the current
-/// certificate, no tickets or early data, and stream limits for one
-/// session (the CONNECT stream and the carrier; the control and two QPACK
-/// streams).
+/// certificate, no tickets or early data, stream limits for one session
+/// (the CONNECT stream and the carrier; the control and two QPACK streams)
+/// and small receive windows.
 fn outer(endpoint: EndpointId, crypto: CryptoProvider) -> Result<noq::ServerConfig, Error> {
     let mut tls = rustls::ServerConfig::builder_with_provider(Arc::new(crypto))
         .with_protocol_versions(&[&rustls::version::TLS13])
@@ -98,6 +105,8 @@ fn outer(endpoint: EndpointId, crypto: CryptoProvider) -> Result<noq::ServerConf
     transport
         .max_concurrent_bidi_streams(2u8.into())
         .max_concurrent_uni_streams(3u8.into())
+        .stream_receive_window(VarInt::from_u32(STREAM_WINDOW))
+        .receive_window(VarInt::from_u32(CONNECTION_WINDOW))
         .datagram_receive_buffer_size(Some(DATAGRAMS));
     let mut config = noq::ServerConfig::with_crypto(Arc::new(quic));
     config.transport_config(Arc::new(transport));
@@ -117,19 +126,39 @@ fn browser_groups() -> CryptoProvider {
     crypto
 }
 
-/// An anchor's WebTransport endpoint. Browser sessions are set up
-/// concurrently, at most 64 at a time; a setup that fails or takes longer
-/// than the transport deadline is dropped without a word.
+/// An anchor's WebTransport endpoint (LP-20-R26). A browser first proves
+/// its address with a QUIC Retry; sessions are then set up concurrently, at
+/// most 64 at a time and 8 from one source, and a setup that fails or takes
+/// longer than the transport deadline is dropped without a word.
 pub struct WebTransportListener<'a, C: ClassicalSigner> {
     endpoint: noq::Endpoint,
     node: &'a Node<C>,
-    /// Setups in progress, and one future that never finishes, so that
-    /// waiting on the set never returns at once.
-    pending: FuturesUnordered<BoxFuture<'static, Option<WebTransportStream>>>,
+    /// Setups in progress with their sources, and one future that never
+    /// finishes, so that waiting on the set never returns at once.
+    pending: FuturesUnordered<BoxFuture<'static, Setup>>,
+    /// Setups in progress per source.
+    sources: HashMap<IpAddr, usize>,
+    max_pending: usize,
+    per_source: usize,
 }
+
+/// A finished setup: where it came from and its carrier, if it opened.
+type Setup = (IpAddr, Option<WebTransportStream>);
 
 /// Session setups in progress beyond which new connections are refused.
 const MAX_PENDING: usize = 64;
+/// Setups in progress from one source beyond which its connections are
+/// refused. Firefox opens two connections at once.
+const PER_SOURCE: usize = 8;
+
+/// Where a connection comes from, for the per-source limit: its IPv4
+/// address, or the /64 of its IPv6 address, which one host may fill.
+fn source(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) >> 64 << 64)),
+        v4 @ IpAddr::V4(_) => v4,
+    }
+}
 
 impl<C: ClassicalSigner> Node<C> {
     /// Serve WebTransport on the UDP address `addr`, presenting the
@@ -149,6 +178,9 @@ impl<C: ClassicalSigner> Node<C> {
                 endpoint: noq::Endpoint::server(config, addr)?,
                 node: self,
                 pending,
+                sources: HashMap::new(),
+                max_pending: MAX_PENDING,
+                per_source: PER_SOURCE,
             })
         })
     }
@@ -165,8 +197,9 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
 
     /// Wait for the next browser session whose carrier is open. Its peer
     /// is not authenticated yet: run [`WebTransportSession::accept`] on it,
-    /// while calling this again for the next one.
-    pub async fn next(&mut self) -> WebTransportSession<'a, C> {
+    /// while calling this again for the next one. `None` once the endpoint
+    /// is closed.
+    pub async fn next(&mut self) -> Option<WebTransportSession<'a, C>> {
         loop {
             let event =
                 match future::select(pin!(self.endpoint.accept()), self.pending.next()).await {
@@ -174,30 +207,50 @@ impl<'a, C: ClassicalSigner> WebTransportListener<'a, C> {
                     Either::Right((done, _)) => Err(done),
                 };
             match event {
-                Ok(incoming) => incoming
-                    .into_iter()
-                    .for_each(|incoming| self.admit(incoming)),
-                Err(Some(Some(stream))) => {
-                    return WebTransportSession {
-                        stream,
-                        node: self.node,
-                    };
+                Ok(incoming) => self.admit(incoming?),
+                Err(done) => {
+                    let opened = done.and_then(|(source, stream)| {
+                        self.release(source);
+                        stream
+                    });
+                    if let Some(stream) = opened {
+                        return Some(WebTransportSession {
+                            stream,
+                            node: self.node,
+                        });
+                    }
                 }
-                Err(_) => {}
             }
         }
     }
 
     fn admit(&mut self, incoming: noq::Incoming) {
+        if !incoming.remote_address_validated() {
+            // A Retry proves the source address before a setup takes a
+            // slot; a refused Retry drops the connection.
+            incoming.retry().ok();
+            return;
+        }
+        let source = source(incoming.remote_address().ip());
+        let count = self.sources.entry(source).or_default();
         // The set also holds the future that never finishes.
-        if self.pending.len() > MAX_PENDING {
+        if self.pending.len() > self.max_pending || *count >= self.per_source {
             incoming.refuse();
         } else {
+            *count += 1;
             self.pending.push(
                 timeout(TIMEOUT, session(incoming))
-                    .map(|done| done.ok().and_then(Result::ok))
+                    .map(move |done| (source, done.ok().and_then(Result::ok)))
                     .boxed(),
             );
+        }
+    }
+
+    fn release(&mut self, source: IpAddr) {
+        let count = self.sources.entry(source).or_default();
+        *count -= 1;
+        if *count == 0 {
+            self.sources.remove(&source);
         }
     }
 }
@@ -539,7 +592,7 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let browser = client();
             let (server, client) = tokio::join!(
-                async { listener.next().await.accept(&alice).await },
+                async { listener.next().await.unwrap().accept(&alice).await },
                 async {
                     let conn = dial(&browser, addr, bob.endpoint).await.unwrap();
                     settings(&conn).await;
@@ -584,7 +637,7 @@ mod tests {
                 let (_send, recv) = open(&conn, b"/love/1").await;
                 (recv, conn)
             });
-            let mut stream = session.stream;
+            let mut stream = session.unwrap().stream;
             stream.write_all(b"end").await.unwrap();
             stream.shutdown().await.unwrap();
             assert_eq!(recv.read_to_end(16).await.unwrap(), b"end");
@@ -714,7 +767,7 @@ mod tests {
                 let streams = open(&conn, b"/love/1").await;
                 (idle, streams, conn)
             });
-            let mut session = session.stream;
+            let mut session = session.unwrap().stream;
             let mut header = [0; 3];
             // The stream header was consumed; nothing else was sent yet.
             assert!(
@@ -726,6 +779,11 @@ mod tests {
         .await;
     }
 
+    /// Whether a dial ended because the anchor refused the connection.
+    fn refused<T>(dialed: &Result<T, noq::ConnectionError>) -> bool {
+        matches!(dialed, Err(noq::ConnectionError::ConnectionClosed(_)))
+    }
+
     // spec: LP-20-R26
     #[tokio::test]
     async fn connections_beyond_the_setup_limit_are_refused() {
@@ -735,26 +793,116 @@ mod tests {
             let mut listener = b
                 .listen_webtransport("127.0.0.1:0".parse().unwrap())
                 .unwrap();
+            assert_eq!((listener.max_pending, listener.per_source), (64, 8));
+            listener.per_source = MAX_PENDING + 1;
             let addr = listener.local_addr().unwrap();
             // Idle setups never finish, so serving only stops when aborted.
             let (serving, stop) = future::abortable(listener.next());
             let browser = client();
-            let (stopped, refused) = tokio::join!(serving, async {
+            let (stopped, last) = tokio::join!(serving, async {
                 let mut idle = Vec::new();
                 for _ in 0..MAX_PENDING {
                     idle.push(dial(&browser, addr, bob.endpoint).await.unwrap());
                 }
-                let refused = dial(&browser, addr, bob.endpoint).await;
+                let last = dial(&browser, addr, bob.endpoint).await;
                 stop.abort();
-                refused
+                last
             });
             assert!(stopped.is_err());
-            assert!(matches!(
-                refused,
-                Err(noq::ConnectionError::ConnectionClosed(_))
-            ));
+            assert!(refused(&last));
         })
         .await;
+    }
+
+    // A new address is answered with a Retry, which a spoofed source never
+    // follows, before it takes a setup slot.
+    // spec: LP-20-R26
+    #[tokio::test]
+    async fn a_new_address_gets_a_retry_first() {
+        within(async {
+            let b = node(2).unwrap();
+            let bob = b.peer();
+            let mut listener = b
+                .listen_webtransport("127.0.0.1:0".parse().unwrap())
+                .unwrap();
+            let addr = listener.local_addr().unwrap();
+            // The browser's first datagram reaches `inbox`; `spoofer` sends
+            // it on to the anchor and reads the answer.
+            let inbox = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let spoofer = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let (serving, stop) = future::abortable(listener.next());
+            let browser = client();
+            let relay = async {
+                let mut datagram = [0; 2048];
+                let (len, _) = inbox.recv_from(&mut datagram).await.unwrap();
+                spoofer.send_to(&datagram[..len], addr).await.unwrap();
+                spoofer.recv_from(&mut datagram).await.unwrap();
+                datagram[0]
+            };
+            let (stopped, first) = tokio::join!(serving, async {
+                let dialing = dial(&browser, inbox.local_addr().unwrap(), bob.endpoint);
+                let first = match future::select(pin!(dialing), pin!(relay)).await {
+                    Either::Left(_) => 0,
+                    Either::Right((first, _)) => first,
+                };
+                stop.abort();
+                first
+            });
+            assert!(stopped.is_err());
+            // A long header packet of type Retry (RFC 9000, section 17.2.5).
+            assert_eq!(first & 0xf0, 0xf0);
+        })
+        .await;
+    }
+
+    // spec: LP-20-R26
+    #[tokio::test]
+    async fn one_source_holds_a_bounded_number_of_setups() {
+        within(async {
+            let b = node(2).unwrap();
+            let bob = b.peer();
+            let mut listener = b
+                .listen_webtransport("127.0.0.1:0".parse().unwrap())
+                .unwrap();
+            listener.per_source = 2;
+            let addr = listener.local_addr().unwrap();
+            let (serving, stop) = future::abortable(listener.next());
+            let browser = client();
+            let (stopped, dials) = tokio::join!(serving, async {
+                let first = dial(&browser, addr, bob.endpoint).await.unwrap();
+                let _second = dial(&browser, addr, bob.endpoint).await.unwrap();
+                let third = dial(&browser, addr, bob.endpoint).await;
+                // A setup that ends frees its slot, and only its slot.
+                first.close(0u32.into(), b"");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let fourth = dial(&browser, addr, bob.endpoint).await;
+                let fifth = dial(&browser, addr, bob.endpoint).await;
+                stop.abort();
+                [refused(&third), refused(&fourth), refused(&fifth)]
+            });
+            assert!(stopped.is_err());
+            assert_eq!(dials, [true, false, true]);
+        })
+        .await;
+    }
+
+    // spec: LP-20-R26
+    #[test]
+    fn sources_are_addresses_or_ipv6_prefixes() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert_eq!(source(ip("192.0.2.7")), ip("192.0.2.7"));
+        assert_eq!(source(ip("::ffff:192.0.2.7")), ip("192.0.2.7"));
+        assert_eq!(source(ip("2001:db8:1:2:3:4:5:6")), ip("2001:db8:1:2::"));
+    }
+
+    #[tokio::test]
+    async fn a_closed_endpoint_ends_the_listener() {
+        let b = node(2).unwrap();
+        let mut listener = b
+            .listen_webtransport("127.0.0.1:0".parse().unwrap())
+            .unwrap();
+        listener.endpoint.close(0u32.into(), b"");
+        assert!(listener.next().await.is_none());
     }
 
     #[tokio::test]

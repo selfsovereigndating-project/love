@@ -48,12 +48,12 @@ mod native {
         let mut listener = anchor.listen_webtransport(addr)?;
         let mut out = std::io::stdout();
         writeln!(out, "listening on {}", listener.local_addr()?)?;
-        loop {
-            let session = listener.next().await;
+        while let Some(session) = listener.next().await {
             match session.accept(&browser).await {
                 Ok(_) => writeln!(out, "session: authenticated")?,
                 Err(error) => writeln!(out, "session: {error:?}")?,
             }
         }
+        Ok(())
     }
 }

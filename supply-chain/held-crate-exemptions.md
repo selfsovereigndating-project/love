@@ -167,6 +167,16 @@ These come from the [security-critical source review](transport-review.md#securi
 A maintainer approved them on 22 December 2026 and they are active in
 [config.toml](config.toml).
 
+**Widened use, awaiting re-approval.** Since P1.NET.9 part 2 (#355),
+love-net also uses noq and noq-proto directly, for the anchor's
+WebTransport endpoint, which answers anyone before authentication. The
+`noq` and `noq-proto` entries below list that use. It needs a maintainer's
+re-approval, recorded on its pull request. The exposure is of the same kind
+as iroh's public QUIC endpoint, which already runs noq-proto for untrusted
+peers. The noq-proto condition still holds: Love is not deployed to
+untrusted peers on this version. The new code uses neither `OpenPath` nor
+`Path::stats`.
+
 ```toml
 [[exemptions.aws-lc-rs]]
 version = "1.20.0"
@@ -221,12 +231,12 @@ notes = "Reviewed and held. Every UDP sender on one socket shares a single waker
 [[exemptions.noq]]
 version = "1.7.0"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. A path opened after the peer already closed it panics when asked for statistics, which aborts the process. Use: Only iroh and iroh-relay use it. iroh gets paths by a checked lookup and reads statistics through a call that can return nothing. Condition: Never use noq OpenPath or Path::stats directly."
+notes = "Reviewed and held. A path opened after the peer already closed it panics when asked for statistics, which aborts the process. Use: iroh and iroh-relay, and love-net's anchor WebTransport endpoint, which uses only Endpoint::server, Incoming, Connection and its streams. iroh gets paths by a checked lookup and reads statistics through a call that can return nothing. Condition: Never use noq OpenPath or Path::stats directly."
 
 [[exemptions.noq-proto]]
 version = "1.7.0"
 criteria = "safe-to-deploy"
-notes = "Reviewed and held. An unresolved finding was reported privately upstream; details stay private until a fix is released. Use: iroh's QUIC transport. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
+notes = "Reviewed and held. An unresolved finding was reported privately upstream; details stay private until a fix is released. Use: iroh's QUIC transport and love-net's anchor WebTransport endpoint. Condition: Do not deploy Love to untrusted peers on this version; take the fixed release when it ships."
 
 [[exemptions.noq-udp]]
 version = "1.7.0"

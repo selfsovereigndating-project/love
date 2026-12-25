@@ -91,6 +91,23 @@
       "expected": {
         "outcome": "accept",
         "output": {
+          "session": true
+        }
+      },
+      "id": "LP-20/webtransport-request/method-by-name",
+      "input": {
+        "section_hex": "00005f0207434f4e4e45435427023a70726f746f636f6c0c7765627472616e73706f7274d750093132372e302e302e3151072f6c6f76652f31"
+      },
+      "operation": "transport.webtransport-request",
+      "spec": [
+        "LP-20-R24",
+        "LP-20-R25"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
           "session": false
         }
       },

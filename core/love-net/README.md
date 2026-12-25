@@ -40,10 +40,12 @@ from the connection they are meant to verify.
   UDP address with the derived certificate of the current week
   (`webtransport_certificate`, whose key is public by design). Its HTTP/3
   layer is only what a browser needs (LP-20-R24–R26): `next` returns the
-  next session whose carrier is open, with setups running concurrently
-  (at most 64, 15 seconds each), and `WebTransportSession::accept` runs
-  the inner TLS session and binding as acceptor. Call `next` again while
-  a session authenticates.
+  next session whose carrier is open (`None` once the endpoint is closed).
+  A QUIC Retry validates each browser's address; setups then run
+  concurrently, at most 64 in all and 8 per IPv4 address or IPv6 /64, 15
+  seconds each. `WebTransportSession::accept` runs the inner TLS session
+  and binding as acceptor. Call `next` again while a session
+  authenticates.
 - On WebAssembly, `Node::dial_browser` and `Node::accept_browser` require
   an explicitly supplied browser-compatible rustls provider. The provider
   must offer SecP384r1MLKEM1024 and will be restricted to that group. The

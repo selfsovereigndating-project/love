@@ -72,16 +72,19 @@ fn fields(section: &[u8]) -> Option<[Option<Vec<u8>>; 5]> {
     Some(slots)
 }
 
-/// The static table entries a request may name: the pseudo-headers of a
-/// session request. Every other entry below 99 that is not a pseudo-header
-/// is a regular field, whose name and value do not matter here. Other
-/// `:method` and `:scheme` values, `:status` and indices above 98 refuse
-/// the request.
+/// The static table entries a request may name. Pseudo-header entries
+/// give their name, for a literal with a name reference, and their value,
+/// which only CONNECT and https make acceptable. Every other entry below
+/// 99 that is not a pseudo-header is a regular field, whose name and value
+/// do not matter here. `:status` entries are refused as an unknown
+/// pseudo-header would be, and indices above 98 do not exist.
 fn entry(index: usize) -> Option<(&'static [u8], &'static [u8])> {
     match index {
         0 => Some((b":authority", b"")),
         1 => Some((b":path", b"/")),
         15 => Some((b":method", b"CONNECT")),
+        16..=21 => Some((b":method", b"")),
+        22 => Some((b":scheme", b"http")),
         23 => Some((b":scheme", b"https")),
         2..=14 | 29..=62 | 72..=98 => Some((b"", b"")),
         _ => None,
@@ -392,6 +395,12 @@ mod tests {
         let path = encode(b"/love/1");
         huffed[4] = [&[0x51, 0x80 | short(&path)][..], &path].concat();
         assert!(is_session(&lines(&huffed)));
+        // A literal may take its name from any `:method` or `:scheme`
+        // entry: 17 (GET) and 22 (http) here.
+        let mut renamed = connect(b"/love/1");
+        renamed[0] = [&[0x5f, 17 - 15, 7][..], b"CONNECT"].concat();
+        renamed[2] = [&[0x5f, 22 - 15, 5][..], b"https"].concat();
+        assert!(is_session(&lines(&renamed)));
         // The N bit (never index) changes nothing.
         let mut never = connect(b"/love/1");
         never[3][0] |= 0x20;
@@ -414,6 +423,9 @@ mod tests {
         assert!(!other(0, named(2, b"CONNECT"))); // static entry 2 is age
         assert!(!other(1, literal(b":protocol", b"websocket")));
         assert!(!other(2, vec![0xc0 | 0x16])); // :scheme http
+        assert!(!other(0, [&[0x5f, 17 - 15, 3][..], b"GET"].concat())); // :method GET by name
+        assert!(!other(5, vec![0xc0 | 0x19])); // :status 200
+        assert!(!other(5, vec![0xc0 | 0x3f, 63 - 63])); // :status 100
         // Each pseudo-header is needed once.
         for index in 0..5 {
             let mut fields = connect(b"/love/1");

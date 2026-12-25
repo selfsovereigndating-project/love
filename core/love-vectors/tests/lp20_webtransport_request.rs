@@ -44,6 +44,8 @@ fn vectors() -> Vec<Value> {
         ("other-path", fields("0000", "cf", "51072f6c6f76652f32")),
         ("root-path", fields("0000", "cf", "c1")),
         ("get", fields("0000", "d1", LOVE_1)),
+        // `:method` named by static entry 17 (GET), with the value CONNECT.
+        ("method-by-name", fields("0000", "5f0207434f4e4e454354", LOVE_1)),
         ("dynamic-table", fields("0100", "cf", LOVE_1)),
         ("duplicate-path", fields("0000", "cf", &format!("{LOVE_1}{LOVE_1}"))),
         ("pseudo-after-regular", fields("00005f4b026162", "cf", LOVE_1)),
