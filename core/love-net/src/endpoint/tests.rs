@@ -366,13 +366,20 @@ async fn a_peer_resolves_with_kademlia_disabled() -> Test {
         .ok_or("not found")?;
     assert_eq!(copy.reach, home_reach);
     let (a_id, b_id) = (a.id(), b.id());
-    let (dialed, accepted) = tokio::join!(la.connect_reach(&copy.reach, &b_id), lb.accept_any());
+    let wait = std::time::Duration::from_secs(10);
+    let (dialed, accepted) = tokio::join!(
+        la.connect_reach(&copy.reach, &b_id),
+        tokio::time::timeout(wait, lb.accept_any())
+    );
     dialed?;
-    let (_, peer) = accepted?;
+    let (_, peer) = accepted??;
     assert_eq!(peer.endpoint, a.peer().endpoint);
     // The binding, not the copy, authenticates the node: pinning another
     // node ID fails.
-    let (dialed, _) = tokio::join!(la.connect_reach(&copy.reach, &a_id), lb.accept_any());
+    let (dialed, _) = tokio::join!(
+        la.connect_reach(&copy.reach, &a_id),
+        tokio::time::timeout(wait, lb.accept_any())
+    );
     assert!(dialed.is_err());
     Ok(())
 }

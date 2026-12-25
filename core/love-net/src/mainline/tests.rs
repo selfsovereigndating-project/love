@@ -567,6 +567,33 @@ async fn a_lookup_stops_at_its_query_budget() {
 }
 
 #[tokio::test]
+async fn an_answer_counts_only_for_its_own_query_from_its_own_node() {
+    // One node answers only from its second socket; another answers each
+    // query with the transaction ID of the query before.
+    let good = || dict([(b"id", bytes(&[9; 20])), (b"token", bytes(b"tok"))]);
+    let (elsewhere, _, a) = responder(Box::new(move |query| {
+        vec![(true, response(&tid_of(query), good()))]
+    }))
+    .await;
+    let last = Arc::new(Mutex::new(None::<Vec<u8>>));
+    let (stale, _, b) = responder(Box::new(move |query| {
+        let previous = last.lock().unwrap().replace(tid_of(query));
+        previous
+            .map(|tid| (false, response(&tid, good())))
+            .into_iter()
+            .collect()
+    }))
+    .await;
+    let mut ml = client(&[&elsewhere.to_string()], true).await;
+    assert!(ml.get(&[0; 20]).await.closest.is_empty());
+    let mut ml = client(&[&stale.to_string()], true).await;
+    assert!(ml.get(&[0; 20]).await.closest.is_empty());
+    assert!(ml.get(&[0; 20]).await.closest.is_empty());
+    a.abort();
+    b.abort();
+}
+
+#[tokio::test]
 async fn each_lookup_uses_a_fresh_node_id() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&seen);
