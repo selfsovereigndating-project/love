@@ -345,6 +345,7 @@ fn exempt_addresses_only_on_a_devnet() {
 fn seq_always_increases() {
     assert_eq!(next_seq(None, NOW), NOW);
     assert_eq!(next_seq(Some(NOW - 1), NOW), NOW);
+    assert_eq!(next_seq(Some(NOW - 5), NOW), NOW);
     assert_eq!(next_seq(Some(NOW), NOW), NOW + 1);
     assert_eq!(next_seq(Some(NOW + 9), NOW), NOW + 10);
     assert_eq!(next_seq(Some(u64::MAX), NOW), u64::MAX);
@@ -354,6 +355,11 @@ fn seq_always_increases() {
         assert!(last.is_none_or(|l| seq > l));
         last = Some(seq);
     }
+}
+
+#[test]
+fn a_node_republishes_twice_per_lifetime() {
+    assert_eq!((REPUBLISH, TTL), (1800, 3600));
 }
 
 #[test]

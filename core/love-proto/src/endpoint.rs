@@ -30,7 +30,7 @@ pub const MAX_RELAY: usize = 255;
 /// Longest a record lasts, in seconds (LP-21-R35).
 pub const TTL: u64 = lifetime::ENDPOINT_RECORD_MAX;
 /// How often a node republishes while online, in seconds (LP-21-R36).
-pub const REPUBLISH: u64 = 30 * 60;
+pub const REPUBLISH: u64 = 1800;
 
 /// The DHT key of the endpoint record of `node` on `net` (LP-21-R30).
 #[must_use]
