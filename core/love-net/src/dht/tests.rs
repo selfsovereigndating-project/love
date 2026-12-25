@@ -299,7 +299,7 @@ fn closest_contacts_in_order() {
 struct TestRules;
 
 impl Rules for TestRules {
-    fn check(&self, _: &Id, value: &[u8]) -> Option<Accepted> {
+    fn check(&self, _: &Id, value: &[u8], _: u64) -> Option<Accepted> {
         (value[0] != 0xff).then(|| Accepted {
             slot: [value[0]; 32],
             seq: u64::from(value[1]),

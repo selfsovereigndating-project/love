@@ -15,13 +15,22 @@
 //!   `{"stored"}` for put. Each node is `{"node_hex", "ep_hex", "addrs"}`
 //!   with addresses written as `203.0.113.1:443` or `[2001:db8::1]:443`.
 //!
-//! Errors are `malformed` and `invalid` (LP-21 §2.2), or `invalid-input`.
+//! - `endpoint.check`: input `{"net_hex", "devnet", "now", "node_hex",
+//!   "record_hex"}`; output `{"key_hex", "seq", "exp", "ep_hex", "relays",
+//!   "quic", "wt"}` for a record valid for that node (LP-21 §5), addresses
+//!   written as for `dht.response`.
+//! - `endpoint.relay`: input `{"relay"}`; output `{"host", "port"}` for a
+//!   relay URL (LP-21-R32), an IPv6 host without its brackets.
+//!
+//! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
+//! [`EndpointError::code`] (LP-21 §5), or `invalid-input`.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use love_proto::{
     Record,
     dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
+    endpoint::{self, EndpointError, Host},
     records::CompositeKey,
 };
 use serde_json::{Value, json};
@@ -36,6 +45,8 @@ pub fn register(registry: &mut Registry) {
     registry.register("dht.groups", groups);
     registry.register("dht.request", request);
     registry.register("dht.response", response);
+    registry.register("endpoint.check", endpoint_check);
+    registry.register("endpoint.relay", endpoint_relay);
 }
 
 const INVALID: &str = "invalid-input";
@@ -159,4 +170,45 @@ fn response(input: &Value) -> Result<Value, String> {
             Response::Stored(stored) => json!({ "stored": stored }),
         },
     )
+}
+
+fn written(addrs: &[SocketAddr]) -> Vec<String> {
+    addrs.iter().map(ToString::to_string).collect()
+}
+
+fn endpoint_code(e: EndpointError) -> String {
+    e.code().to_owned()
+}
+
+fn endpoint_check(input: &Value) -> Result<Value, String> {
+    let (net, node) = (id(input, "net_hex")?, id(input, "node_hex")?);
+    let devnet = input
+        .get("devnet")
+        .and_then(Value::as_bool)
+        .ok_or_else(invalid)?;
+    let now = input
+        .get("now")
+        .and_then(Value::as_u64)
+        .ok_or_else(invalid)?;
+    let record = bytes(input, "record_hex")?;
+    let r = endpoint::check_for(&record, &node, &net, devnet, now).map_err(endpoint_code)?;
+    Ok(json!({
+        "key_hex": hex::encode(endpoint::key(&net, &node)),
+        "seq": r.seq,
+        "exp": r.exp,
+        "ep_hex": hex::encode(r.reach.ep),
+        "relays": r.reach.relays,
+        "quic": written(&r.reach.quic),
+        "wt": written(&r.reach.wt),
+    }))
+}
+
+fn endpoint_relay(input: &Value) -> Result<Value, String> {
+    let (host, port) = endpoint::relay(text(input, "relay")?)
+        .ok_or_else(|| endpoint_code(EndpointError::Invalid))?;
+    let host = match host {
+        Host::Ip(ip) => ip.to_string(),
+        Host::Name(name) => name,
+    };
+    Ok(json!({ "host": host, "port": port }))
 }

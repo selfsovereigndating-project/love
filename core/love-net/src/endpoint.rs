@@ -1,0 +1,206 @@
+//! LP-21 §5 over the DHT: publishing, storing and resolving endpoint
+//! records, and dialing a resolved node.
+//!
+//! The record itself, its checks and its signature are in
+//! [`love_proto::endpoint`].
+
+pub use love_proto::endpoint::{EndpointError, REPUBLISH, Reach, Resolved, TTL};
+use love_proto::{
+    endpoint,
+    records::{NetworkId, NodeId},
+};
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    crate::{EndpointAddr, EndpointId, Error, Listener},
+    iroh::{RelayUrl, TransportAddr, endpoint::Connection},
+    love_proto::endpoint::{MAX_QUIC, MAX_RELAYS},
+};
+
+use crate::{
+    ClassicalSigner, Node,
+    dht::{Accepted, Driver, Id, Mode, Rules, Wire},
+};
+
+/// The storage rules of endpoint records (LP-21-R37): a value is stored
+/// under a key exactly when it is a valid record of the node that key
+/// belongs to.
+#[derive(Clone, Copy, Debug)]
+pub struct EndpointRules {
+    net: NetworkId,
+    devnet: bool,
+}
+
+impl EndpointRules {
+    /// The rules on network `net`; `devnet` when it is a devnet, where
+    /// records may list exempt addresses (LP-21-R33).
+    #[must_use]
+    pub const fn new(net: NetworkId, devnet: bool) -> Self {
+        Self { net, devnet }
+    }
+}
+
+impl Rules for EndpointRules {
+    fn check(&self, key: &Id, value: &[u8], now: u64) -> Option<Accepted> {
+        let record = endpoint::check(value, &self.net, self.devnet, now).ok()?;
+        (endpoint::key(&self.net, &record.node) == *key).then_some(Accepted {
+            slot: record.node,
+            seq: record.seq,
+            expires: record.exp,
+        })
+    }
+}
+
+/// Signs and publishes one node's endpoint records, keeping their `seq`
+/// increasing (LP-21-R35, R36). Keep one per node key for as long as the
+/// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
+#[derive(Debug)]
+pub struct Publisher {
+    mode: Mode,
+    devnet: bool,
+    last: Option<u64>,
+}
+
+impl Publisher {
+    /// A publisher for a node in `mode`; `devnet` as for
+    /// [`EndpointRules::new`].
+    #[must_use]
+    pub const fn new(mode: Mode, devnet: bool) -> Self {
+        Self {
+            mode,
+            devnet,
+            last: None,
+        }
+    }
+
+    /// The record of `node` listing `reach`, signed at `now` and expiring
+    /// [`TTL`] seconds later, with a `seq` above every one before.
+    ///
+    /// # Errors
+    /// [`EndpointError::Invalid`] when a node in client mode lists a direct
+    /// address (LP-21-R35), or as [`love_proto::endpoint::sign`].
+    pub fn sign<C: ClassicalSigner>(
+        &mut self,
+        node: &Node<C>,
+        reach: &Reach,
+        now: u64,
+    ) -> Result<Vec<u8>, EndpointError> {
+        if self.mode == Mode::Client && reach.direct() {
+            return Err(EndpointError::Invalid);
+        }
+        let seq = endpoint::next_seq(self.last, now);
+        let record = endpoint::sign(
+            &node.signing,
+            &node.net,
+            self.devnet,
+            reach,
+            seq,
+            now.saturating_add(TTL),
+        )?;
+        self.last = Some(seq);
+        Ok(record)
+    }
+
+    /// Sign the record of `node` listing `reach` at the DHT's time and put
+    /// it under the node's key (LP-21-R16, R36). Returns how many servers
+    /// stored it.
+    ///
+    /// # Errors
+    /// As [`Publisher::sign`].
+    pub async fn publish<C: ClassicalSigner, W: Wire>(
+        &mut self,
+        node: &Node<C>,
+        dht: &Driver<W>,
+        reach: &Reach,
+    ) -> Result<usize, EndpointError> {
+        let record = self.sign(node, reach, dht.now())?;
+        Ok(dht.put(endpoint::key(&node.net, &node.id()), record).await)
+    }
+}
+
+impl<W: Wire> Driver<W> {
+    /// The endpoint record of `node` on network `net`, if a lookup finds a
+    /// valid one (LP-21-R38); `devnet` as for [`EndpointRules::new`].
+    pub async fn resolve(&self, net: &NetworkId, devnet: bool, node: &NodeId) -> Option<Resolved> {
+        let values = self.get(endpoint::key(net, node)).await;
+        endpoint::best(&values, node, net, devnet, self.now())
+    }
+}
+
+/// What a native node at `addr` can publish in `mode` (LP-21-R35): its
+/// endpoint key, its relays and, in server mode only, its direct
+/// addresses, leaving out exempt ones unless `devnet` (LP-21-R33) and
+/// anything a record cannot carry.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn reach(addr: &EndpointAddr, mode: Mode, devnet: bool) -> Reach {
+    let relays = addr
+        .relay_urls()
+        .map(ToString::to_string)
+        .filter(|url| {
+            endpoint::relay(url).is_some_and(|(host, _)| devnet || !endpoint::local_host(&host))
+        })
+        .take(MAX_RELAYS)
+        .collect();
+    // An IPv4 address and its IPv4-mapped form are one address: list it
+    // once, or the record would break LP-21-R31.
+    let mut quic = Vec::new();
+    let listable = addr
+        .ip_addrs()
+        .filter(|a| {
+            mode == Mode::Server && a.port() != 0 && (devnet || !endpoint::non_global(a.ip()))
+        })
+        .map(|a| std::net::SocketAddr::new(a.ip().to_canonical(), a.port()));
+    for a in listable {
+        if quic.len() < MAX_QUIC && !quic.contains(&a) {
+            quic.push(a);
+        }
+    }
+    Reach {
+        ep: *addr.id.as_bytes(),
+        relays,
+        quic,
+        wt: Vec::new(),
+    }
+}
+
+/// Where to dial a resolved node (LP-21-R39): its endpoint key, its relays
+/// and its QUIC addresses; `None` if its endpoint key is not an Ed25519
+/// point.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn dial_addr(resolved: &Resolved) -> Option<EndpointAddr> {
+    let id = EndpointId::from_bytes(&resolved.reach.ep).ok()?;
+    let relays = resolved
+        .reach
+        .relays
+        .iter()
+        .filter_map(|url| url.parse::<RelayUrl>().ok())
+        .map(TransportAddr::Relay);
+    let direct = resolved.reach.quic.iter().copied().map(TransportAddr::Ip);
+    Some(EndpointAddr::new(id).with_addrs(relays.chain(direct)))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<C: ClassicalSigner> Listener<'_, C> {
+    /// What this endpoint can publish in `mode`, as [`reach`] says.
+    #[must_use]
+    pub fn reach(&self, mode: Mode, devnet: bool) -> Reach {
+        reach(&self.addr(), mode, devnet)
+    }
+
+    /// Dial a resolved node, pinning its endpoint key and node ID
+    /// (LP-21-R39).
+    ///
+    /// # Errors
+    /// [`Error::Tls`] for an endpoint key that is not an Ed25519 point, or
+    /// as [`Listener::connect_node`].
+    pub async fn connect_resolved(&self, resolved: &Resolved) -> Result<Connection, Error> {
+        let addr = dial_addr(resolved).ok_or(Error::Tls)?;
+        self.connect_node(addr, &resolved.node)
+            .await
+            .map(|(conn, _)| conn)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;

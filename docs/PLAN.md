@@ -326,7 +326,7 @@ flowchart LR
 ```
 
 ### 6.3 Data placement and capacity math
-- **Placement.** For each identity, *k* anchors in its region are chosen by rendezvous (HRW) hashing over the anchors serving that shard. The result is deterministic, so anyone can find them, and spread out, so it is hard to capture. The owner may add a home node. The signed **endpoint record** (§7) lists the current addresses, mailbox anchors and keyholders.
+- **Placement.** For each identity, *k* anchors in its region are chosen by rendezvous (HRW) hashing over the anchors serving that shard. The result is deterministic, so anyone can find them, and spread out, so it is hard to capture. The owner may add a home node. Each node signs an **endpoint record** (§7) that says how to reach it now; it names no identity, so the mailbox anchors and keyholders of a person are found through their own records (LP-41, LP-51), not through the DHT entry of a device.
 - **Defaults.** Media is seeded by the owner and 5 anchors. The mailbox lives on 3–5 anchors. Media keys are held 3-of-7 by threshold keyholders (§9.2).
 
 **Back-of-envelope at 1 M weekly active users**
@@ -400,14 +400,13 @@ The **spec is canonical**. The Rust core is only the reference implementation. E
 
 **Two records, to make it concrete** (CDDL excerpt):
 ```cddl
-endpoint-record = {           ; "where am I right now", in the DHT, TTL ≤ 1 h
-  aid:        bstr,           ; self-certifying identity
-  addrs:      [* multiaddr],  ; current direct/relay addresses
-  mailbox:    [* node-id],    ; anchors holding my mailbox
-  keyholders: [* node-id],    ; threshold holders of my media key shares
-  home:       ? node-id,      ; my home node, if any
-  seq: uint, exp: uint,
-  sig: cose-sign1             ; by a current device key from my KEL
+endpoint-record = {           ; "how to reach this node now", in the DHT under its node ID, TTL ≤ 1 h
+  hdr:    header,             ; seq, exp
+  key:    composite-key,      ; the node key; the record is signed by it (cose-sign1)
+  ep:     bstr,               ; transport endpoint key
+  relays: [* tstr],           ; relays it keeps a connection to
+  quic:   [* sock-addr],      ; direct addresses: servers only, never a phone's
+  wt:     [* sock-addr],      ; WebTransport for browsers: anchors only
 }
 
 card-stub = {                 ; synced openly within a shard, ≤ 4 KB compressed (LP-40)
