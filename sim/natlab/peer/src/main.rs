@@ -72,6 +72,17 @@ async fn wait_for(path: &Path, within: Duration) -> Res<Vec<u8>> {
     }
 }
 
+/// Write a file another namespace waits for, whole or not at all:
+/// `wait_for` reads a file as soon as it exists, and a plain write creates
+/// it empty before filling it.
+async fn publish(path: &Path, bytes: &[u8]) -> Res<()> {
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    tokio::fs::write(&part, bytes).await?;
+    tokio::fs::rename(&part, path).await?;
+    Ok(())
+}
+
 async fn relay(ip: &str, dir: &Path) -> Res<()> {
     let ip: IpAddr = ip.parse()?;
     let cert = rcgen::generate_simple_self_signed(vec![ip.to_string()])?;
@@ -106,8 +117,8 @@ async fn relay(ip: &str, dir: &Path) -> Res<()> {
     config.relay = Some(relay);
     config.quic = Some(quic);
     let _server = rs::Server::spawn(config).await?;
-    tokio::fs::write(dir.join("relay.der"), der.as_ref()).await?;
-    tokio::fs::write(dir.join("relay.url"), url.as_str()).await?;
+    publish(&dir.join("relay.der"), der.as_ref()).await?;
+    publish(&dir.join("relay.url"), url.as_str().as_bytes()).await?;
     std::future::pending::<()>().await;
     Ok(())
 }
