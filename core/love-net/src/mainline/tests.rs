@@ -28,6 +28,9 @@ const QUICK: Duration = Duration::from_millis(300);
 
 type Store = Arc<Mutex<HashMap<[u8; 20], Item>>>;
 type Node = ([u8; 20], SocketAddr);
+/// How a [`responder`] answers a query: datagrams, each flagged `true` to
+/// go out from its second socket. Not generic, so one instantiation covers it.
+type Answer = Box<dyn Fn(&Value) -> Vec<(bool, Vec<u8>)> + Send>;
 
 fn bytes(b: &[u8]) -> Value {
     Value::Bytes(b.to_vec())
@@ -184,10 +187,7 @@ fn put(args: &Value, store: &Store, from: SocketAddr) -> Result<(), i64> {
 
 /// A node that answers each query with what `answer` makes of it, sending
 /// each datagram flagged `true` from a second socket; it counts queries.
-async fn responder<F>(answer: F) -> (SocketAddr, Arc<AtomicUsize>, JoinHandle<()>)
-where
-    F: Fn(&Value) -> Vec<(bool, Vec<u8>)> + Send + 'static,
-{
+async fn responder(answer: Answer) -> (SocketAddr, Arc<AtomicUsize>, JoinHandle<()>) {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let side = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let addr = socket.local_addr().unwrap();
@@ -265,6 +265,8 @@ fn bencode_round_trips_in_canonical_form() {
         b"di1ei1ee",
         b"d1:bi1e1:ai2ee",
         b"d1:ai1e1:ai2ee",
+        b"d-1:ae",
+        b"d9223372036854775807:a",
         b"i\xffe",
     ] {
         assert_eq!(krpc::decode(bad), None, "{}", String::from_utf8_lossy(bad));
@@ -279,7 +281,7 @@ fn values_answer_only_for_their_kind() {
     assert_eq!(d.int(b"x"), None);
     assert_eq!(d.fixed::<2>(b"s"), Some(*b"ab"));
     assert_eq!(d.fixed::<3>(b"s"), None);
-    assert_eq!(d.fixed::<1>(b"n"), None);
+    assert_eq!(d.fixed::<1>(b"s"), None);
     assert_eq!(Value::Int(1).get(b"n"), None);
     assert_eq!(d.bytes(), None);
 }
@@ -374,6 +376,22 @@ fn replies_are_matched_and_read() {
     ]);
     let message = krpc::decode(&response(b"aa", not_bytes)).unwrap();
     assert_eq!(krpc::reply(&message, *b"aa").unwrap().item, None);
+    // An item missing any field is no item.
+    let full = [
+        (&b"k"[..], bytes(&[3; 32])),
+        (b"seq", Value::Int(1)),
+        (b"v", bytes(b"xy")),
+        (b"sig", bytes(&[4; 64])),
+    ];
+    for n in 1..full.len() {
+        let mut r: BTreeMap<Vec<u8>, Value> = full[..n]
+            .iter()
+            .map(|(k, v)| (k.to_vec(), v.clone()))
+            .collect();
+        r.insert(b"id".to_vec(), bytes(&[1; 20]));
+        let message = krpc::decode(&response(b"aa", Value::Dict(r))).unwrap();
+        assert_eq!(krpc::reply(&message, *b"aa").unwrap().item, None, "{n}");
+    }
     for message in [
         dict([(b"t", bytes(b"aa")), (b"y", bytes(b"r"))]),
         dict([
@@ -554,10 +572,10 @@ async fn bad_answers_are_ignored() {
     let net = Testnet::new(3).await;
     let honest = net.addrs[0];
     // A node on loopback stands for one on a LAN: neither is global.
-    let (lan_addr, lan_asked, lan_task) = responder(|_| Vec::new()).await;
+    let (lan_addr, lan_asked, lan_task) = responder(Box::new(|_| Vec::new())).await;
     let lan: Node = ([1; 20], lan_addr);
     let unbound: Node = ([2; 20], SocketAddr::from(([203, 0, 113, 9], 0)));
-    let (noisy, asked, task) = responder(move |query| {
+    let (noisy, asked, task) = responder(Box::new(move |query| {
         let tid = tid_of(query);
         let good = dict([
             (b"id", bytes(&[9; 20])),
@@ -574,9 +592,9 @@ async fn bad_answers_are_ignored() {
             (false, response(&tid, good.clone())),
             (false, response(&tid, good)),
         ]
-    })
+    }))
     .await;
-    let (silent, _, quiet) = responder(|_| Vec::new()).await;
+    let (silent, _, quiet) = responder(Box::new(|_| Vec::new())).await;
     let boot = [noisy.to_string(), silent.to_string()];
     let boot: Vec<&str> = boot.iter().map(String::as_str).collect();
     // Not local: the LAN node is never followed, nor one without a port.

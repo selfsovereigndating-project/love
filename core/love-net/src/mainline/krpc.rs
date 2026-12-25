@@ -45,7 +45,9 @@ impl Value {
 
     /// The bytes under `key`, if exactly `N` of them.
     pub fn fixed<const N: usize>(&self, key: &[u8]) -> Option<[u8; N]> {
-        self.get(key)?.bytes()?.try_into().ok()
+        self.get(key)
+            .and_then(Self::bytes)
+            .and_then(|b| b.try_into().ok())
     }
 
     /// The integer under `key`.
@@ -165,7 +167,7 @@ impl Reader<'_> {
         let len = usize::try_from(self.number(b':')?).ok()?;
         let bytes = self
             .input
-            .get(self.pos..self.pos.checked_add(len)?)?
+            .get(self.pos..self.pos.saturating_add(len))?
             .to_vec();
         self.pos += len;
         Some(bytes)
