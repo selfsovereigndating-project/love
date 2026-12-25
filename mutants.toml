@@ -18,6 +18,14 @@ exclude_re = [
   # Equivalent: in_bucket ORs two bytes masked by `!below` and `below`,
   # which share no bit, so OR and XOR give the same byte.
   "replace \\| with \\^ in in_bucket",
+  # Equivalent: noq's SendStream::poll_flush always returns Ready(Ok(())),
+  # since written data is already queued for QUIC to send.
+  "replace <impl AsyncWrite for WebTransportStream>::poll_flush -> Poll<io::Result<\\(\\)>> with Poll::from\\(Ok\\(\\(\\)\\)\\)",
+  # Equivalent: varint shifts the value left by 8 before ORing in a byte,
+  # so the two share no bit and OR and XOR give the same value.
+  "replace \\| with \\^ in varint",
+  # Equivalent: huffman shifts the code left by 1 before ORing in a bit.
+  "replace \\| with \\^ in huffman",
 ]
 # love-net's unit tests and helpers (transport and DHT), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream

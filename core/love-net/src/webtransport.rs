@@ -566,6 +566,33 @@ mod tests {
         .await;
     }
 
+    // Shutting the carrier down finishes the browser's stream.
+    // spec: LP-20-R24
+    #[tokio::test]
+    async fn shutdown_finishes_the_carrier_stream() {
+        within(async {
+            let b = node(2).unwrap();
+            let bob = b.peer();
+            let mut listener = b
+                .listen_webtransport("127.0.0.1:0".parse().unwrap())
+                .unwrap();
+            let addr = listener.local_addr().unwrap();
+            let browser = client();
+            let (session, (mut recv, _conn)) = tokio::join!(listener.next(), async {
+                let conn = dial(&browser, addr, bob.endpoint).await.unwrap();
+                settings(&conn).await;
+                let (_send, recv) = open(&conn, b"/love/1").await;
+                (recv, conn)
+            });
+            let mut stream = session.stream;
+            stream.write_all(b"end").await.unwrap();
+            stream.shutdown().await.unwrap();
+            assert_eq!(recv.read_to_end(16).await.unwrap(), b"end");
+            drop(stream);
+        })
+        .await;
+    }
+
     /// Run one browser against [`session`] and return how the anchor ended.
     async fn setup(browser: impl AsyncFnOnce(&noq::Connection)) -> Option<Error> {
         let anchor = SecretKey::from_bytes(&[2; 32]).public();

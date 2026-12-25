@@ -72,18 +72,17 @@ fn fields(section: &[u8]) -> Option<[Option<Vec<u8>>; 5]> {
     Some(slots)
 }
 
-/// The static table entries a request may name: the pseudo-headers. Every
-/// other entry below 99 is a regular field, whose name and value do not
-/// matter here.
+/// The static table entries a request may name: the pseudo-headers of a
+/// session request. Every other entry below 99 that is not a pseudo-header
+/// is a regular field, whose name and value do not matter here. Other
+/// `:method` and `:scheme` values, `:status` and indices above 98 refuse
+/// the request.
 fn entry(index: usize) -> Option<(&'static [u8], &'static [u8])> {
     match index {
         0 => Some((b":authority", b"")),
         1 => Some((b":path", b"/")),
         15 => Some((b":method", b"CONNECT")),
-        16..=21 => Some((b":method", b"")),
-        22 => Some((b":scheme", b"http")),
         23 => Some((b":scheme", b"https")),
-        24..=28 | 63..=71 => Some((b":status", b"")),
         2..=14 | 29..=62 | 72..=98 => Some((b"", b"")),
         _ => None,
     }
@@ -458,6 +457,13 @@ mod tests {
         assert!(!other(3, [&[0x40][..], &named(0, b"a")[1..]].concat())); // dynamic name
         assert!(!other(0, vec![0x10])); // post-base indexed
         assert!(!other(0, vec![0x00, 0x00])); // post-base name reference
+        // Post-base forms are refused even where their bytes would read as a
+        // literal field `x: y`, which is accepted with the literal-name
+        // pattern (0x20).
+        let trailing = |first: u8| is_session(&[&valid[..], &[first, b'x', 0x01, b'y']].concat());
+        assert!(trailing(0x21));
+        assert!(!trailing(0x01)); // post-base name reference
+        assert!(!trailing(0x11)); // post-base indexed
         assert!(!other(6, vec![0xc0 | 0x3f, 36])); // static entry 99 does not exist
         assert!(!other(6, [&[0x5f, 84][..], &[0]].concat())); // nor by name
         assert!(!other(6, vec![0x5f])); // a truncated name index
