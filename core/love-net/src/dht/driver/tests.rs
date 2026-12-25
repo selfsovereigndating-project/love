@@ -36,7 +36,7 @@ struct Net {
 struct Keep;
 
 impl Rules for Keep {
-    fn check(&self, _: &Id, value: &[u8]) -> Option<Accepted> {
+    fn check(&self, _: &Id, value: &[u8], _: u64) -> Option<Accepted> {
         Some(Accepted {
             slot: [0; 32],
             seq: u64::from(value[0]),

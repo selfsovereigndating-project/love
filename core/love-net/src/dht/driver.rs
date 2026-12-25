@@ -219,6 +219,12 @@ impl<W: Wire> Driver<W> {
         })
     }
 
+    /// The time of this node's clock, in seconds since 1970.
+    #[must_use]
+    pub fn now(&self) -> u64 {
+        (self.clock)()
+    }
+
     fn dht(&self) -> MutexGuard<'_, Dht> {
         lock(&self.dht)
     }

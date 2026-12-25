@@ -1,0 +1,324 @@
+//! Endpoint records over the DHT, on real QUIC endpoints over loopback.
+
+use std::{
+    future::Future,
+    net::{Ipv4Addr, SocketAddr},
+};
+
+use love_crypto::sig::{
+    CompositeAlg, CompositeSigningKey, Curve, MlDsaLevel, MlDsaSigningKey, SoftwareEcdsa,
+};
+use love_proto::endpoint::check;
+
+use super::*;
+use crate::{
+    Network, RelayMap, SecretKey,
+    dht::{Contact, NoAsn, Store},
+};
+
+type Test = Result<(), Box<dyn std::error::Error>>;
+
+const NET: NetworkId = [42; 32];
+const NOW: u64 = 1_800_000_000;
+
+fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
+    let signing = CompositeSigningKey::new(
+        CompositeAlg::MlDsa65P384,
+        MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, &[n; 32]),
+        SoftwareEcdsa::from_scalar(Curve::P384, &[n; 48])?,
+    )?;
+    Ok(Node::new(
+        SecretKey::from_bytes(&[n; 32]),
+        signing,
+        Network::Other(NET),
+    )?)
+}
+
+fn ep<C: ClassicalSigner>(node: &Node<C>) -> [u8; 32] {
+    *node.peer().endpoint.as_bytes()
+}
+
+fn relays_only<C: ClassicalSigner>(node: &Node<C>) -> Reach {
+    Reach {
+        ep: ep(node),
+        relays: vec!["https://relay.example/".to_owned()],
+        ..Reach::default()
+    }
+}
+
+fn server_reach<C: ClassicalSigner>(node: &Node<C>) -> Reach {
+    Reach {
+        quic: vec![SocketAddr::from(([203, 0, 113, 1], 4433))],
+        ..relays_only(node)
+    }
+}
+
+// spec: LP-21-R37
+#[test]
+fn the_rules_store_a_record_only_under_its_nodes_key() -> Test {
+    let b = node(2)?;
+    let mut publisher = Publisher::new(Mode::Server, false);
+    let first = publisher.sign(&b, &server_reach(&b), NOW)?;
+    let second = publisher.sign(&b, &server_reach(&b), NOW)?;
+    let rules = EndpointRules::new(NET, false);
+    let key = endpoint::key(&NET, &b.id());
+    assert_eq!(
+        rules.check(&key, &first, NOW),
+        Some(Accepted {
+            slot: b.id(),
+            seq: NOW,
+            expires: NOW + TTL,
+        })
+    );
+    assert_eq!(rules.check(&[0; 32], &first, NOW), None);
+    assert_eq!(rules.check(&key, b"junk", NOW), None);
+    assert_eq!(rules.check(&key, &first, NOW + TTL + 300), None);
+    assert_eq!(
+        EndpointRules::new([1; 32], false).check(&key, &first, NOW),
+        None
+    );
+    // In a store: one slot per node, the higher seq wins.
+    let mut store = Store::default();
+    assert!(store.put(&rules, key, second.clone(), NOW));
+    assert!(!store.put(&rules, key, first, NOW));
+    assert_eq!(store.get(&key, NOW), vec![second]);
+    Ok(())
+}
+
+// spec: LP-21-R35
+#[test]
+fn a_client_publishes_only_relays_and_seq_increases() -> Test {
+    let a = node(1)?;
+    let mut client = Publisher::new(Mode::Client, false);
+    assert_eq!(
+        client.sign(&a, &server_reach(&a), NOW),
+        Err(EndpointError::Invalid)
+    );
+    let wt = Reach {
+        wt: vec![SocketAddr::from(([203, 0, 113, 1], 443))],
+        ..relays_only(&a)
+    };
+    assert_eq!(client.sign(&a, &wt, NOW), Err(EndpointError::Invalid));
+    let mut seqs = Vec::new();
+    for now in [NOW, NOW, NOW - 10, NOW + 5] {
+        let record = check(&client.sign(&a, &relays_only(&a), now)?, &NET, false, now)?;
+        assert_eq!((record.node, record.exp), (a.id(), now + TTL));
+        seqs.push(record.seq);
+    }
+    assert_eq!(seqs, [NOW, NOW + 1, NOW + 2, NOW + 5]);
+    // A refused record does not use up a seq.
+    let mut server = Publisher::new(Mode::Server, false);
+    assert_eq!(
+        server.sign(&a, &Reach::default(), NOW),
+        Err(EndpointError::Invalid)
+    );
+    let record = check(&server.sign(&a, &server_reach(&a), NOW)?, &NET, false, NOW)?;
+    assert_eq!(record.seq, NOW);
+    Ok(())
+}
+
+// spec: LP-21-R33, LP-21-R35
+#[test]
+fn a_native_node_publishes_what_a_record_can_carry() -> Test {
+    let a = node(1)?;
+    let id = a.peer().endpoint;
+    let urls = [
+        "https://relay.example/",
+        "http://plain.example/",
+        "https://127.0.0.1:3340/",
+    ];
+    let mut addr = EndpointAddr::new(id);
+    for url in urls {
+        addr = addr.with_relay_url(url.parse()?);
+    }
+    for ip in [
+        "203.0.113.1:1",
+        "127.0.0.1:2",
+        "[::ffff:203.0.113.2]:3",
+        "203.0.113.3:0",
+    ] {
+        addr = addr.with_ip_addr(ip.parse()?);
+    }
+    let global = reach(&addr, Mode::Server, false);
+    assert_eq!(global.ep, *id.as_bytes());
+    assert_eq!(global.relays, ["https://relay.example/"]);
+    let mut quic = global.quic.clone();
+    quic.sort();
+    assert_eq!(
+        quic,
+        [
+            "203.0.113.1:1".parse::<SocketAddr>()?,
+            "203.0.113.2:3".parse()?
+        ]
+    );
+    assert!(global.wt.is_empty());
+    let devnet = reach(&addr, Mode::Server, true);
+    assert_eq!(devnet.relays.len(), 2);
+    assert_eq!(devnet.quic.len(), 3);
+    let client = reach(&addr, Mode::Client, true);
+    assert!(!client.direct());
+    assert_eq!(client.relays.len(), 2);
+    // Never more than a record carries.
+    let mut many = EndpointAddr::new(id);
+    for i in 0..10u8 {
+        many = many
+            .with_ip_addr(SocketAddr::from(([203, 0, 113, i], 1)))
+            .with_relay_url(format!("https://r{i}.example/").parse()?);
+    }
+    let capped = reach(&many, Mode::Server, false);
+    assert_eq!((capped.relays.len(), capped.quic.len()), (4, 8));
+    Ok(())
+}
+
+// spec: LP-21-R39
+#[test]
+fn a_resolved_node_is_dialed_at_its_relays_and_addresses() -> Test {
+    let a = node(1)?;
+    let mut publisher = Publisher::new(Mode::Server, false);
+    let resolved = check(
+        &publisher.sign(&a, &server_reach(&a), NOW)?,
+        &NET,
+        false,
+        NOW,
+    )?;
+    let addr = dial_addr(&resolved).ok_or("no address")?;
+    assert_eq!(addr.id, a.peer().endpoint);
+    assert_eq!(
+        addr.relay_urls()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["https://relay.example/"]
+    );
+    assert_eq!(
+        addr.ip_addrs().copied().collect::<Vec<_>>(),
+        server_reach(&a).quic
+    );
+    let off_curve = (0..=255u8)
+        .map(|b| [b; 32])
+        .find(|ep| EndpointId::from_bytes(ep).is_err())
+        .ok_or("every key decodes")?;
+    let mut broken = resolved;
+    broken.reach.ep = off_curve;
+    assert!(dial_addr(&broken).is_none());
+    Ok(())
+}
+
+/// The contact of `node`, listening on `listener`, at its loopback address.
+fn contact<C: ClassicalSigner>(node: &Node<C>, listener: &Listener<'_, C>) -> Contact {
+    Contact {
+        node: node.id(),
+        ep: ep(node),
+        addrs: vec![loopback(listener)],
+    }
+}
+
+fn loopback<C: ClassicalSigner>(listener: &Listener<'_, C>) -> SocketAddr {
+    let port = listener.endpoint.bound_sockets()[0].port();
+    SocketAddr::from((Ipv4Addr::LOCALHOST, port))
+}
+
+fn dht<'a, C: ClassicalSigner>(
+    listener: &'a Listener<'a, C>,
+    mode: Mode,
+) -> Driver<&'a Listener<'a, C>> {
+    Driver::quic(
+        listener,
+        mode,
+        Box::new(NoAsn),
+        Box::new(EndpointRules::new(NET, true)),
+    )
+}
+
+/// Run `test` while `server` serves; fail if serving stops first.
+async fn serving<C: ClassicalSigner, T>(
+    server: &Driver<&Listener<'_, C>>,
+    test: impl Future<Output = T>,
+) -> Result<T, Error> {
+    tokio::select! {
+        e = server.serve() => Err(e),
+        t = test => Ok(t),
+    }
+}
+
+// spec: LP-21-R36, LP-21-R38, LP-21-R39
+#[tokio::test]
+async fn a_node_resolves_and_dials_a_published_node() -> Test {
+    let (a, b, s) = (node(1)?, node(2)?, node(3)?);
+    let (la, lb, ls) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+        s.listen(RelayMap::empty()).await?,
+    );
+    let (client, home, anchor) = (
+        dht(&la, Mode::Client),
+        dht(&lb, Mode::Server),
+        dht(&ls, Mode::Server),
+    );
+    let seed = contact(&s, &ls);
+    let home_reach = Reach {
+        ep: ep(&b),
+        quic: vec![loopback(&lb)],
+        ..Reach::default()
+    };
+    let mut publisher = Publisher::new(Mode::Server, true);
+    let (before, stored, first, again, second, dialed) = serving(
+        &anchor,
+        serving(&home, async {
+            assert_eq!(client.bootstrap(std::slice::from_ref(&seed)).await, 1);
+            assert_eq!(home.bootstrap(std::slice::from_ref(&seed)).await, 1);
+            let before = client.resolve(&NET, true, &b.id()).await;
+            let stored = publisher.publish(&b, &home, &home_reach).await;
+            let first = client.resolve(&NET, true, &b.id()).await;
+            let again = publisher.publish(&b, &home, &home_reach).await;
+            let second = client.resolve(&NET, true, &b.id()).await;
+            let dialed = match &second {
+                Some(resolved) => Some(la.connect_resolved(resolved).await),
+                None => None,
+            };
+            (before, stored, first, again, second, dialed)
+        }),
+    )
+    .await??;
+    assert_eq!(before, None);
+    assert_eq!((stored, again), (Ok(1), Ok(1)));
+    let (first, second) = (first.ok_or("not found")?, second.ok_or("not found")?);
+    assert_eq!((first.node, &first.reach), (b.id(), &home_reach));
+    assert!(second.seq > first.seq);
+    assert!(dialed.ok_or("not dialed")?.is_ok());
+    Ok(())
+}
+
+// spec: LP-21-R35
+#[tokio::test]
+async fn a_listener_publishes_its_endpoint_key() -> Test {
+    let a = node(1)?;
+    let la = a.listen(RelayMap::empty()).await?;
+    let client = la.reach(Mode::Client, true);
+    assert_eq!(client.ep, ep(&a));
+    assert!(!client.direct() && client.relays.is_empty());
+    let off_curve = Resolved {
+        reach: Reach {
+            ep: (0..=255u8)
+                .map(|b| [b; 32])
+                .find(|ep| EndpointId::from_bytes(ep).is_err())
+                .ok_or("every key decodes")?,
+            ..client
+        },
+        ..check(
+            &Publisher::new(Mode::Server, true).sign(&a, &server_reach(&a), NOW)?,
+            &NET,
+            true,
+            NOW,
+        )?
+    };
+    assert_eq!(
+        la.connect_resolved(&off_curve).await.err(),
+        Some(Error::Tls)
+    );
+    // A record the publisher refuses is never put.
+    let refused = Publisher::new(Mode::Client, true)
+        .publish(&a, &dht(&la, Mode::Client), &server_reach(&a))
+        .await;
+    assert_eq!(refused, Err(EndpointError::Invalid));
+    Ok(())
+}

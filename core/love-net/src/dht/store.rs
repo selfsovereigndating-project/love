@@ -21,8 +21,9 @@ pub struct Accepted {
 /// The DHT storage rules of the record types a server carries (LP-21-R18).
 /// The LP of each record type defines them.
 pub trait Rules {
-    /// Whether `value` may be stored under `key`, and how.
-    fn check(&self, key: &Id, value: &[u8]) -> Option<Accepted>;
+    /// Whether `value` may be stored under `key` at time `now`, in seconds
+    /// since 1970-01-01T00:00:00Z, and how.
+    fn check(&self, key: &Id, value: &[u8], now: u64) -> Option<Accepted>;
 }
 
 /// No record types: every put is refused.
@@ -30,7 +31,7 @@ pub trait Rules {
 pub struct NoRules;
 
 impl Rules for NoRules {
-    fn check(&self, _: &Id, _: &[u8]) -> Option<Accepted> {
+    fn check(&self, _: &Id, _: &[u8], _: u64) -> Option<Accepted> {
         None
     }
 }
@@ -73,7 +74,7 @@ impl Store {
     /// Store `value` under `key` if `rules` accept it (LP-21-R18,
     /// LP-21-R19). Returns whether it was stored.
     pub fn put(&mut self, rules: &dyn Rules, key: Id, value: Vec<u8>, now: u64) -> bool {
-        let Some(a) = rules.check(&key, &value) else {
+        let Some(a) = rules.check(&key, &value, now) else {
             return false;
         };
         if a.expires <= now || a.expires - now > MAX_TTL {

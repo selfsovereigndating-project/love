@@ -5,7 +5,7 @@ use love_proto::{
     codec::DecodeError,
     encode,
     records::{
-        CardStub, DelegationEvent, EndpointRecord, Genesis, Header, LimitProposal, RECORD_NAMES,
+        CardStub, DelegationEvent, Genesis, Header, Invite, LimitProposal, RECORD_NAMES,
         decode_named, round_trip_samples,
     },
     schema::{Bytes, FromValue, ToValue},
@@ -113,14 +113,18 @@ fn strict_decoding_rejects_schema_mismatches() {
     check(Value::Map(e), SchemaError::Unknown);
 
     // An optional field of the wrong type.
-    let ep = EndpointRecord::sample().to_value();
+    let inv = Invite::sample().to_value();
     assert_eq!(
-        EndpointRecord::decode(&encode(&with_entry(&ep, "home", Some(Value::Uint(1))))),
+        Invite::decode(&encode(&with_entry(
+            &inv,
+            "exp",
+            Some(Value::Text("x".into()))
+        ))),
         Err(SchemaError::Type)
     );
-    let mut no_home = EndpointRecord::sample();
-    no_home.home = None;
-    assert_eq!(EndpointRecord::decode(&no_home.encode()), Ok(no_home));
+    let mut no_exp = Invite::sample();
+    no_exp.exp = None;
+    assert_eq!(Invite::decode(&no_exp.encode()), Ok(no_exp));
 
     // An enumeration.
     let dlg = DelegationEvent::sample().to_value();

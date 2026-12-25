@@ -19,7 +19,7 @@ exclude_re = [
   # which share no bit, so OR and XOR give the same byte.
   "replace \\| with \\^ in in_bucket",
 ]
-# love-net's unit tests and helpers (transport and DHT), and its wasm32-only browser adapter.
+# love-net's unit tests and helpers (transport, DHT and endpoint records), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
 # (reads, end of stream, bounded writes, shutdown), the WebTransport opener
 # against a simulated WebTransport (URL, offered hashes, first stream,
@@ -31,6 +31,7 @@ exclude_globs = [
   "core/love-net/src/dht/tests.rs",
   "core/love-net/src/dht/driver/tests.rs",
   "core/love-net/src/dht/quic/tests.rs",
+  "core/love-net/src/endpoint/tests.rs",
   "core/love-net/src/browser.rs",
 ]
 timeout_multiplier = 3.0

@@ -353,26 +353,21 @@ impl Record for DhtContact {
 /// IPv4 (4 bytes) or IPv6 (16 bytes), then a big-endian port. `sock-addr` (LP-21).
 pub type SockAddr = Bytes;
 
-/// Binary multiaddr. `multiaddr` (LP-21).
-pub type Multiaddr = Bytes;
-
-/// "where am I right now", in the DHT; exp at most 1 h ahead. `endpoint-record` (LP-21).
+/// How to reach one node now (LP-21 §5). `endpoint-record` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EndpointRecord {
-    /// The `hdr` field.
+    /// Version 1, exp at most 1 h ahead.
     pub hdr: Header,
-    /// The `aid` field.
-    pub aid: Aid,
-    /// The `node` field.
-    pub node: NodeId,
-    /// Current direct and relay addresses.
-    pub addrs: Vec<Multiaddr>,
-    /// Anchors holding my mailbox (LP-51).
-    pub mailbox: Vec<NodeId>,
-    /// Threshold holders of my media key shares (LP-41).
-    pub keyholders: Vec<NodeId>,
-    /// My home node, if any.
-    pub home: Option<NodeId>,
+    /// The node key; the node ID is its digest (LP-21-R1).
+    pub key: CompositeKey,
+    /// LP-20 Ed25519 endpoint key.
+    pub ep: [u8; 32],
+    /// Relay URLs, at most 4.
+    pub relays: Vec<String>,
+    /// Direct QUIC addresses, at most 8: servers only.
+    pub quic: Vec<SockAddr>,
+    /// `WebTransport` addresses (LP-20-R22), at most 4: anchors only.
+    pub wt: Vec<SockAddr>,
 }
 
 impl FromValue for EndpointRecord {
@@ -380,12 +375,11 @@ impl FromValue for EndpointRecord {
         let mut r = MapReader::new(v);
         let s = Self {
             hdr: r.req("hdr"),
-            aid: r.req("aid"),
-            node: r.req("node"),
-            addrs: r.req("addrs"),
-            mailbox: r.req("mailbox"),
-            keyholders: r.req("keyholders"),
-            home: r.opt("home"),
+            key: r.req("key"),
+            ep: r.req("ep"),
+            relays: r.req("relays"),
+            quic: r.req("quic"),
+            wt: r.req("wt"),
         };
         r.finish(s)
     }
@@ -395,12 +389,11 @@ impl ToValue for EndpointRecord {
     fn to_value(&self) -> Value {
         MapWriter::new()
             .field("hdr", &self.hdr)
-            .field("aid", &self.aid)
-            .field("node", &self.node)
-            .field("addrs", &self.addrs)
-            .field("mailbox", &self.mailbox)
-            .field("keyholders", &self.keyholders)
-            .opt("home", self.home.as_ref())
+            .field("key", &self.key)
+            .field("ep", &self.ep)
+            .field("relays", &self.relays)
+            .field("quic", &self.quic)
+            .field("wt", &self.wt)
             .finish()
     }
 }
@@ -411,15 +404,17 @@ impl Record for EndpointRecord {
     fn sample() -> Self {
         Self {
             hdr: Header::sample(),
-            aid: [7; 32],
-            node: [7; 32],
-            addrs: vec![Bytes(vec![1, 2, 3])],
-            mailbox: vec![[7; 32]],
-            keyholders: vec![[7; 32]],
-            home: Some([7; 32]),
+            key: CompositeKey::sample(),
+            ep: [7; 32],
+            relays: vec!["sample".to_owned()],
+            quic: vec![Bytes(vec![1, 2, 3])],
+            wt: vec![Bytes(vec![1, 2, 3])],
         }
     }
 }
+
+/// Binary multiaddr. `multiaddr` (LP-21).
+pub type Multiaddr = Bytes;
 
 /// The `bootstrap-entry` rule. `bootstrap-entry` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
