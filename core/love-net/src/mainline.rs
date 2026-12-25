@@ -75,7 +75,9 @@ pub struct Mainline {
     bootstrap: Vec<SocketAddr>,
     local: bool,
     timeout: Duration,
-    id: [u8; 20],
+    /// Seeds a fresh node ID for each lookup.
+    secret: [u8; 32],
+    lookups: u64,
     tid: u16,
 }
 
@@ -87,28 +89,30 @@ impl Mainline {
     /// never sends to them, so no Mainline node can aim it at a LAN.
     ///
     /// # Errors
-    /// When the socket cannot be bound.
+    /// When the system RNG fails or the socket cannot be bound.
     pub async fn bind(bind: SocketAddr, bootstrap: &[&str], local: bool) -> io::Result<Self> {
-        let socket = UdpSocket::bind(bind).await?;
+        let mut random = [0; 34];
+        // Without randomness the node IDs and transaction IDs would be
+        // predictable, which helps an off-path attacker steer lookups.
+        let rng =
+            love_crypto::random::fill(&mut random).or(Err(io::Error::from(io::ErrorKind::Other)));
+        let socket = rng.and(UdpSocket::bind(bind).await)?;
         let mut addrs = Vec::new();
         for host in bootstrap {
             if let Ok(found) = tokio::net::lookup_host(host).await {
                 addrs.extend(found.filter(SocketAddr::is_ipv4));
             }
         }
-        let mut random = [0; 22];
-        // A failed RNG leaves a fixed ID, which costs nothing: a read-only
-        // node is never stored, and its responses are matched by address.
-        let _ = love_crypto::random::fill(&mut random);
-        let mut id = [0; 20];
-        id.copy_from_slice(&random[..20]);
+        let mut secret = [0; 32];
+        secret.copy_from_slice(&random[..32]);
         Ok(Self {
             socket,
             bootstrap: addrs,
             local,
             timeout: TIMEOUT,
-            id,
-            tid: u16::from_be_bytes([random[20], random[21]]),
+            secret,
+            lookups: 0,
+            tid: u16::from_be_bytes([random[32], random[33]]),
         })
     }
 
@@ -159,11 +163,26 @@ impl Mainline {
         replies
     }
 
-    /// Looks up `target` (BEP 44 `get`): at most [`ALPHA`] requests at a
-    /// time, always to the closest nodes not yet asked among the [`K`]
-    /// closest that have not failed, until those have all been asked or
-    /// [`MAX_QUERIES`] have been sent.
+    /// A node ID for the next lookup: a read-only node is never stored, so
+    /// each lookup can use its own, and Mainline nodes cannot link one
+    /// client's lookups, as it moves between networks, by its ID.
+    fn fresh_id(&mut self) -> [u8; 20] {
+        self.lookups += 1;
+        let mut seed = self.secret.to_vec();
+        seed.extend_from_slice(&self.lookups.to_be_bytes());
+        love_crypto::hash::sha1(&seed)
+    }
+
+    /// Looks up `target` (BEP 44 `get`) with a fresh node ID: at most
+    /// [`ALPHA`] requests at a time, always to the closest nodes not yet
+    /// asked among the [`K`] closest that have not failed, until those have
+    /// all been asked or [`MAX_QUERIES`] have been sent.
     pub async fn get(&mut self, target: &[u8; 20]) -> Lookup {
+        let id = self.fresh_id();
+        self.lookup(target, &id).await
+    }
+
+    async fn lookup(&mut self, target: &[u8; 20], id: &[u8; 20]) -> Lookup {
         let mut peers: Vec<Peer> = self
             .bootstrap
             .iter()
@@ -193,7 +212,7 @@ impl Mainline {
                 .iter()
                 .map(|&i| {
                     let tid = self.tid();
-                    (peers[i].addr, tid, krpc::get(tid, &self.id, target))
+                    (peers[i].addr, tid, krpc::get(tid, id, target))
                 })
                 .collect();
             for (&i, reply) in batch.iter().zip(self.ask(&queries).await) {
@@ -231,14 +250,15 @@ impl Mainline {
     /// up, then writes it to the closest nodes that handed out a token
     /// (LP-21-R43). Returns how many acknowledged it.
     pub async fn put(&mut self, net: &NetworkId, item: &Item) -> usize {
-        let lookup = self.get(&mainline::target(&item.k, net)).await;
+        let id = self.fresh_id();
+        let lookup = self.lookup(&mainline::target(&item.k, net), &id).await;
         let salt = mainline::salt(net);
         let queries: Vec<_> = lookup
             .closest
             .iter()
             .map(|(addr, token)| {
                 let tid = self.tid();
-                (*addr, tid, krpc::put(tid, &self.id, token, &salt, item))
+                (*addr, tid, krpc::put(tid, &id, token, &salt, item))
             })
             .collect();
         self.ask(&queries).await.iter().flatten().count()

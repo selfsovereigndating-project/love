@@ -566,6 +566,40 @@ async fn a_lookup_stops_at_its_query_budget() {
     tasks.iter().for_each(JoinHandle::abort);
 }
 
+#[tokio::test]
+async fn each_lookup_uses_a_fresh_node_id() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&seen);
+    let (node, _, task) = responder(Box::new(move |query| {
+        let id: [u8; 20] = query.get(b"a").unwrap().fixed(b"id").unwrap();
+        log.lock().unwrap().push(id);
+        let r = dict([(b"id", bytes(&[9; 20])), (b"token", bytes(b"tok"))]);
+        vec![(false, response(&tid_of(query), r))]
+    }))
+    .await;
+    let boot = node.to_string();
+    let mut ml = client(&[&boot], true).await;
+    ml.get(&[0; 20]).await;
+    ml.get(&[0; 20]).await;
+    let item = mainline::sign(
+        &SigningKey::from_seed(&[7; 32]),
+        &NET,
+        true,
+        &server_reach(),
+        1,
+        NOW,
+    )
+    .unwrap();
+    // A put's lookup and its writes share one ID.
+    assert_eq!(ml.put(&NET, &item).await, 1);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 4);
+    assert_ne!(seen[0], seen[1]);
+    assert_ne!(seen[1], seen[2]);
+    assert_eq!(seen[2], seen[3]);
+    task.abort();
+}
+
 // spec: LP-21-R44
 #[tokio::test]
 async fn bad_answers_are_ignored() {
