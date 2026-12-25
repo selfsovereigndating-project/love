@@ -141,14 +141,20 @@ pub fn reach(addr: &EndpointAddr, mode: Mode, devnet: bool) -> Reach {
         })
         .take(MAX_RELAYS)
         .collect();
-    let quic = addr
+    // An IPv4 address and its IPv4-mapped form are one address: list it
+    // once, or the record would break LP-21-R31.
+    let mut quic = Vec::new();
+    let listable = addr
         .ip_addrs()
         .filter(|a| {
             mode == Mode::Server && a.port() != 0 && (devnet || !endpoint::non_global(a.ip()))
         })
-        .map(|a| std::net::SocketAddr::new(a.ip().to_canonical(), a.port()))
-        .take(MAX_QUIC)
-        .collect();
+        .map(|a| std::net::SocketAddr::new(a.ip().to_canonical(), a.port()));
+    for a in listable {
+        if quic.len() < MAX_QUIC && !quic.contains(&a) {
+            quic.push(a);
+        }
+    }
     Reach {
         ep: *addr.id.as_bytes(),
         relays,
