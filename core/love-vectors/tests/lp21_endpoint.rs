@@ -213,6 +213,43 @@ fn record_vectors() -> Vec<Value> {
 }
 
 #[cfg(test)]
+fn local_vectors() -> Vec<Value> {
+    let s = signer(CompositeAlg::MlDsa65P384, 3);
+    let n = node(&s);
+    let exp = Some(NOW + TTL);
+    let mut vs = Vec::new();
+    for (id, relay, quic) in [
+        ("endpoint-localhost-relay", "https://localhost/", None),
+        ("endpoint-home-arpa-relay", "https://nas.home.arpa/", None),
+        (
+            "endpoint-multicast",
+            "https://relay.example.org/",
+            Some("224.0.0.251:5353"),
+        ),
+        (
+            "endpoint-broadcast",
+            "https://relay.example.org/",
+            Some("255.255.255.255:4433"),
+        ),
+    ] {
+        let reach = Reach {
+            ep: [0x1e; 32],
+            relays: vec![relay.to_owned()],
+            quic: quic.map(|q| q.parse().unwrap()).into_iter().collect(),
+            wt: vec![],
+        };
+        vs.push(check(
+            id,
+            &["LP-21-R33"],
+            false,
+            n,
+            &signed(&s, &record(&s, &reach, exp)),
+        ));
+    }
+    vs
+}
+
+#[cfg(test)]
 fn signature_vectors() -> Vec<Value> {
     let s = signer(CompositeAlg::MlDsa65P384, 3);
     let n = node(&s);
@@ -391,6 +428,7 @@ fn relay_vectors() -> Vec<Value> {
 #[cfg(test)]
 fn write() {
     let mut vs = record_vectors();
+    vs.extend(local_vectors());
     vs.extend(signature_vectors());
     vs.extend(list_vectors());
     vs.extend(relay_vectors());

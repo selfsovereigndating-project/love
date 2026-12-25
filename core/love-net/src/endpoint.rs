@@ -52,8 +52,8 @@ impl Rules for EndpointRules {
 
 /// Signs and publishes one node's endpoint records, keeping their `seq`
 /// increasing (LP-21-R35, R36). Keep one per node key for as long as the
-/// node runs.
-#[derive(Clone, Copy, Debug)]
+/// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
+#[derive(Debug)]
 pub struct Publisher {
     mode: Mode,
     devnet: bool,
@@ -136,12 +136,16 @@ pub fn reach(addr: &EndpointAddr, mode: Mode, devnet: bool) -> Reach {
     let relays = addr
         .relay_urls()
         .map(ToString::to_string)
-        .filter(|url| endpoint::relay(url).is_some_and(|(host, _)| devnet || global_host(&host)))
+        .filter(|url| {
+            endpoint::relay(url).is_some_and(|(host, _)| devnet || !endpoint::local_host(&host))
+        })
         .take(MAX_RELAYS)
         .collect();
     let quic = addr
         .ip_addrs()
-        .filter(|a| mode == Mode::Server && a.port() != 0 && (devnet || global(a.ip())))
+        .filter(|a| {
+            mode == Mode::Server && a.port() != 0 && (devnet || !endpoint::non_global(a.ip()))
+        })
         .map(|a| std::net::SocketAddr::new(a.ip().to_canonical(), a.port()))
         .take(MAX_QUIC)
         .collect();
@@ -150,19 +154,6 @@ pub fn reach(addr: &EndpointAddr, mode: Mode, devnet: bool) -> Reach {
         relays,
         quic,
         wt: Vec::new(),
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn global(ip: std::net::IpAddr) -> bool {
-    love_proto::dht::groups(ip, None).is_some()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn global_host(host: &endpoint::Host) -> bool {
-    match host {
-        endpoint::Host::Ip(ip) => global(*ip),
-        endpoint::Host::Name(_) => true,
     }
 }
 

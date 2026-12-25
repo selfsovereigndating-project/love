@@ -322,6 +322,18 @@ fn exempt_addresses_only_on_a_devnet() {
         with(|r| r.wt.push("[fe80::1]:1".parse().unwrap())),
         with(|r| r.relays.push("https://127.0.0.1:3340/".to_owned())),
         with(|r| r.relays.push("https://[::1]/".to_owned())),
+        with(|r| r.quic.push(v4([224, 0, 0, 1], 1))),
+        with(|r| r.quic.push(v4([255, 255, 255, 255], 1))),
+        with(|r| r.wt.push(v4([240, 0, 0, 1], 1))),
+        with(|r| r.wt.push("[ff02::1]:1".parse().unwrap())),
+        with(|r| r.relays.push("https://localhost/".to_owned())),
+        with(|r| r.relays.push("https://relay/".to_owned())),
+        with(|r| r.relays.push("https://box.local/".to_owned())),
+        with(|r| r.relays.push("https://a.b.lan/".to_owned())),
+        with(|r| r.relays.push("https://relay.internal/".to_owned())),
+        with(|r| r.relays.push("https://home.arpa/".to_owned())),
+        with(|r| r.relays.push("https://nas.home.arpa/".to_owned())),
+        with(|r| r.relays.push("https://224.0.0.9/".to_owned())),
     ];
     let s = signer();
     for r in &local {
@@ -335,9 +347,17 @@ fn exempt_addresses_only_on_a_devnet() {
         assert_eq!(checked(&env), Err(EndpointError::NonGlobal));
         assert!(check(&env, &NET, true, NOW).is_ok());
     }
-    // A DNS name is not checked: it is not an address.
-    let named = with(|r| r.relays.push("https://localhost/".to_owned()));
-    assert_eq!(check_reach(&named, false), Ok(()));
+    // Names that only end in the same letters, and the last global block.
+    for global in [
+        with(|r| r.relays.push("https://mylocal.example/".to_owned())),
+        with(|r| r.relays.push("https://local.example/".to_owned())),
+        with(|r| r.relays.push("https://xhome.arpa/".to_owned())),
+        with(|r| r.relays.push("https://relay.planlan/".to_owned())),
+        with(|r| r.quic.push(v4([223, 255, 255, 255], 1))),
+        with(|r| r.quic.push("[fe00::1]:1".parse().unwrap())),
+    ] {
+        assert_eq!(check_reach(&global, false), Ok(()), "{global:?}");
+    }
 }
 
 // spec: LP-21-R35

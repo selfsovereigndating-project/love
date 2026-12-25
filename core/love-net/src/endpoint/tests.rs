@@ -126,6 +126,7 @@ fn a_native_node_publishes_what_a_record_can_carry() -> Test {
         "https://relay.example/",
         "http://plain.example/",
         "https://127.0.0.1:3340/",
+        "https://relay.local/",
     ];
     let mut addr = EndpointAddr::new(id);
     for url in urls {
@@ -136,6 +137,7 @@ fn a_native_node_publishes_what_a_record_can_carry() -> Test {
         "127.0.0.1:2",
         "[::ffff:203.0.113.2]:3",
         "203.0.113.3:0",
+        "[::ffff:224.0.0.1]:4",
     ] {
         addr = addr.with_ip_addr(ip.parse()?);
     }
@@ -153,11 +155,11 @@ fn a_native_node_publishes_what_a_record_can_carry() -> Test {
     );
     assert!(global.wt.is_empty());
     let devnet = reach(&addr, Mode::Server, true);
-    assert_eq!(devnet.relays.len(), 2);
-    assert_eq!(devnet.quic.len(), 3);
+    assert_eq!(devnet.relays.len(), 3);
+    assert_eq!(devnet.quic.len(), 4);
     let client = reach(&addr, Mode::Client, true);
     assert!(!client.direct());
-    assert_eq!(client.relays.len(), 2);
+    assert_eq!(client.relays.len(), 3);
     // Never more than a record carries.
     let mut many = EndpointAddr::new(id);
     for i in 0..10u8 {

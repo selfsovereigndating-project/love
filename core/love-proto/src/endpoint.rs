@@ -195,8 +195,36 @@ fn port(digits: &str) -> Option<u16> {
 }
 
 /// Whether `ip` is exempt from the diversity limits (LP-21-R6).
-fn exempt(ip: IpAddr) -> bool {
-    dht::groups(ip, None).is_none()
+/// Special-use DNS names a relay host may not end in outside a devnet
+/// (LP-21-R33): they name the host itself or its local network.
+pub const LOCAL_NAMES: [&str; 5] = ["localhost", "local", "lan", "internal", "home.arpa"];
+
+/// Whether a record may list `ip` only on a devnet (LP-21-R33): exempt
+/// from the diversity limits (LP-21-R6), multicast, broadcast or reserved.
+#[must_use]
+pub fn non_global(ip: IpAddr) -> bool {
+    let outside = match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.octets()[0] >= 224,
+        IpAddr::V6(v6) => v6.is_multicast(),
+    };
+    outside || dht::groups(ip, None).is_none()
+}
+
+/// Whether a relay host names something a record may list only on a devnet
+/// (LP-21-R33): a non-global address, a name of one label, or a name in
+/// [`LOCAL_NAMES`].
+#[must_use]
+pub fn local_host(host: &Host) -> bool {
+    match host {
+        Host::Ip(ip) => non_global(*ip),
+        Host::Name(name) => {
+            !name.contains('.')
+                || LOCAL_NAMES.iter().any(|n| {
+                    name.strip_suffix(n)
+                        .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+                })
+        }
+    }
 }
 
 fn distinct<T: PartialEq>(items: &[T]) -> bool {
@@ -236,13 +264,13 @@ pub fn check_reach(reach: &Reach, devnet: bool) -> Result<(), EndpointError> {
     {
         return Err(EndpointError::Invalid);
     }
-    let ips = hosts.into_iter().filter_map(|h| match h {
-        Host::Ip(ip) => Some(ip),
-        Host::Name(_) => None,
-    });
-    let local = ips
-        .chain(reach.quic.iter().chain(&reach.wt).map(SocketAddr::ip))
-        .any(exempt);
+    let local = hosts.iter().any(local_host)
+        || reach
+            .quic
+            .iter()
+            .chain(&reach.wt)
+            .map(SocketAddr::ip)
+            .any(non_global);
     if local && !devnet {
         return Err(EndpointError::NonGlobal);
     }
