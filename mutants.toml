@@ -40,6 +40,7 @@ exclude_globs = [
   "core/love-net/src/dht/driver/tests.rs",
   "core/love-net/src/dht/quic/tests.rs",
   "core/love-net/src/endpoint/tests.rs",
+  "core/love-net/src/mainline/tests.rs",
   "core/love-net/src/browser.rs",
 ]
 timeout_multiplier = 3.0

@@ -14,6 +14,7 @@ use super::*;
 use crate::{
     Network, RelayMap, SecretKey,
     dht::{Contact, NoAsn, Store},
+    mainline::tests::Testnet,
 };
 
 type Test = Result<(), Box<dyn std::error::Error>>;
@@ -323,5 +324,86 @@ async fn a_listener_publishes_its_endpoint_key() -> Test {
         .publish(&a, &dht(&la, Mode::Client), &server_reach(&a))
         .await;
     assert_eq!(refused, Err(EndpointError::Invalid));
+    Ok(())
+}
+
+// spec: LP-21-R43, LP-21-R44
+// The "done when" of P1.NET.4: a peer is resolved and dialed with no Love
+// DHT at all, through its Mainline copy on a local Mainline testnet.
+#[tokio::test]
+async fn a_peer_resolves_with_kademlia_disabled() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let (la, lb) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+    );
+    let net = Testnet::new(12).await;
+    let boot = net.bootstrap();
+    let mut dht =
+        Mainline::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &[&boot], true).await?;
+    let home_reach = Reach {
+        ep: ep(&b),
+        quic: vec![loopback(&lb)],
+        ..Reach::default()
+    };
+    let mut publisher = Publisher::new(Mode::Server, true);
+    let record = publisher.sign(&b, &home_reach, NOW)?;
+    assert_eq!(
+        publisher
+            .publish_mainline(&b, &mut dht, &home_reach, NOW)
+            .await,
+        Ok(8)
+    );
+    // The copy's seq follows the record's.
+    let record = check(&record, &NET, true, NOW)?;
+    assert_eq!(net.holding(record.seq + 1), 8);
+    // The dialer knows B's node ID and endpoint key, say from an invite.
+    let mut resolver =
+        Mainline::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &[&boot], true).await?;
+    let copy = resolver
+        .resolve(&ep(&b), &NET, true, NOW)
+        .await
+        .ok_or("not found")?;
+    assert_eq!(copy.reach, home_reach);
+    let (a_id, b_id) = (a.id(), b.id());
+    let (dialed, accepted) = tokio::join!(la.connect_reach(&copy.reach, &b_id), lb.accept_any());
+    dialed?;
+    let (_, peer) = accepted?;
+    assert_eq!(peer.endpoint, a.peer().endpoint);
+    // The binding, not the copy, authenticates the node: pinning another
+    // node ID fails.
+    let (dialed, _) = tokio::join!(la.connect_reach(&copy.reach, &a_id), lb.accept_any());
+    assert!(dialed.is_err());
+    Ok(())
+}
+
+// spec: LP-21-R43
+#[tokio::test]
+async fn only_servers_publish_global_mainline_copies() -> Test {
+    let b = node(2)?;
+    let mut dht = Mainline::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &[], true).await?;
+    let lan = Reach {
+        quic: vec![SocketAddr::from(([192, 168, 1, 2], 4433))],
+        ..relays_only(&b)
+    };
+    assert_eq!(
+        Publisher::new(Mode::Client, true)
+            .publish_mainline(&b, &mut dht, &relays_only(&b), NOW)
+            .await,
+        Err(EndpointError::Invalid)
+    );
+    assert_eq!(
+        Publisher::new(Mode::Server, false)
+            .publish_mainline(&b, &mut dht, &lan, NOW)
+            .await,
+        Err(EndpointError::NonGlobal)
+    );
+    // With no Mainline node to reach, nobody stores it.
+    assert_eq!(
+        Publisher::new(Mode::Server, false)
+            .publish_mainline(&b, &mut dht, &server_reach(&b), NOW)
+            .await,
+        Ok(0)
+    );
     Ok(())
 }

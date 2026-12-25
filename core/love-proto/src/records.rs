@@ -413,6 +413,56 @@ impl Record for EndpointRecord {
     }
 }
 
+/// The Mainline copy of an endpoint record (LP-21 §5.4). `mainline-endpoint` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MainlineEndpoint {
+    /// Version 1.
+    pub v: u64,
+    /// At most 1 h after signing, as the record's.
+    pub exp: Timestamp,
+    /// Relay URLs, at most 4.
+    pub relays: Vec<String>,
+    /// Direct QUIC addresses, at most 8.
+    pub quic: Vec<SockAddr>,
+}
+
+impl FromValue for MainlineEndpoint {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            v: r.req("v"),
+            exp: r.req("exp"),
+            relays: r.req("relays"),
+            quic: r.req("quic"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for MainlineEndpoint {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("v", &self.v)
+            .field("exp", &self.exp)
+            .field("relays", &self.relays)
+            .field("quic", &self.quic)
+            .finish()
+    }
+}
+
+impl Record for MainlineEndpoint {
+    const NAME: &'static str = "mainline-endpoint";
+
+    fn sample() -> Self {
+        Self {
+            v: 1,
+            exp: 1,
+            relays: vec!["sample".to_owned()],
+            quic: vec![Bytes(vec![1, 2, 3])],
+        }
+    }
+}
+
 /// Binary multiaddr. `multiaddr` (LP-21).
 pub type Multiaddr = Bytes;
 
@@ -3069,6 +3119,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<DhtResponse>(),
         round_trip::<DhtContact>(),
         round_trip::<EndpointRecord>(),
+        round_trip::<MainlineEndpoint>(),
         round_trip::<BootstrapEntry>(),
         round_trip::<Invite>(),
         round_trip::<AnchorAdvert>(),
@@ -3139,6 +3190,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (DhtResponse::NAME, DhtResponse::sample().encode()),
         (DhtContact::NAME, DhtContact::sample().encode()),
         (EndpointRecord::NAME, EndpointRecord::sample().encode()),
+        (MainlineEndpoint::NAME, MainlineEndpoint::sample().encode()),
         (BootstrapEntry::NAME, BootstrapEntry::sample().encode()),
         (Invite::NAME, Invite::sample().encode()),
         (AnchorAdvert::NAME, AnchorAdvert::sample().encode()),
@@ -3212,6 +3264,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         DhtResponse::NAME => Some(re_encode::<DhtResponse>(bytes)),
         DhtContact::NAME => Some(re_encode::<DhtContact>(bytes)),
         EndpointRecord::NAME => Some(re_encode::<EndpointRecord>(bytes)),
+        MainlineEndpoint::NAME => Some(re_encode::<MainlineEndpoint>(bytes)),
         BootstrapEntry::NAME => Some(re_encode::<BootstrapEntry>(bytes)),
         Invite::NAME => Some(re_encode::<Invite>(bytes)),
         AnchorAdvert::NAME => Some(re_encode::<AnchorAdvert>(bytes)),
@@ -3280,6 +3333,7 @@ pub const RECORD_NAMES: &[&str] = &[
     DhtResponse::NAME,
     DhtContact::NAME,
     EndpointRecord::NAME,
+    MainlineEndpoint::NAME,
     BootstrapEntry::NAME,
     Invite::NAME,
     AnchorAdvert::NAME,

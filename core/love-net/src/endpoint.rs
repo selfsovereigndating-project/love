@@ -2,7 +2,8 @@
 //! records, and dialing a resolved node.
 //!
 //! The record itself, its checks and its signature are in
-//! [`love_proto::endpoint`].
+//! [`love_proto::endpoint`]. A server also publishes a copy on the Mainline
+//! DHT ([`Publisher::publish_mainline`], LP-21 §5.4).
 
 pub use love_proto::endpoint::{EndpointError, REPUBLISH, Reach, Resolved, TTL};
 use love_proto::{
@@ -11,9 +12,11 @@ use love_proto::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 use {
-    crate::{EndpointAddr, EndpointId, Error, Listener},
+    crate::{EndpointAddr, EndpointId, Error, Listener, mainline::Mainline},
     iroh::{RelayUrl, TransportAddr, endpoint::Connection},
-    love_proto::endpoint::{MAX_QUIC, MAX_RELAYS},
+    love_crypto::ed25519,
+    love_proto::endpoint::{MAX_QUIC, MAX_RELAYS, mainline},
+    zeroize::Zeroizing,
 };
 
 use crate::{
@@ -115,6 +118,38 @@ impl Publisher {
         let record = self.sign(node, reach, dht.now())?;
         Ok(dht.put(endpoint::key(&node.net, &node.id()), record).await)
     }
+
+    /// Sign the Mainline copy of the record of `node` listing `reach` at
+    /// `now`, with a `seq` above every record and copy before, and put it
+    /// on Mainline (LP-21-R43). Returns how many Mainline nodes stored it.
+    ///
+    /// # Errors
+    /// [`EndpointError::Invalid`] for a node in client mode, which must not
+    /// publish a copy (LP-21-R43), or as [`mainline::sign`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn publish_mainline<C: ClassicalSigner>(
+        &mut self,
+        node: &Node<C>,
+        dht: &mut Mainline,
+        reach: &Reach,
+        now: u64,
+    ) -> Result<usize, EndpointError> {
+        if self.mode == Mode::Client {
+            return Err(EndpointError::Invalid);
+        }
+        let seq = endpoint::next_seq(self.last, now);
+        let key = ed25519::SigningKey::from_seed(&Zeroizing::new(node.secret.to_bytes()));
+        let item = mainline::sign(
+            &key,
+            &node.net,
+            self.devnet,
+            reach,
+            seq,
+            now.saturating_add(TTL),
+        )?;
+        self.last = Some(seq);
+        Ok(dht.put(&node.net, &item).await)
+    }
 }
 
 impl<W: Wire> Driver<W> {
@@ -169,14 +204,22 @@ pub fn reach(addr: &EndpointAddr, mode: Mode, devnet: bool) -> Reach {
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn dial_addr(resolved: &Resolved) -> Option<EndpointAddr> {
-    let id = EndpointId::from_bytes(&resolved.reach.ep).ok()?;
-    let relays = resolved
-        .reach
+    dial_reach(&resolved.reach)
+}
+
+/// Where to dial a node that `reach` lists: its endpoint key, its relays
+/// and its QUIC addresses; `None` if its endpoint key is not an Ed25519
+/// point.
+#[cfg(not(target_arch = "wasm32"))]
+#[must_use]
+pub fn dial_reach(reach: &Reach) -> Option<EndpointAddr> {
+    let id = EndpointId::from_bytes(&reach.ep).ok()?;
+    let relays = reach
         .relays
         .iter()
         .filter_map(|url| url.parse::<RelayUrl>().ok())
         .map(TransportAddr::Relay);
-    let direct = resolved.reach.quic.iter().copied().map(TransportAddr::Ip);
+    let direct = reach.quic.iter().copied().map(TransportAddr::Ip);
     Some(EndpointAddr::new(id).with_addrs(relays.chain(direct)))
 }
 
@@ -195,10 +238,18 @@ impl<C: ClassicalSigner> Listener<'_, C> {
     /// [`Error::Tls`] for an endpoint key that is not an Ed25519 point, or
     /// as [`Listener::connect_node`].
     pub async fn connect_resolved(&self, resolved: &Resolved) -> Result<Connection, Error> {
-        let addr = dial_addr(resolved).ok_or(Error::Tls)?;
-        self.connect_node(addr, &resolved.node)
-            .await
-            .map(|(conn, _)| conn)
+        self.connect_reach(&resolved.reach, &resolved.node).await
+    }
+
+    /// Dial `node` where `reach` says, such as a Mainline copy found under
+    /// an endpoint key the caller already held for it, pinning that key
+    /// and the node ID (LP-21-R39, R44).
+    ///
+    /// # Errors
+    /// As [`Listener::connect_resolved`].
+    pub async fn connect_reach(&self, reach: &Reach, node: &NodeId) -> Result<Connection, Error> {
+        let addr = dial_reach(reach).ok_or(Error::Tls)?;
+        self.connect_node(addr, node).await.map(|(conn, _)| conn)
     }
 }
 

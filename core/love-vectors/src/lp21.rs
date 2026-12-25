@@ -22,6 +22,13 @@
 //! - `endpoint.relay`: input `{"relay"}`; output `{"host", "port"}` for a
 //!   relay URL (LP-21-R32), an IPv6 host without its brackets.
 //!
+//! - `mainline.check`: input `{"net_hex", "devnet", "now", "ep_hex",
+//!   "k_hex", "seq", "v_hex", "sig_hex"}`, a BEP 44 item found under the
+//!   target of endpoint key `ep` with `v_hex` the bytes its value holds;
+//!   output `{"target_hex", "signed_hex", "seq", "exp", "relays", "quic"}`
+//!   for a copy valid for that key (LP-21 §5.4), `signed_hex` being the
+//!   buffer BEP 44 signs.
+//!
 //! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
 //! [`EndpointError::code`] (LP-21 §5), or `invalid-input`.
 
@@ -30,7 +37,10 @@ use std::net::{IpAddr, SocketAddr};
 use love_proto::{
     Record,
     dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
-    endpoint::{self, EndpointError, Host},
+    endpoint::{
+        self, EndpointError, Host,
+        mainline::{self, Item},
+    },
     records::CompositeKey,
 };
 use serde_json::{Value, json};
@@ -47,6 +57,7 @@ pub fn register(registry: &mut Registry) {
     registry.register("dht.response", response);
     registry.register("endpoint.check", endpoint_check);
     registry.register("endpoint.relay", endpoint_relay);
+    registry.register("mainline.check", mainline_check);
 }
 
 const INVALID: &str = "invalid-input";
@@ -211,4 +222,29 @@ fn endpoint_relay(input: &Value) -> Result<Value, String> {
         Host::Name(name) => name,
     };
     Ok(json!({ "host": host, "port": port }))
+}
+
+fn mainline_check(input: &Value) -> Result<Value, String> {
+    let (net, ep) = (id(input, "net_hex")?, id(input, "ep_hex")?);
+    let devnet = input
+        .get("devnet")
+        .and_then(Value::as_bool)
+        .ok_or_else(invalid)?;
+    let number = |name| input.get(name).and_then(Value::as_u64).ok_or_else(invalid);
+    let item = Item {
+        k: id(input, "k_hex")?,
+        seq: number("seq")?,
+        v: bytes(input, "v_hex")?,
+        sig: <[u8; 64]>::try_from(bytes(input, "sig_hex")?).map_err(|_| invalid())?,
+    };
+    let copy = mainline::check(&item, &ep, &net, devnet, number("now")?).map_err(endpoint_code)?;
+    let signed = mainline::signable(&mainline::salt(&net), item.seq, &mainline::bencode(&item.v));
+    Ok(json!({
+        "target_hex": hex::encode(mainline::target(&ep, &net)),
+        "signed_hex": hex::encode(signed),
+        "seq": copy.seq,
+        "exp": copy.exp,
+        "relays": copy.reach.relays,
+        "quic": written(&copy.reach.quic),
+    }))
 }
