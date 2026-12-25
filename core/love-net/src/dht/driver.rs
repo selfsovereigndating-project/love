@@ -91,22 +91,22 @@ pub struct Driver<W> {
     pub(crate) max_checked: usize,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_checked_per_prefix: usize,
-    /// Connections served now, by prefix group; `None` for addresses exempt
-    /// from the diversity limits.
+    /// Connections served now, by prefix group; `None` for relayed
+    /// connections and addresses exempt from the diversity limits, which
+    /// count as one group.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) serving: Mutex<HashMap<Option<Prefix>, usize>>,
-    /// Most connections served at once from one prefix group, and from
-    /// exempt addresses together.
+    /// Most connections served at once from one prefix group.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served_per_prefix: usize,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) max_served_exempt: usize,
-    /// Most streams answered on one connection, and how long a connection
-    /// may stay without a new stream.
+    /// Most streams answered on one connection, how long a connection may
+    /// stay without a new stream, and how long it may stay at all.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_streams: usize,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) idle: std::time::Duration,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) lifetime: std::time::Duration,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -177,11 +177,11 @@ impl<W: Wire> Driver<W> {
             #[cfg(not(target_arch = "wasm32"))]
             max_served_per_prefix: MAX_SERVED_PER_PREFIX,
             #[cfg(not(target_arch = "wasm32"))]
-            max_served_exempt: MAX_SERVED,
-            #[cfg(not(target_arch = "wasm32"))]
             max_streams: MAX_STREAMS,
             #[cfg(not(target_arch = "wasm32"))]
             idle: std::time::Duration::from_secs(10),
+            #[cfg(not(target_arch = "wasm32"))]
+            lifetime: std::time::Duration::from_mins(1),
         }
     }
 
@@ -189,15 +189,14 @@ impl<W: Wire> Driver<W> {
     /// request it answered from an address of prefix group `prefix`: not
     /// if it was checked back within [`REFRESH_AFTER`] seconds, nor while
     /// `max_checked` others were, or `max_checked_per_prefix` others of its
-    /// prefix group.
+    /// prefix group (relayed and exempt nodes count as one group).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn check_back(&self, node: NodeId, prefix: Option<Prefix>) -> bool {
         let now = (self.clock)();
         let mut checked = lock(&self.checked);
         checked.retain(|_, (at, _)| now.saturating_sub(*at) < REFRESH_AFTER);
-        let crowded = prefix.is_some_and(|p| {
-            checked.values().filter(|(_, q)| *q == Some(p)).count() >= self.max_checked_per_prefix
-        });
+        let crowded =
+            checked.values().filter(|(_, q)| *q == prefix).count() >= self.max_checked_per_prefix;
         let check = !crowded && checked.len() < self.max_checked && !checked.contains_key(&node);
         if check {
             checked.insert(node, (now, prefix));
@@ -209,10 +208,9 @@ impl<W: Wire> Driver<W> {
     /// that group already has its most; the slot frees when dropped.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn slot(&self, prefix: Option<Prefix>) -> Option<Slot<'_>> {
-        let most = prefix.map_or(self.max_served_exempt, |_| self.max_served_per_prefix);
         let mut serving = lock(&self.serving);
         let count = serving.entry(prefix).or_default();
-        (*count < most).then(|| {
+        (*count < self.max_served_per_prefix).then(|| {
             *count += 1;
             Slot {
                 serving: &self.serving,

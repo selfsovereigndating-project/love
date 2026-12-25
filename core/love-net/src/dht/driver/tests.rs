@@ -418,22 +418,40 @@ fn a_node_is_checked_back_at_most_once_an_hour() {
     assert_eq!((MAX_CHECKED, MAX_CHECKED_PER_PREFIX), (4096, 32));
 }
 
+// spec: LP-21-R21
+#[test]
+fn relayed_and_exempt_nodes_share_one_check_back_group() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let mut d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(NoRules),
+        clock(&time),
+    );
+    d.max_checked_per_prefix = 1;
+    assert!(d.check_back([1; 32], None));
+    assert!(!d.check_back([2; 32], None));
+    assert!(d.check_back([2; 32], Some(Prefix::V4([203, 0, 113]))));
+}
+
 #[test]
 fn a_prefix_group_holds_at_most_its_share_of_connections() {
     let mut d = driver(Net::default(), Mode::Server);
     d.max_served_per_prefix = 2;
-    d.max_served_exempt = 1;
     let p = Some(Prefix::V4([203, 0, 113]));
     let (a, b) = (d.slot(p), d.slot(p));
     assert!(a.is_some() && b.is_some());
     assert!(d.slot(p).is_none());
     assert!(d.slot(Some(Prefix::V4([198, 51, 100]))).is_some());
-    let lan = d.slot(None);
-    assert!(lan.is_some());
+    // Relayed and exempt connections are one group, with the same cap.
+    let lan = (d.slot(None), d.slot(None));
+    assert!(lan.0.is_some() && lan.1.is_some());
     assert!(d.slot(None).is_none());
     drop(a);
     // The group keeps its other connection, the exempt one its own.
-    assert_eq!(lock(&d.serving).values().sum::<usize>(), 2);
+    assert_eq!(lock(&d.serving).values().sum::<usize>(), 3);
     assert!(d.slot(p).is_some());
     drop((b, lan));
     assert!(lock(&d.serving).is_empty());

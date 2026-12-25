@@ -153,17 +153,23 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             ep: *peer.endpoint.as_bytes(),
             addrs: observed(&conn).into_iter().collect(),
         };
-        // A connection ends after `max_streams` streams or `idle` without
-        // a new one, so that idle connections do not hold the slots.
+        // A connection ends after `max_streams` streams, `idle` without a
+        // new one or `lifetime` in all, so that idle or trickling
+        // connections do not hold the slots.
         let mut answered = false;
-        for _ in 0..self.max_streams {
-            let Ok(Ok((send, recv))) = timeout(self.idle, conn.accept_bi()).await else {
-                break;
-            };
-            answered |= self.serve_stream(send, recv).await;
-        }
-        // Let the last answer arrive: the peer closes once it has it.
-        drop(timeout(self.idle, conn.closed()).await);
+        drop(
+            timeout(self.lifetime, async {
+                for _ in 0..self.max_streams {
+                    let Ok(Ok((send, recv))) = timeout(self.idle, conn.accept_bi()).await else {
+                        break;
+                    };
+                    answered |= self.serve_stream(send, recv).await;
+                }
+                // Let the last answer arrive: the peer closes once it has it.
+                drop(timeout(self.idle, conn.closed()).await);
+            })
+            .await,
+        );
         conn.close(VarInt::from_u32(0), b"");
         drop(slot);
         if answered && self.check_back(contact.node, prefix) {
@@ -175,11 +181,12 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
     async fn serve_stream(&self, mut send: SendStream, mut recv: RecvStream) -> bool {
         let protocol = self.wire.node.protocol("dht", 1);
         let answer = timeout(REQUEST_TIMEOUT, async {
-            let id = stream::read_protocol(&mut recv).await?;
+            // Reset a stream of another protocol before reading on.
+            (stream::read_protocol(&mut recv).await? == protocol)
+                .then_some(())
+                .ok_or(Error::Binding)?;
             let request = stream::read_frame(&mut recv, MAX_REQUEST).await?;
-            (id == protocol)
-                .then(|| self.answer(&request))
-                .flatten()
+            self.answer(&request)
                 .ok_or(Error::Binding)
                 .and_then(|response| stream::frame(&response, MAX_RESPONSE))
         })

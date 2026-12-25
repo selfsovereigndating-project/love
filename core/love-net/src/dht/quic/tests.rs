@@ -419,8 +419,9 @@ async fn idle_connections_from_one_group_do_not_hold_the_server() -> Test {
         c.listen(RelayMap::empty()).await?,
     );
     let mut server = dht(&lb, Mode::Server);
-    // Loopback is exempt from the prefix groups, which share one share.
-    server.max_served_exempt = 1;
+    // Loopback is exempt from the prefix groups; exempt and relayed
+    // connections count as one group.
+    server.max_served_per_prefix = 1;
     server.idle = Duration::from_millis(300);
     let bob = contact(&b, &lb);
     let addr = EndpointAddr::new(b.peer().endpoint).with_ip_addr(bob.addrs[0]);
@@ -459,6 +460,56 @@ async fn a_connection_gets_a_bounded_number_of_answers() -> Test {
     .await??;
     assert_eq!(first, Ok(Response::Pong.encode()));
     assert!(second.is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_trickling_connection_ends_after_its_lifetime() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let (la, lb) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+    );
+    let mut server = dht(&lb, Mode::Server);
+    server.lifetime = Duration::from_millis(300);
+    let bob = contact(&b, &lb);
+    let addr = EndpointAddr::new(b.peer().endpoint).with_ip_addr(bob.addrs[0]);
+    let id = stream::protocol_frame(&b.protocol("dht", 1))?;
+    let closed = serving(&server, async {
+        // Half a request, then nothing: the stream's own deadline is
+        // 10 seconds, the connection's 300 milliseconds.
+        let (conn, _) = la.connect_node(addr, &b.id()).await?;
+        let (mut send, _recv) = conn.open_bi().await.or(Err(Error::Io))?;
+        send.write_all(&id).await.or(Err(Error::Io))?;
+        Ok::<_, Error>(timeout(Duration::from_secs(5), conn.closed()).await.is_ok())
+    })
+    .await??;
+    assert!(closed);
+    Ok(())
+}
+
+// spec: LP-20-R10
+#[tokio::test]
+async fn a_stream_of_another_protocol_is_reset_before_its_request() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let (la, lb) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+    );
+    let server = dht(&lb, Mode::Server);
+    let bob = contact(&b, &lb);
+    let addr = EndpointAddr::new(b.peer().endpoint).with_ip_addr(bob.addrs[0]);
+    let chat = stream::protocol_frame(&b.protocol("chat", 1))?;
+    let reset = serving(&server, async {
+        // The protocol ID alone, the stream left open: the server resets
+        // it at once rather than wait for a request.
+        let (conn, _) = la.connect_node(addr, &b.id()).await?;
+        let (mut send, mut recv) = conn.open_bi().await.or(Err(Error::Io))?;
+        send.write_all(&chat).await.or(Err(Error::Io))?;
+        Ok::<_, Error>(timeout(Duration::from_secs(5), recv.read_to_end(1024)).await)
+    })
+    .await??;
+    assert!(matches!(reset, Ok(Err(_))));
     Ok(())
 }
 
