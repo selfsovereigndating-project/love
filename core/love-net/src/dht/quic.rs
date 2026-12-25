@@ -1,0 +1,207 @@
+//! The DHT on LP-20 QUIC: each request on a bidirectional stream of its
+//! own, which starts with the DHT's protocol-ID frame and carries one
+//! request frame one way and one response frame the other (LP-21 §2.2).
+
+use std::{
+    net::SocketAddr,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use futures_util::{StreamExt, TryFutureExt, future::ready, stream::FuturesUnordered};
+use iroh::{
+    EndpointAddr, TransportAddr,
+    endpoint::{Connection, RecvStream, SendStream, VarInt},
+};
+use love_proto::dht::Prefix;
+use tokio::time::timeout;
+
+use super::{
+    AsnTable, Contact, Mode, Rules,
+    driver::{Answer, Driver, MAX_REQUEST, MAX_RESPONSE, Slot, Wire},
+};
+use crate::{ClassicalSigner, EndpointId, Error, Listener, stream};
+
+/// How long a request may take before its server counts as failed, and
+/// how long a server waits for a request (LP-21-R8).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// The QUIC application error code with which a node resets a DHT stream
+/// it will not answer.
+const REFUSED: VarInt = VarInt::from_u32(1);
+
+/// The address of `addr` if it is a direct path, `None` for a relay.
+pub(crate) fn direct(addr: &TransportAddr) -> Option<SocketAddr> {
+    match addr {
+        TransportAddr::Ip(ip) => Some(*ip),
+        _ => None,
+    }
+}
+
+/// The address of the connection's selected path, if that path is direct.
+fn observed(conn: &Connection) -> Option<SocketAddr> {
+    conn.paths()
+        .iter()
+        .filter(iroh::endpoint::Path::is_selected)
+        .find_map(|path| direct(path.remote_addr()))
+}
+
+/// The prefix group of `ip` (LP-21-R6), `None` if it is exempt.
+fn prefix_of(ip: std::net::IpAddr) -> Option<Prefix> {
+    love_proto::dht::groups(ip, None).map(|g| g.prefix)
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl<C: ClassicalSigner> Listener<'_, C> {
+    /// Send `request` on a new stream of `conn` and read the response.
+    async fn converse(&self, conn: &Connection, request: &[u8]) -> Result<Vec<u8>, Error> {
+        let frames = stream::protocol_frame(&self.node.protocol("dht", 1))
+            .and_then(|id| stream::frame(request, MAX_REQUEST).map(|frame| [id, frame].concat()));
+        let opened = conn.open_bi().await.or(Err(Error::Io));
+        ready(frames.and_then(|frames| opened.map(|streams| (frames, streams))))
+            .and_then(
+                async |(frames, (mut send, mut recv)): (Vec<u8>, (SendStream, RecvStream))| {
+                    let sent = send.write_all(&frames).await.or(Err(Error::Io));
+                    let finished = send.finish().or(Err(Error::Io));
+                    let response = stream::read_frame(&mut recv, MAX_RESPONSE).await;
+                    sent.and(finished).and(response)
+                },
+            )
+            .await
+    }
+}
+
+impl<C: ClassicalSigner> Wire for Listener<'_, C> {
+    async fn send(&self, to: &Contact, request: &[u8]) -> Result<Answer, Error> {
+        let endpoint = EndpointId::from_bytes(&to.ep).or(Err(Error::Tls))?;
+        let addr = EndpointAddr::new(endpoint)
+            .with_addrs(to.addrs.first().copied().map(TransportAddr::Ip));
+        timeout(REQUEST_TIMEOUT, async {
+            let (conn, _) = self.connect_node(addr, &to.node).await?;
+            let response = self.converse(&conn, request).await;
+            let from = observed(&conn);
+            conn.close(VarInt::from_u32(0), b"");
+            response.map(|response| Answer { response, from })
+        })
+        .await
+        .map_err(|_| Error::Timeout)?
+    }
+}
+
+impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
+    /// The DHT of the node behind `listener`, on LP-20 QUIC, with the system
+    /// clock. Leaves run in client mode (LP-21-R17).
+    #[must_use]
+    pub fn quic(
+        listener: &'a Listener<'a, C>,
+        mode: Mode,
+        asn: Box<dyn AsnTable + Send + Sync>,
+        rules: Box<dyn Rules + Send + Sync>,
+    ) -> Self {
+        Self::new(
+            listener,
+            listener.node.id(),
+            mode,
+            asn,
+            rules,
+            Box::new(now),
+        )
+    }
+
+    /// Accept connections from any node and answer the DHT streams on them
+    /// until the endpoint closes; returns that error. A node in client mode
+    /// resets every DHT stream instead (LP-21-R17), and every node resets
+    /// streams of other protocols.
+    pub async fn serve(&self) -> Error {
+        let mut served = FuturesUnordered::new();
+        loop {
+            tokio::select! {
+                incoming = self.wire.incoming(), if served.len() < self.max_served => match incoming {
+                    Ok(incoming) => {
+                        let prefix = direct(&incoming.remote_addr().into()).and_then(|at| prefix_of(at.ip()));
+                        if let Some(slot) = self.slot(prefix) {
+                            served.push(self.serve_connection(incoming, prefix, slot));
+                        } else {
+                            incoming.refuse();
+                        }
+                    }
+                    Err(e) => return e,
+                },
+                Some(()) = served.next() => {}
+            }
+        }
+    }
+
+    /// Serve one connection's DHT streams. Once it ends, check back a node
+    /// that sent a request this server answered (LP-21-R21): ping it at the
+    /// address the connection came from, which admits it if it answers
+    /// over a direct path (LP-21-R4).
+    async fn serve_connection(
+        &self,
+        incoming: iroh::endpoint::Incoming,
+        prefix: Option<Prefix>,
+        slot: Slot<'_>,
+    ) {
+        let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
+            return;
+        };
+        let contact = Contact {
+            node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
+            ep: *peer.endpoint.as_bytes(),
+            addrs: observed(&conn).into_iter().collect(),
+        };
+        // A connection ends after `max_streams` streams, `idle` without a
+        // new one or `lifetime` in all, so that idle or trickling
+        // connections do not hold the slots.
+        let mut answered = false;
+        drop(
+            timeout(self.lifetime, async {
+                for _ in 0..self.max_streams {
+                    let Ok(Ok((send, recv))) = timeout(self.idle, conn.accept_bi()).await else {
+                        break;
+                    };
+                    answered |= self.serve_stream(send, recv).await;
+                }
+                // Let the last answer arrive: the peer closes once it has it.
+                drop(timeout(self.idle, conn.closed()).await);
+            })
+            .await,
+        );
+        conn.close(VarInt::from_u32(0), b"");
+        drop(slot);
+        if answered && self.check_back(contact.node, prefix) {
+            self.ping(&contact).await;
+        }
+    }
+
+    /// Answer one stream; returns whether it got an answer.
+    async fn serve_stream(&self, mut send: SendStream, mut recv: RecvStream) -> bool {
+        let protocol = self.wire.node.protocol("dht", 1);
+        let answer = timeout(REQUEST_TIMEOUT, async {
+            // Reset a stream of another protocol before reading on.
+            (stream::read_protocol(&mut recv).await? == protocol)
+                .then_some(())
+                .ok_or(Error::Binding)?;
+            let request = stream::read_frame(&mut recv, MAX_REQUEST).await?;
+            self.answer(&request)
+                .ok_or(Error::Binding)
+                .and_then(|response| stream::frame(&response, MAX_RESPONSE))
+        })
+        .await;
+        if let Ok(Ok(frame)) = answer {
+            drop(send.write_all(&frame).await);
+            drop(send.finish());
+            true
+        } else {
+            drop(send.reset(REFUSED));
+            drop(recv.stop(REFUSED));
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

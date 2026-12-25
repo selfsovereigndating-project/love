@@ -15,6 +15,9 @@ exclude_re = [
   # the native tests cover and mutate.
   "Node<C>::dial_browser",
   "Node<C>::accept_browser",
+  # Equivalent: in_bucket ORs two bytes masked by `!below` and `below`,
+  # which share no bit, so OR and XOR give the same byte.
+  "replace \\| with \\^ in in_bucket",
 ]
 # love-net's unit tests and helpers (transport and DHT), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
@@ -26,6 +29,8 @@ exclude_re = [
 exclude_globs = [
   "core/love-net/src/tests.rs",
   "core/love-net/src/dht/tests.rs",
+  "core/love-net/src/dht/driver/tests.rs",
+  "core/love-net/src/dht/quic/tests.rs",
   "core/love-net/src/browser.rs",
 ]
 timeout_multiplier = 3.0

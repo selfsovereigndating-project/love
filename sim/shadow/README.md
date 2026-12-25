@@ -7,6 +7,7 @@
 | Scenario | What it shows |
 |---|---|
 | `two-nodes.yaml` | two hosts, 25 ms apart, each running `love-simnode`; each must get 10 pongs, every one at a 50 ms round trip |
+| `eclipse.py` (`eclipse.sh`) | the LP-21 eclipse attack (P1.NET.2): 50 honest DHT servers, each in its own /16, 5 phones in client mode and 48 Sybil identities on 8 hosts in one /16, ground to share the target's first 8 bits, all running `love-dhtnode` over real LP-20 QUIC; every lookup of the target must find it at its own address, no table may hold more than 5 Sybils in a bucket, and some table must hold Sybils |
 
 `love-simnode` (in `sim/node/`) is a throwaway UDP ping-pong binary: it pings its peer until it has its pongs, answers the peer's pings, then lingers so the peer can finish. It stands in for `loved` until Phase 1, so the simulation, its CI job and the result checks exist before the daemon does. Because Shadow's clock is simulated, the round-trip times it prints are the graph's latencies, not the machine's speed, so `check.py` can demand them to within 1 ms.
 
@@ -18,7 +19,7 @@ Shadow 3.x needs Linux on x86-64 (Ubuntu 22.04 or 24.04 are supported). It is no
 sim/shadow/run.sh
 ```
 
-The run's data, including each host's stdout, goes to `target/shadow/<scenario>/`. The workflow `.github/workflows/shadow.yml` builds Shadow once, caches it, and runs every night and on pull requests that change `sim/node/` or `sim/shadow/`; a failed nightly run opens a `quality` issue. Run it on a branch with `gh workflow run shadow.yml --ref <branch>`.
+The run's data, including each host's stdout, goes to `target/shadow/<scenario>/`. The workflow `.github/workflows/shadow.yml` builds Shadow once, caches it, and runs every night and on pull requests that change `sim/node/`, `sim/dht/`, `sim/shadow/` or `core/love-net/`; a failed nightly run opens a `quality` issue. Run it on a branch with `gh workflow run shadow.yml --ref <branch>`.
 
 Shadow does not run on a Mac with Apple silicon, not even in an x86-64 container: under Rosetta it cannot patch the vDSO. Use an x86-64 Linux machine, or run the workflow on GitHub. On x86-64, Shadow in Docker needs a large `/dev/shm` and no seccomp profile:
 
@@ -26,4 +27,6 @@ Shadow does not run on a Mac with Apple silicon, not even in an x86-64 container
 docker run -it --shm-size=4g --security-opt seccomp=unconfined -v "$PWD:/love" ubuntu:24.04
 ```
 
-`just sim-test` checks `love-simnode` and `check.py` without Shadow, as part of `just check`.
+`love-dhtnode` (in `sim/dht/`) is the LP-21 DHT of `love-net` behind a small command line: an honest server, all Sybil identities of one host, or a client. The Sybils answer every lookup with other Sybils and with false claims: the target's node ID at a Sybil's address and a made-up node ID at the target's address. `eclipse.py yaml` writes the Shadow configuration and `eclipse.py check` reads each host's stdout. The node runs `love-net` unchanged with two simulator-only build changes: a [patched `noq-udp`](../../third_party/README.md#noq-udp-simulator-only), because Shadow lacks `IP_PKTINFO` and `recvmmsg`, and AWS-LC without CPU jitter entropy (`sim/dht/.cargo/config.toml`), because Shadow emulates the cycle counter.
+
+`just sim-test` checks `love-simnode` and the Python checkers without Shadow, as part of `just check`; `just sim-dht` checks `love-dhtnode`, in the Shadow workflow.

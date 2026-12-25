@@ -169,9 +169,38 @@ async fn an_unusable_relay_root_fails_to_bind() -> Test {
     let bad = Options {
         port_mapping: false,
         relay_roots: Some(vec![CertificateDer::from(vec![0x30, 0x00])]),
+        bind: Vec::new(),
     };
     let relay: iroh::RelayUrl = "https://relay.invalid".parse()?;
     let bound = a.listen_with_options(RelayMap::from(relay), &bad).await;
+    assert!(matches!(bound, Err(Error::Io)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_endpoint_binds_the_sockets_it_is_given() -> Test {
+    let a = node(15)?;
+    let fixed = Options {
+        bind: vec!["127.0.0.1:0".parse()?],
+        ..quiet()
+    };
+    let listener = a.listen_with_options(RelayMap::empty(), &fixed).await?;
+    let bound = listener.endpoint.bound_sockets();
+    assert_eq!(bound.len(), 1);
+    assert!(bound[0].ip().is_loopback());
+    assert_eq!(
+        listener.families(),
+        Families {
+            ipv4: true,
+            ipv6: false
+        }
+    );
+    // Two sockets of one family cannot both be the default.
+    let twice = Options {
+        bind: vec!["127.0.0.1:0".parse()?, "127.0.0.1:0".parse()?],
+        ..quiet()
+    };
+    let bound = a.listen_with_options(RelayMap::empty(), &twice).await;
     assert!(matches!(bound, Err(Error::Io)));
     Ok(())
 }

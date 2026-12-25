@@ -69,6 +69,12 @@ impl Table {
         }
     }
 
+    /// The ID of the node whose table this is.
+    #[must_use]
+    pub const fn own(&self) -> NodeId {
+        self.own
+    }
+
     /// Admit a server that has just answered this node's request over a
     /// direct LP-20 connection that authenticated `node` (LP-21-R4). `from`
     /// is the address the answer came from and becomes the contact's only

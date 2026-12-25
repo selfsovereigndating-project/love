@@ -19,9 +19,17 @@ impl Network {
         }
     }
 
-    /// Protocol ID sent as the only ALPN offer.
+    /// Protocol ID sent as the only ALPN offer (LP-20-R2).
     #[must_use]
     pub fn alpn(self) -> Vec<u8> {
+        self.protocol("transport", 1)
+    }
+
+    /// Protocol ID `/love/<name>/<major>` on mainnet or
+    /// `/love-<net>/<name>/<major>` elsewhere, as ALPN and the protocol-ID
+    /// frame of an application stream carry it (LP-20).
+    #[must_use]
+    pub fn protocol(self, name: &str, major: u32) -> Vec<u8> {
         use std::fmt::Write as _;
         let mut id = String::from("/love");
         if let Self::Other(hash) = self {
@@ -30,7 +38,7 @@ impl Network {
                 let _ = write!(id, "{byte:02x}");
             }
         }
-        id.push_str("/transport/1");
+        let _ = write!(id, "/{name}/{major}");
         id.into_bytes()
     }
 }

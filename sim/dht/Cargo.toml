@@ -1,0 +1,34 @@
+[package]
+name = "love-dhtnode"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "0BSD"
+publish = false
+description = "LP-21 DHT node for the Shadow eclipse scenario (P1.NET.2). Simulation only, never shipped."
+
+# A workspace of its own, like sim/node and the NAT-lab peer: a simulation
+# harness outside the core's coverage gate.
+[workspace]
+
+[dependencies]
+love-crypto = { path = "../../core/love-crypto" }
+love-net = { path = "../../core/love-net" }
+love-proto = { path = "../../core/love-proto" }
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "time", "io-util"] }
+
+# The core's vendored netwatch (third_party/README.md), as in the root
+# workspace, and noq-udp with the two changes Shadow needs: Shadow has no
+# recvmmsg and no IP_PKTINFO. Only this simulator builds the noq-udp copy.
+[patch.crates-io]
+netwatch = { path = "../../third_party/netwatch-0.20.3" }
+noq-udp = { path = "../../third_party/noq-udp-1.7.0" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }

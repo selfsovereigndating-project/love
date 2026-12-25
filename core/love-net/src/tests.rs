@@ -22,6 +22,11 @@ fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
     )?)
 }
 
+/// A proof frame body as `node` sends it: its node key and `proof`.
+fn body(node: &Node<SoftwareEcdsa>, proof: Vec<u8>) -> Vec<u8> {
+    proof_body(&composite_key(&node.signing.public_key()), proof)
+}
+
 #[tokio::test]
 async fn authenticated_streams() -> Test {
     let (a, b) = (node(1)?, node(2)?);
@@ -186,7 +191,7 @@ async fn rejects_replay_reflection_and_bad_lengths() -> Test {
         };
         for (old, role) in [(0, Side::Dialer), (1, Side::Acceptor)] {
             let payload = channel(old).payload(role, alice.endpoint);
-            let signed = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+            let signed = body(&a, cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?);
             let (mut x, mut y) = duplex(8192);
             x.write_u16(u16::try_from(signed.len())?).await?;
             x.write_all(&signed).await?;
@@ -197,7 +202,10 @@ async fn rejects_replay_reflection_and_bad_lengths() -> Test {
         }
         // spec: LP-20-R3. A valid proof for this session on another network fails.
         let payload = channel(1).payload(Side::Dialer, alice.endpoint);
-        let signed = cose::sign_payload(&a.signing, &[0xee; 32], TYPE, &payload)?;
+        let signed = body(
+            &a,
+            cose::sign_payload(&a.signing, &[0xee; 32], TYPE, &payload)?,
+        );
         let (mut x, mut y) = duplex(8192);
         x.write_u16(u16::try_from(signed.len())?).await?;
         x.write_all(&signed).await?;
@@ -354,10 +362,11 @@ async fn bad_proof_gets_no_reply() -> Test {
         exporter: [3; 32],
     };
     let payload = channel.payload(Side::Dialer, a.peer().endpoint);
-    let mut signed = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
-    let len = u16::try_from(signed.len())?;
-    let last = signed.last_mut().ok_or(Error::Binding)?;
+    let mut proof = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+    let last = proof.last_mut().ok_or(Error::Binding)?;
     *last ^= 1;
+    let signed = body(&a, proof);
+    let len = u16::try_from(signed.len())?;
     let (mut client, mut server) = duplex(8192);
     client.write_u16(len).await?;
     client.write_all(&signed).await?;
@@ -1366,5 +1375,173 @@ async fn inner_tls_never_offers_early_data_or_tickets() -> Test {
     };
     assert_eq!(session.get_ref().1.tls13_tickets_received(), 0);
     assert!(!session.get_ref().1.is_early_data_accepted());
+    Ok(())
+}
+
+/// Run `b`'s side of the binding as acceptor against `frame` from `a`,
+/// with `expect` as `b`'s pin.
+async fn verify_frame(
+    b: &Node<SoftwareEcdsa>,
+    frame: &[u8],
+    expect: Expect<'_>,
+) -> Result<Peer, Error> {
+    let (mut x, mut y) = duplex(16_384);
+    x.write_u16(u16::try_from(frame.len()).unwrap_or(u16::MAX))
+        .await?;
+    x.write_all(frame).await?;
+    b.bind_pin(&mut y, channel(), Side::Acceptor, expect).await
+}
+
+// spec: LP-20-R3, LP-20-R4
+#[tokio::test]
+async fn proofs_carry_the_node_key_that_the_pin_must_match() -> Test {
+    let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+    let alice = a.peer();
+    let payload = channel().payload(Side::Dialer, alice.endpoint);
+    let proof = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+    let frame = body(&a, proof.clone());
+    // The key and its signature take more than the old 4096-byte limit.
+    assert!((4097..=usize::from(LIMIT)).contains(&frame.len()));
+    let (id, other) = (a.id(), c.id());
+    for expect in [
+        Expect::Peer(&alice),
+        Expect::Node(alice.endpoint, &id),
+        Expect::Any(alice.endpoint),
+    ] {
+        let peer = verify_frame(&b, &frame, expect).await?;
+        assert_eq!(
+            (peer.endpoint, peer.node),
+            (alice.endpoint, alice.node.clone())
+        );
+    }
+    // Another node's ID or key as the pin.
+    let carol = Peer {
+        endpoint: alice.endpoint,
+        node: c.peer().node,
+    };
+    for expect in [Expect::Node(alice.endpoint, &other), Expect::Peer(&carol)] {
+        assert_eq!(
+            verify_frame(&b, &frame, expect).await.err(),
+            Some(Error::Binding)
+        );
+    }
+    // Alice's proof under Carol's key.
+    let swapped = body(&c, proof);
+    assert_eq!(
+        verify_frame(&b, &swapped, Expect::Any(alice.endpoint))
+            .await
+            .err(),
+        Some(Error::Binding)
+    );
+    // No pin admits this node's own endpoint.
+    assert_eq!(
+        verify_frame(&b, &frame, Expect::Any(b.peer().endpoint))
+            .await
+            .err(),
+        Some(Error::Binding)
+    );
+    Ok(())
+}
+
+// spec: LP-20-R4
+#[test]
+fn proof_bodies_are_canonical_pairs_of_a_node_key_and_a_proof() -> Test {
+    let a = node(1)?;
+    let key = composite_key(&a.signing.public_key());
+    let good = proof_body(&key, vec![1, 2, 3]);
+    assert!(parse_body(&good).is_some());
+    let pair = |key: Value, proof: Value| love_proto::encode(&Value::Array(vec![key, proof]));
+    let p256 = CompositeSigningKey::new(
+        CompositeAlg::MlDsa65P256,
+        MlDsaSigningKey::from_seed(MlDsaLevel::MlDsa65, &[5; 32]),
+        SoftwareEcdsa::from_scalar(Curve::P256, &[5; 32])?,
+    )?;
+    let unknown = CompositeKey {
+        alg: -1,
+        ..key.clone()
+    };
+    let short = CompositeKey {
+        pk: Bytes(vec![0; 10]),
+        ..key.clone()
+    };
+    let mut long = good.clone();
+    long[0] = 0x98; // an array length in one more byte than needed
+    long.insert(1, 2);
+    for bad in [
+        love_proto::encode(&Value::Uint(1)),
+        love_proto::encode(&Value::Array(vec![key.to_value()])),
+        pair(key.to_value(), Value::Uint(3)),
+        pair(Value::Uint(3), Value::Bytes(vec![1])),
+        pair(
+            composite_key(&p256.public_key()).to_value(),
+            Value::Bytes(vec![1]),
+        ),
+        pair(unknown.to_value(), Value::Bytes(vec![1])),
+        pair(short.to_value(), Value::Bytes(vec![1])),
+        long,
+    ] {
+        assert!(parse_body(&bad).is_none());
+    }
+    Ok(())
+}
+
+// spec: LP-21-R1
+#[test]
+fn a_node_id_hashes_its_node_key() -> Test {
+    let a = node(1)?;
+    let key = composite_key(&a.signing.public_key());
+    assert_eq!(a.id(), love_proto::dht::node_id(&key));
+    assert_ne!(a.id(), node(2)?.id());
+    assert_eq!(
+        a.protocol("dht", 1),
+        Network::Other([42; 32]).protocol("dht", 1)
+    );
+    Ok(())
+}
+
+// spec: LP-20-R4
+#[tokio::test]
+async fn a_proof_without_its_node_key_is_refused() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let alice = a.peer();
+    let payload = channel().payload(Side::Dialer, alice.endpoint);
+    // A bare COSE_Sign1, as proofs were before they carried the key.
+    let bare = cose::sign_payload(&a.signing, &a.net, TYPE, &payload)?;
+    assert_eq!(
+        verify_frame(&b, &bare, Expect::Peer(&alice)).await.err(),
+        Some(Error::Binding)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn accepting_any_node_reports_a_closed_endpoint() -> Test {
+    let b = node(2)?;
+    let listener = b.listen(RelayMap::empty()).await?;
+    listener.endpoint.close().await;
+    assert!(matches!(listener.accept_any().await, Err(Error::Io)));
+    Ok(())
+}
+
+// spec: LP-20-R10, LP-20-R11
+#[tokio::test]
+async fn stream_frames_have_exact_lengths_and_limits() -> Test {
+    use stream::{frame, protocol_frame, read_frame, read_protocol};
+    assert_eq!(protocol_frame(b"/love/dht/1")?[0], 11);
+    assert_eq!(protocol_frame(&[]), Err(Error::Binding));
+    assert_eq!(protocol_frame(&[b'a'; 256]), Err(Error::Binding));
+    assert!(protocol_frame(&[b'a'; 255]).is_ok());
+    assert_eq!(frame(b"abc", 3)?, [0, 0, 0, 3, b'a', b'b', b'c']);
+    assert_eq!(frame(b"abc", 2), Err(Error::Binding));
+    let read_id = async |bytes: &[u8]| read_protocol(&mut &bytes[..]).await;
+    assert_eq!(read_id(&[2, b'a', b'b', 9]).await?, b"ab");
+    assert_eq!(read_id(&[0]).await, Err(Error::Binding));
+    assert_eq!(read_id(&[3, b'a']).await, Err(Error::Io));
+    assert_eq!(read_id(&[]).await, Err(Error::Io));
+    let read = async |bytes: &[u8], max| read_frame(&mut &bytes[..], max).await;
+    assert_eq!(read(&[0, 0, 0, 2, 7, 8, 9], 2).await?, [7, 8]);
+    assert_eq!(read(&[0, 0, 0, 3, 7, 8, 9], 2).await, Err(Error::Binding));
+    assert_eq!(read(&[0, 0, 0, 3, 7], 3).await, Err(Error::Io));
+    assert_eq!(read(&[0, 0], 3).await, Err(Error::Io));
     Ok(())
 }

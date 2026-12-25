@@ -1,7 +1,7 @@
 //! Connectivity ladder for native QUIC (LP-20 §Connectivity): port mapping,
 //! both address families, relay first with an upgrade to a direct path, and
 //! path reports that name a class instead of an address.
-use std::{fmt, time::Duration};
+use std::{fmt, net::SocketAddr, time::Duration};
 
 use futures_util::{Stream, StreamExt};
 use iroh::{
@@ -25,6 +25,10 @@ pub struct Options {
     /// Trust only these roots for relay TLS, in place of the compiled-in
     /// web roots: for relays with a certificate authority of their own.
     pub relay_roots: Option<Vec<CertificateDer<'static>>>,
+    /// Bind exactly these sockets, one per address family, in place of
+    /// every interface of both families on ports the system picks: for a
+    /// node at a fixed address, such as an anchor or a simulated node.
+    pub bind: Vec<SocketAddr>,
 }
 
 impl Default for Options {
@@ -32,6 +36,7 @@ impl Default for Options {
         Self {
             port_mapping: true,
             relay_roots: None,
+            bind: Vec::new(),
         }
     }
 }
@@ -51,12 +56,21 @@ impl Options {
             .map(|roots| CaTlsConfig::custom_roots(roots.iter().cloned()))
     }
 
-    fn builder(&self) -> iroh::endpoint::Builder {
+    fn builder(&self) -> Result<iroh::endpoint::Builder, Error> {
         let builder = Endpoint::builder(Empty).portmapper_config(self.portmapper());
-        match self.ca() {
+        let builder = match self.ca() {
             Some(ca) => builder.ca_tls_config(ca),
             None => builder,
+        };
+        if self.bind.is_empty() {
+            return Ok(builder);
         }
+        self.bind
+            .iter()
+            .try_fold(builder.clear_ip_transports(), |builder, addr| {
+                builder.bind_addr(*addr)
+            })
+            .or(Err(Error::Io))
     }
 }
 
@@ -65,14 +79,14 @@ impl<C: ClassicalSigner> Node<C> {
     /// settings.
     ///
     /// # Errors
-    /// Returns an I/O error when the endpoint cannot bind or a relay root
-    /// is not a usable certificate.
+    /// Returns an I/O error when the endpoint cannot bind, a relay root is
+    /// not a usable certificate, or `bind` names two sockets of one family.
     pub async fn listen_with_options(
         &self,
         relays: RelayMap,
         options: &Options,
     ) -> Result<Listener<'_, C>, Error> {
-        self.listen_with(relays, options.builder()).await
+        self.listen_with(relays, options.builder()?).await
     }
 }
 

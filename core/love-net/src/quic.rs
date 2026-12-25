@@ -2,23 +2,24 @@
 use futures_util::{FutureExt, TryFutureExt, future::ready};
 use iroh::{
     Endpoint, RelayMode,
-    endpoint::{Connection, presets::Empty},
+    endpoint::{Connection, Incoming, presets::Empty},
 };
+use love_proto::records::NodeId;
 use tokio::{
     io::{AsyncWriteExt, join},
     time::timeout,
 };
 
 use super::{
-    Channel, ClassicalSigner, EndpointAddr, Error, LABEL, Node, Peer, RelayMap, Side, TIMEOUT,
-    provider,
+    Channel, ClassicalSigner, EndpointAddr, Error, Expect, LABEL, Node, Peer, RelayMap, Side,
+    TIMEOUT, provider,
 };
 
 /// Native endpoint. The underlying iroh endpoint stays private so callers
 /// cannot opt into early data or bypass either half of authentication.
 pub struct Listener<'a, C: ClassicalSigner> {
     pub(super) endpoint: Endpoint,
-    node: &'a Node<C>,
+    pub(crate) node: &'a Node<C>,
 }
 
 impl<C: ClassicalSigner> Node<C> {
@@ -72,13 +73,35 @@ impl<C: ClassicalSigner> Listener<'_, C> {
         if addr.id != peer.endpoint {
             return Err(Error::Tls);
         }
+        self.dial(addr, Expect::Peer(peer))
+            .await
+            .map(|(conn, _)| conn)
+    }
+
+    /// Dial the node with ID `node` at the endpoint `addr` names, as a DHT
+    /// contact lists them (LP-21-R1): the peer's proof carries its node key,
+    /// which must hash to `node` (LP-20-R3). Returns the connection and the
+    /// peer's keys.
+    ///
+    /// # Errors
+    /// Fails on a TLS error, an invalid proof, another node, or a timeout.
+    pub async fn connect_node(
+        &self,
+        addr: EndpointAddr,
+        node: &NodeId,
+    ) -> Result<(Connection, Peer), Error> {
+        let endpoint = addr.id;
+        self.dial(addr, Expect::Node(endpoint, node)).await
+    }
+
+    async fn dial(&self, addr: EndpointAddr, pin: Expect<'_>) -> Result<(Connection, Peer), Error> {
         timeout(TIMEOUT, async {
             let conn = self
                 .endpoint
                 .connect(addr, &self.node.alpn)
                 .await
                 .map_err(|_| Error::Tls)?;
-            self.authenticate(conn, Side::Dialer, peer).await
+            self.authenticate(conn, Side::Dialer, pin).await
         })
         .await
         .map_err(|_| Error::Timeout)?
@@ -90,13 +113,43 @@ impl<C: ClassicalSigner> Listener<'_, C> {
     /// # Errors
     /// Fails on closure, TLS error, invalid proof or timeout.
     pub async fn accept(&self, peer: &Peer) -> Result<Connection, Error> {
-        let incoming = self.endpoint.accept().await.ok_or(Error::Io)?;
+        let incoming = self.incoming().await?;
+        self.handshake(incoming, Some(peer))
+            .await
+            .map(|(conn, _)| conn)
+    }
+
+    /// Wait for a connection from any node, for a server such as a DHT
+    /// server that answers nodes it has never heard of. The peer's proof
+    /// carries its node key (LP-20-R3); returns the connection and the
+    /// peer's keys.
+    ///
+    /// # Errors
+    /// Fails on closure, TLS error, invalid proof or timeout.
+    pub async fn accept_any(&self) -> Result<(Connection, Peer), Error> {
+        let incoming = self.incoming().await?;
+        self.handshake(incoming, None).await
+    }
+
+    /// The next incoming connection, before any handshake.
+    pub(crate) async fn incoming(&self) -> Result<Incoming, Error> {
+        self.endpoint.accept().await.ok_or(Error::Io)
+    }
+
+    /// Complete TLS and the binding for an incoming connection, from `peer`
+    /// or, without one, from any node. The deadline starts now.
+    pub(crate) async fn handshake(
+        &self,
+        incoming: Incoming,
+        peer: Option<&Peer>,
+    ) -> Result<(Connection, Peer), Error> {
         timeout(TIMEOUT, async {
             let accepting = incoming.accept().or(Err(Error::Tls));
             let conn = ready(accepting)
                 .and_then(|accepting| accepting.map(|done| done.or(Err(Error::Tls))))
                 .await?;
-            self.authenticate(conn, Side::Acceptor, peer).await
+            let pin = peer.map_or_else(|| Expect::Any(conn.remote_id()), Expect::Peer);
+            self.authenticate(conn, Side::Acceptor, pin).await
         })
         .await
         .map_err(|_| Error::Timeout)?
@@ -106,11 +159,11 @@ impl<C: ClassicalSigner> Listener<'_, C> {
         &self,
         conn: Connection,
         side: Side,
-        peer: &Peer,
-    ) -> Result<Connection, Error> {
+        pin: Expect<'_>,
+    ) -> Result<(Connection, Peer), Error> {
         // The endpoint offers and accepts only this node's ALPN, so iroh has
         // already refused any other protocol.
-        if conn.remote_id() != peer.endpoint {
+        if conn.remote_id() != pin.endpoint() {
             return Err(Error::Tls);
         }
         let streams = match side {
@@ -127,20 +180,21 @@ impl<C: ClassicalSigner> Listener<'_, C> {
         // Each side takes the first bidirectional stream: the dialer opens it
         // and the acceptor's `accept_bi` returns streams in order.
         let mut stream = join(recv, send);
-        self.node
-            .bind(
+        let peer = self
+            .node
+            .bind_pin(
                 &mut stream,
                 Channel {
                     exporter,
                     carrier: "quic",
                 },
                 side,
-                peer,
+                pin,
             )
             .await?;
         // Both proofs are verified. Finishing the stream fails only if the
         // connection is already gone, which the caller sees on first use.
         drop(stream.shutdown().await);
-        Ok(conn)
+        Ok((conn, peer))
     }
 }
