@@ -58,7 +58,7 @@ impl Rules for EndpointRules {
 pub const SEQ_PER_MS: u64 = 1024;
 
 /// Milliseconds since the Unix epoch.
-fn millis() -> u64 {
+pub(crate) fn millis() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -335,16 +335,3 @@ impl<C: ClassicalSigner> Listener<'_, C> {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
-
-#[cfg(all(test, target_arch = "wasm32"))]
-mod browser_tests {
-    use wasm_bindgen_test::wasm_bindgen_test;
-
-    // spec: LP-21-R35
-    #[wasm_bindgen_test]
-    fn the_browser_clock_counts_milliseconds() {
-        // Between 2023 and 2286.
-        let ms = super::millis();
-        assert!(ms > 1_700_000_000_000 && ms < 10_000_000_000_000, "{ms}");
-    }
-}

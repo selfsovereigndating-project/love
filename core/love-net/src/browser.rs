@@ -251,6 +251,14 @@ mod tests {
         fn test_streams() -> Array;
     }
 
+    // spec: LP-21-R35
+    #[wasm_bindgen_test]
+    fn the_browser_clock_counts_milliseconds() {
+        // Between 2023 and 2286: endpoint records take their seq from it.
+        let ms = crate::endpoint::millis();
+        assert!(ms > 1_700_000_000_000 && ms < 10_000_000_000_000, "{ms}");
+    }
+
     #[wasm_bindgen_test]
     async fn wasm_byte_stream() -> Result<(), JsValue> {
         let streams = test_streams();
