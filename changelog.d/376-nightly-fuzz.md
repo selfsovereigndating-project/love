@@ -1,0 +1,1 @@
+The nightly workflow now fuzzes every target in `core/love-proto/fuzz` (`decode`, `dht`, `krpc`) for one CPU-hour each, starting from the corpus in the repository. A crash fails the job, uploads the input as an artifact, and opens or updates one `quality` issue per target. `just fuzz <target> [seconds]` runs the same command locally.
