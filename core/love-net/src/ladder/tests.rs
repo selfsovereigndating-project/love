@@ -205,3 +205,36 @@ async fn an_endpoint_binds_the_sockets_it_is_given() -> Test {
     assert!(matches!(bound, Err(Error::Io)));
     Ok(())
 }
+
+/// The addresses `listener`'s own resolver gives a relay at `relay.localhost`,
+/// which every resolver answers with loopback without asking a server
+/// (RFC 6761).
+async fn relay_answers(listener: &Listener<'_, SoftwareEcdsa>) -> Vec<std::net::IpAddr> {
+    let url = "https://relay.localhost/".parse().expect("url");
+    let dns = listener.endpoint.dns_resolver().expect("resolver");
+    dns.resolve_host_all(&url, Duration::from_secs(5))
+        .filter_map(|r| async move { r.ok() })
+        .collect()
+        .await
+}
+
+// spec: LP-21-R46
+#[tokio::test]
+async fn endpoints_resolve_relay_names_only_to_global_addresses() -> Test {
+    let a = node(15)?;
+    let plain = a.listen(RelayMap::empty()).await?;
+    assert!(relay_answers(&plain).await.is_empty());
+    let laddered = a.listen_with_options(RelayMap::empty(), &quiet()).await?;
+    assert!(relay_answers(&laddered).await.is_empty());
+    let devnet = Options {
+        local_relays: true,
+        ..quiet()
+    };
+    let local = a.listen_with_options(RelayMap::empty(), &devnet).await?;
+    assert!(
+        relay_answers(&local)
+            .await
+            .contains(&std::net::Ipv4Addr::LOCALHOST.into())
+    );
+    Ok(())
+}
