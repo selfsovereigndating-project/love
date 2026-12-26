@@ -60,12 +60,17 @@ pub const SEQ_PER_MS: u64 = 1024;
 /// Milliseconds since the Unix epoch.
 fn millis() -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
-    let since = std::time::SystemTime::now()
+    let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .ok();
+        .ok()
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    // `Date::now` counts milliseconds in an f64; read as seconds of a
+    // duration, its whole part is the number of milliseconds.
     #[cfg(target_arch = "wasm32")]
-    let since = std::time::Duration::try_from_secs_f64(js_sys::Date::now() / 1000.0).ok();
-    since.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+    let ms = std::time::Duration::try_from_secs_f64(js_sys::Date::now())
+        .ok()
+        .map(|d| d.as_secs());
+    ms.unwrap_or(0)
 }
 
 /// Signs and publishes one node's endpoint records, keeping their `seq`
