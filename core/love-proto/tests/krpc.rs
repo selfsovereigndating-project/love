@@ -50,6 +50,7 @@ fn bencode_round_trips_in_canonical_form() {
     assert_eq!(krpc::decode(b"le"), Some(Value::List(Vec::new())));
     assert_eq!(krpc::decode(b"de"), Some(Value::Dict(BTreeMap::new())));
     // Four levels of lists or dictionaries (KRPC needs three), not five.
+    assert_eq!((krpc::MAX_DEPTH, krpc::NODE_LEN), (4, 26));
     assert!(krpc::decode(b"lllleeee").is_some());
     assert_eq!(krpc::decode(b"llllleeeee"), None);
     assert!(krpc::decode(b"d1:ad1:ad1:aleeee").is_some());

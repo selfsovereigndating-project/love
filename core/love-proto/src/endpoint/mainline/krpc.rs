@@ -11,9 +11,9 @@ use std::{
 use super::Item;
 
 /// Deepest nesting a decoded value may have; KRPC needs three levels.
-const MAX_DEPTH: usize = 4;
+pub const MAX_DEPTH: usize = 4;
 /// Length of a compact IPv4 node entry: a node ID, an address and a port.
-const NODE_LEN: usize = 26;
+pub const NODE_LEN: usize = 26;
 
 /// A bencoded value.
 #[derive(Clone, Debug, PartialEq, Eq)]

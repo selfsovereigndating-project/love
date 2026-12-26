@@ -13,7 +13,7 @@ fuzz_target!(|data: &[u8]| {
         // The message's own transaction ID, so a response gets read.
         let tid = message.fixed(b"t").unwrap_or(*b"aa");
         if let Some(reply) = krpc::reply(&message, tid) {
-            assert!(reply.nodes.len() * 26 <= data.len());
+            assert!(reply.nodes.len() * krpc::NODE_LEN <= data.len());
         }
     }
 });
