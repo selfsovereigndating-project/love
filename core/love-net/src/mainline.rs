@@ -59,9 +59,10 @@ struct Peer {
 }
 
 /// Whether a lookup may send to a node a response listed at `addr`: one
-/// with a port, and, unless `local`, at a globally routed address.
-fn followable(addr: SocketAddr, local: bool) -> bool {
-    addr.port() != 0 && (local || !endpoint::non_global(addr.ip()))
+/// of the client's address family (IPv6 when `ipv6`), with a port, and,
+/// unless `local`, at a globally routed address.
+fn followable(addr: SocketAddr, local: bool, ipv6: bool) -> bool {
+    addr.is_ipv6() == ipv6 && addr.port() != 0 && (local || !endpoint::non_global(addr.ip()))
 }
 
 fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
@@ -75,6 +76,8 @@ pub struct Mainline {
     socket: UdpSocket,
     bootstrap: Vec<SocketAddr>,
     local: bool,
+    /// Whether the socket is IPv6, which a lookup then walks (BEP 32).
+    ipv6: bool,
     timeout: Duration,
     /// Seeds a fresh node ID and transaction ID for each lookup. Whoever
     /// learns it can link the lookups, so it is wiped on drop and never
@@ -90,6 +93,7 @@ impl std::fmt::Debug for Mainline {
             .field("socket", &self.socket)
             .field("bootstrap", &self.bootstrap)
             .field("local", &self.local)
+            .field("ipv6", &self.ipv6)
             .field("timeout", &self.timeout)
             .field("lookups", &self.lookups)
             .finish_non_exhaustive()
@@ -97,9 +101,11 @@ impl std::fmt::Debug for Mainline {
 }
 
 impl Mainline {
-    /// A client bound to `bind` that starts its lookups from the IPv4
-    /// addresses `bootstrap` resolves to (`host:port` each, as
-    /// [`BOOTSTRAP`]). `local` lets it follow nodes at addresses that are
+    /// A client bound to `bind` that starts its lookups from the addresses
+    /// of `bind`'s family that `bootstrap` resolves to (`host:port` each, as
+    /// [`BOOTSTRAP`]), and follows only nodes of that family: IPv4 nodes
+    /// (BEP 5) from an IPv4 socket, IPv6 nodes (BEP 32) from an IPv6 one.
+    /// A host with both binds a client for each. `local` lets it follow nodes at addresses that are
     /// not globally routed, for a devnet or a local testnet; otherwise it
     /// never sends to them, so no Mainline node can aim it at a LAN.
     ///
@@ -115,13 +121,14 @@ impl Mainline {
         let mut addrs = Vec::new();
         for host in bootstrap {
             if let Ok(found) = tokio::net::lookup_host(host).await {
-                addrs.extend(found.filter(SocketAddr::is_ipv4));
+                addrs.extend(found.filter(|a| a.is_ipv6() == bind.is_ipv6()));
             }
         }
         Ok(Self {
             socket,
             bootstrap: addrs,
             local,
+            ipv6: bind.is_ipv6(),
             timeout: TIMEOUT,
             secret,
             lookups: 0,
@@ -246,7 +253,9 @@ impl Mainline {
                 peers[i].state = State::Answered;
                 items.extend(reply.item);
                 for (id, addr) in reply.nodes {
-                    if followable(addr, self.local) && !peers.iter().any(|p| p.addr == addr) {
+                    if followable(addr, self.local, self.ipv6)
+                        && !peers.iter().any(|p| p.addr == addr)
+                    {
                         peers.push(Peer {
                             addr,
                             id: Some(id),

@@ -1,11 +1,11 @@
-//! Bencode (BEP 3) and the KRPC messages of BEP 5 and BEP 44 that a
-//! read-only Mainline client (BEP 43) sends and reads. Datagrams come from
+//! Bencode (BEP 3) and the KRPC messages of BEP 5, BEP 32 and BEP 44 that
+//! a read-only Mainline client (BEP 43) sends and reads. Datagrams come from
 //! any host on the Internet, so the decoder is fuzzed
 //! (`fuzz/fuzz_targets/krpc.rs`).
 
 use std::{
     collections::BTreeMap,
-    net::{Ipv4Addr, SocketAddr},
+    net::{IpAddr, SocketAddr},
 };
 
 use super::Item;
@@ -14,6 +14,8 @@ use super::Item;
 pub const MAX_DEPTH: usize = 4;
 /// Length of a compact IPv4 node entry: a node ID, an address and a port.
 pub const NODE_LEN: usize = 26;
+/// Length of a compact IPv6 node entry (BEP 32 `nodes6`).
+pub const NODE6_LEN: usize = 38;
 
 /// A bencoded value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,7 +232,9 @@ pub struct Reply {
     pub id: [u8; 20],
     /// Its write token, if it handed one out.
     pub token: Option<Vec<u8>>,
-    /// The IPv4 nodes it listed, closest to the target first.
+    /// The nodes it listed: the IPv4 ones (`nodes`), then the IPv6 ones
+    /// (BEP 32 `nodes6`), each closest to the target first. A node answers
+    /// with those of the query's address family unless asked otherwise.
     pub nodes: Vec<([u8; 20], SocketAddr)>,
     /// The item it holds, if it holds one in a well-formed shape.
     pub item: Option<Item>,
@@ -244,26 +248,43 @@ pub fn reply(message: &Value, tid: [u8; 2]) -> Option<Reply> {
         return None;
     }
     let r = message.get(b"r")?;
-    let nodes = r
-        .get(b"nodes")
-        .and_then(Value::bytes)
-        .unwrap_or_default()
-        .chunks_exact(NODE_LEN)
-        .map(|n| {
-            let mut id = [0; 20];
-            id.copy_from_slice(&n[..20]);
-            let ip = Ipv4Addr::new(n[20], n[21], n[22], n[23]);
-            (
-                id,
-                SocketAddr::from((ip, u16::from_be_bytes([n[24], n[25]]))),
-            )
-        })
+    let nodes = compact(r, b"nodes", NODE_LEN)
+        .chain(compact(r, b"nodes6", NODE6_LEN))
         .collect();
     Some(Reply {
         id: r.fixed(b"id")?,
         token: r.get(b"token").and_then(Value::bytes).map(<[u8]>::to_vec),
         nodes,
         item: item(r),
+    })
+}
+
+/// The entries of the compact node list under `key`, each `len` bytes: a
+/// node ID, an IPv4 or IPv6 address and a port. A trailing partial entry
+/// is dropped.
+fn compact<'a>(
+    r: &'a Value,
+    key: &[u8],
+    len: usize,
+) -> impl Iterator<Item = ([u8; 20], SocketAddr)> + 'a {
+    let list = r.get(key).and_then(Value::bytes).unwrap_or_default();
+    list.chunks_exact(len).map(|n| {
+        let (id, rest) = n.split_at(20);
+        let (ip, port) = rest.split_at(rest.len() - 2);
+        let ip = <[u8; 4]>::try_from(ip).map_or_else(
+            |_| {
+                let mut v6 = [0; 16];
+                v6.copy_from_slice(ip);
+                IpAddr::from(v6)
+            },
+            IpAddr::from,
+        );
+        let mut node = [0; 20];
+        node.copy_from_slice(id);
+        (
+            node,
+            SocketAddr::new(ip, u16::from_be_bytes([port[0], port[1]])),
+        )
     })
 }
 
