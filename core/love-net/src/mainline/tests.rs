@@ -241,9 +241,11 @@ fn bencode_round_trips_in_canonical_form() {
     assert_eq!(krpc::decode(b"i42e"), Some(Value::Int(42)));
     assert_eq!(krpc::decode(b"le"), Some(Value::List(Vec::new())));
     assert_eq!(krpc::decode(b"de"), Some(Value::Dict(BTreeMap::new())));
-    // Three levels, as KRPC needs, but not five.
+    // Four levels of lists or dictionaries (KRPC needs three), not five.
     assert!(krpc::decode(b"lllleeee").is_some());
     assert_eq!(krpc::decode(b"llllleeeee"), None);
+    assert!(krpc::decode(b"d1:ad1:ad1:aleeee").is_some());
+    assert_eq!(krpc::decode(b"d1:ad1:ad1:ad1:aleeeee"), None);
     for bad in [
         &b""[..],
         b"i01e",
@@ -513,7 +515,10 @@ async fn a_test_node_refuses_bad_puts() {
     ] {
         let put = krpc::put(*b"zz", &[1; 20], &token, &salt, item);
         socket.send_to(&put, net.addrs[0]).await.unwrap();
-        let (len, _) = socket.recv_from(&mut buf).await.unwrap();
+        let (len, _) = tokio::time::timeout(TIMEOUT, socket.recv_from(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
         let answer = krpc::decode(&buf[..len]).unwrap();
         let got = match answer.get(b"e") {
             Some(Value::List(e)) => e[0].clone(),

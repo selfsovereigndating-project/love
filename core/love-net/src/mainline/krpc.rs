@@ -157,7 +157,7 @@ impl Reader<'_> {
         let text = std::str::from_utf8(&self.input[self.pos..self.pos + len]).ok()?;
         let digits = text.strip_prefix('-').unwrap_or(text);
         let canonical = digits.bytes().all(|b| b.is_ascii_digit())
-            && !(digits.starts_with('0') && (digits.len() > 1 || text.len() > 1));
+            && !(digits.starts_with('0') && text.len() > 1);
         let n = text.parse().ok().filter(|_| canonical)?;
         self.pos += len + 1;
         Some(n)
