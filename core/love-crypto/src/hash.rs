@@ -31,8 +31,8 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     sha2::Sha256::digest(data).into()
 }
 
-/// SHA-1 of `data`, only for the addresses of the Mainline DHT
-/// (BEP 5, BEP 44; LP-21 §5.4). SHA-1 is not collision resistant: never use
+/// SHA-1 of `data`, only for the BEP 44 targets of the Mainline DHT
+/// (LP-21 §5.4). SHA-1 is not collision resistant: never use
 /// it where a collision would matter.
 #[must_use]
 pub fn sha1(data: &[u8]) -> [u8; 20] {

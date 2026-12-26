@@ -182,15 +182,16 @@ impl Mainline {
     /// can use its own, and Mainline nodes cannot link one client's
     /// lookups, as it moves between networks, by its ID or by transaction
     /// IDs that follow on from the last lookup's.
+    ///
+    /// Both come from one keyed BLAKE3 output (a PRF under the secret) of
+    /// the lookup's number: bytes 0 to 19 are the ID, bytes 20 and 21 the
+    /// start of the transaction IDs.
     fn fresh_id(&mut self) -> [u8; 20] {
         self.lookups += 1;
-        let mut seed = Zeroizing::new(Vec::with_capacity(41));
-        seed.extend_from_slice(&*self.secret);
-        seed.extend_from_slice(&self.lookups.to_be_bytes());
-        let id = love_crypto::hash::sha1(&seed);
-        seed.push(b't');
-        let tid = love_crypto::hash::sha1(&seed);
-        self.tid = u16::from_be_bytes([tid[0], tid[1]]);
+        let out = love_crypto::hash::blake3_keyed(&self.secret, &self.lookups.to_be_bytes());
+        self.tid = u16::from_be_bytes([out[20], out[21]]);
+        let mut id = [0; 20];
+        id.copy_from_slice(&out[..20]);
         id
     }
 

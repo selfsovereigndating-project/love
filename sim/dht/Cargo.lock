@@ -1609,12 +1609,14 @@ dependencies = [
  "aes-gcm",
  "blake3",
  "chacha20poly1305",
+ "ed25519-dalek",
  "getrandom 0.4.4",
  "hkdf",
  "hpke",
  "ml-dsa",
  "p256",
  "p384",
+ "sha1_smol",
  "sha2",
  "zeroize",
 ]
@@ -1656,6 +1658,7 @@ dependencies = [
  "wasm-streams",
  "web-sys",
  "webpki-roots",
+ "zeroize",
 ]
 
 [[package]]

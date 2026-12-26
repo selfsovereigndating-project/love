@@ -624,16 +624,13 @@ async fn each_lookup_uses_a_fresh_node_id() {
     .unwrap();
     // A put's lookup and its writes share one ID.
     assert_eq!(ml.put(&NET, &item).await, 1);
-    // Lookup n uses the ID SHA-1(secret || n), and its transaction IDs
-    // count on from SHA-1(secret || n || "t"), not from the last lookup's,
-    // so neither links the lookups. A put's writes share its lookup's ID.
+    // Lookup n takes its ID and the start of its transaction IDs from
+    // keyed BLAKE3 of n under the secret, not from the last lookup's, so
+    // neither links the lookups. A put's writes share its lookup's ID.
     let fresh = |n: u64, query: u16| {
-        let mut input = ml.secret.to_vec();
-        input.extend_from_slice(&n.to_be_bytes());
-        let id = hash::sha1(&input);
-        input.push(b't');
-        let start = hash::sha1(&input);
-        let tid = u16::from_be_bytes([start[0], start[1]]).wrapping_add(query);
+        let out = hash::blake3_keyed(&ml.secret, &n.to_be_bytes());
+        let id: [u8; 20] = out[..20].try_into().unwrap();
+        let tid = u16::from_be_bytes([out[20], out[21]]).wrapping_add(query);
         (id, tid.to_be_bytes().to_vec())
     };
     let want = [fresh(1, 1), fresh(2, 1), fresh(3, 1), fresh(3, 2)];
