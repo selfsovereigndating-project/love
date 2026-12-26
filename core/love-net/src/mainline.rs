@@ -76,22 +76,29 @@ fn followable(addr: SocketAddr, local: bool, ipv6: bool) -> bool {
 }
 
 /// Whether `ip` is an IPv6 address the network may carry to a non-global
-/// IPv4 address: a NAT64 (RFC 6052 `64:ff9b::/96`), 6to4 (`2002::/16`) or
-/// IPv4-compatible (`::/96`) address that embeds one. The local-use NAT64
-/// prefix `64:ff9b:1::/48`, which embeds it at a place each network picks,
-/// and the old site-local `fec0::/10` count as such whatever they hold.
+/// IPv4 address: one that embeds one in a form a host can recognise, NAT64
+/// (RFC 6052 `64:ff9b::/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`:
+/// the server's address, and the client's with its bits flipped), ISATAP
+/// (interface ID `0:5efe` or `200:5efe`), IPv4-compatible (`::/96`) or
+/// IPv4-translated (`::ffff:0:0/96`). The local-use NAT64 prefix
+/// `64:ff9b:1::/48`, which embeds it at a place each network picks, and
+/// the old site-local `fec0::/10` count as such whatever they hold. A 6rd
+/// prefix is the provider's own choice and cannot be recognised.
 fn wraps_non_global(ip: IpAddr) -> bool {
     let IpAddr::V6(v6) = ip else {
         return false;
     };
     let o = v6.octets();
-    let v4 = |at: usize| {
-        endpoint::non_global(Ipv4Addr::new(o[at], o[at + 1], o[at + 2], o[at + 3]).into())
-    };
+    let at = |i: usize| Ipv4Addr::new(o[i], o[i + 1], o[i + 2], o[i + 3]);
+    let v4 = |i: usize| endpoint::non_global(at(i).into());
     match v6.segments() {
         [0x64, 0xff9b, 1, ..] => true,
-        [0x64, 0xff9b, 0, 0, 0, 0, ..] | [0, 0, 0, 0, 0, 0, ..] => v4(12),
+        [0x64, 0xff9b, 0, 0, 0, 0, ..]
+        | [0, 0, 0, 0, 0, 0 | 0xffff, ..]
+        | [0, 0, 0, 0, 0xffff, 0, ..]
+        | [_, _, _, _, 0 | 0x200, 0x5efe, ..] => v4(12),
         [0x2002, ..] => v4(2),
+        [0x2001, 0, ..] => v4(4) || endpoint::non_global(Ipv4Addr::from(!u32::from(at(12))).into()),
         [first, ..] => first & 0xffc0 == 0xfec0,
     }
 }

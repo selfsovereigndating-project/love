@@ -283,6 +283,16 @@ fn only_nodes_with_a_port_and_a_global_address_are_followed() {
         ("2002:cb00:7101::1", true),
         ("::c0a8:101", false),
         ("::cb00:7101", true),
+        ("::ffff:0:c0a8:101", false),
+        ("::ffff:0:cb00:7101", true),
+        ("2001:db8::5efe:c0a8:101", false),
+        ("2001:db8::200:5efe:c0a8:101", false),
+        ("2001:db8::5efe:cb00:7101", true),
+        // Teredo: the server's address, then the client's with every bit
+        // flipped (192.168.1.1 is 3f57:fefe, 203.0.113.1 is 34ff:8efe).
+        ("2001:0:c0a8:101::3f57:fefe", false),
+        ("2001:0:cb00:7101::3f57:fefe", false),
+        ("2001:0:cb00:7101::34ff:8efe", true),
         ("fec0::1", false),
         ("fe00::1", true),
     ] {
