@@ -91,6 +91,32 @@ fn verification_is_strict() {
 }
 
 #[test]
+fn keys_at_or_above_the_prime_are_refused() {
+    // y >= p = 2^255 - 19 is not a canonical encoding (RFC 8032 §5.1.3),
+    // with or without the sign bit. Just below p, y = p - 1 is the point
+    // (0, -1): a valid encoding, refused for its small order instead.
+    let mut p = [0xff; 32];
+    p[0] = 0xed;
+    p[31] = 0x7f;
+    let sig = [0; 64];
+    let mut sign = p;
+    sign[31] = 0xff;
+    for key in [p, sign] {
+        assert_eq!(ed25519::verify(&key, b"", &sig), Err(Error::Encoding));
+    }
+    let mut below = p;
+    below[0] = 0xec;
+    assert_eq!(ed25519::verify(&below, b"", &sig), Err(Error::BadSignature));
+    let mut middle = p;
+    middle[15] = 0xfe;
+    let mut top = p;
+    top[31] = 0x7e;
+    for key in [middle, top] {
+        assert!(ed25519::verify(&key, b"", &sig).is_err());
+    }
+}
+
+#[test]
 fn sha1_known_answers() {
     assert_eq!(
         hash::sha1(b"abc"),
