@@ -293,6 +293,13 @@ fn only_nodes_with_a_port_and_a_global_address_are_followed() {
         ("2001:0:c0a8:101::3f57:fefe", false),
         ("2001:0:cb00:7101::3f57:fefe", false),
         ("2001:0:cb00:7101::34ff:8efe", true),
+        // An address in several forms is checked in each.
+        ("2002:c0a8:101::5efe:cb00:7101", false),
+        ("2002:cb00:7101::5efe:c0a8:101", false),
+        ("2002:cb00:7101::5efe:cb00:7101", true),
+        ("2001:0:c0a8:101:0:5efe:cb00:7101", false),
+        ("2001:0:cb00:7101:0:5efe:c0a8:101", false),
+        ("2001:0:cb00:7101:0:5efe:34ff:8efe", true),
         ("fec0::1", false),
         ("fe00::1", true),
     ] {

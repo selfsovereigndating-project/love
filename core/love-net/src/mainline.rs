@@ -95,16 +95,20 @@ fn wraps_non_global(ip: IpAddr) -> bool {
         Ipv4Addr::from(v4)
     };
     let v4 = |i: usize| endpoint::non_global(at(i).into());
-    match v6.segments() {
-        [0x64, 0xff9b, 1, ..] => true,
+    let s = v6.segments();
+    // One address can take several of these forms (a 6to4 or Teredo
+    // address with an ISATAP interface ID): every form it takes is checked.
+    let last = matches!(
+        s,
         [0x64, 0xff9b, 0, 0, 0, 0, ..]
-        | [0, 0, 0, 0, 0, 0 | 0xffff, ..]
-        | [0, 0, 0, 0, 0xffff, 0, ..]
-        | [_, _, _, _, 0 | 0x200, 0x5efe, ..] => v4(12),
-        [0x2002, ..] => v4(2),
-        [0x2001, 0, ..] => v4(4) || endpoint::non_global(Ipv4Addr::from(!u32::from(at(12))).into()),
-        [first, ..] => first & 0xffc0 == 0xfec0,
-    }
+            | [0, 0, 0, 0, 0, 0 | 0xffff, ..]
+            | [0, 0, 0, 0, 0xffff, 0, ..]
+            | [_, _, _, _, 0 | 0x200, 0x5efe, ..]
+    ) && v4(12);
+    let six_to_four = s[0] == 0x2002 && v4(2);
+    let teredo = s[..2] == [0x2001, 0]
+        && (v4(4) || endpoint::non_global(Ipv4Addr::from(!u32::from(at(12))).into()));
+    s[..3] == [0x64, 0xff9b, 1] || last || six_to_four || teredo || s[0] & 0xffc0 == 0xfec0
 }
 
 fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
