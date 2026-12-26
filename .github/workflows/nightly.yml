@@ -106,16 +106,33 @@ jobs:
           fi
 
   # docs/quality.md §2.3: every fuzz target, one CPU-hour each, from the
-  # corpus in the repository. A crash leaves its input as an artifact and
-  # goes to one open issue per target, kept current like the mutants one.
+  # corpus in the repository. The targets are read from fuzz_targets/, so a
+  # new one is fuzzed without editing this file. A crash leaves its input
+  # as an artifact and goes to one open issue per target, kept current like
+  # the mutants one; so does a job that times out or is cancelled.
+  fuzz-targets:
+    name: List fuzz targets
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: list
+        run: |
+          targets=$(for f in core/love-proto/fuzz/fuzz_targets/*.rs; do basename "$f" .rs; done | jq -Rsc 'split("\n") | map(select(length > 0))')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   fuzz:
     name: Fuzz (${{ matrix.target }})
+    needs: fuzz-targets
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, dht, krpc]
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: rustup toolchain install nightly-2026-12-01 --profile minimal
@@ -123,18 +140,17 @@ jobs:
         with: { tool: "just@1.59.0,cargo-fuzz@0.13.2" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with: { workspaces: core/love-proto/fuzz }
-      - run: just fuzz ${{ matrix.target }} 3600
-      - if: failure()
+      - run: just fuzz "$TARGET" 3600
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: fuzz-${{ matrix.target }}
           path: core/love-proto/fuzz/artifacts/${{ matrix.target }}
           if-no-files-found: ignore
       - name: Report the crash
-        if: failure()
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ matrix.target }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           dir="core/love-proto/fuzz/artifacts/$TARGET"
@@ -146,7 +162,7 @@ jobs:
               echo '```'; ls "$dir"; echo '```'
               echo "Fix the decoder, then add the input to \`core/love-proto/fuzz/corpus/$TARGET\` as a regression seed."
             else
-              echo "No input was saved: the run failed before or outside fuzzing (see the log)."
+              echo "No input was saved: the run failed, timed out or was cancelled before or outside fuzzing (see the log)."
             fi
             echo
             echo "Run: $RUN"
