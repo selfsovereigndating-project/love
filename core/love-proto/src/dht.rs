@@ -133,6 +133,47 @@ fn exempt_v6(ip: Ipv6Addr) -> bool {
     ip.is_unspecified() || ip.is_loopback() || first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80
 }
 
+/// LP-21-R45: whether `ip` is an IPv6 address the network may carry to a
+/// non-global IPv4 address (exempt from the limits, or in `224.0.0.0/3`):
+/// one that embeds such an address in a form a host can recognise, NAT64
+/// (RFC 6052 `64:ff9b::/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`: the
+/// server's address, and the client's with its bits flipped), ISATAP
+/// (interface ID `0:5efe` or `200:5efe`), IPv4-compatible (`::/96`) or
+/// IPv4-translated (`::ffff:0:0/96`); or one under the local-use NAT64
+/// prefix `64:ff9b:1::/48`, which embeds it where each network picks, or
+/// the old site-local `fec0::/10`. A 6rd prefix is the provider's own and
+/// cannot be recognised.
+///
+/// Such an address is not exempt from the diversity limits: anyone with a
+/// global prefix can form one with an ISATAP interface ID.
+#[must_use]
+pub fn leads_to_non_global(ip: IpAddr) -> bool {
+    let IpAddr::V6(v6) = ip else {
+        return false;
+    };
+    let o = v6.octets();
+    let at = |i: usize| {
+        let mut v4 = [0; 4];
+        v4.copy_from_slice(&o[i..i + 4]);
+        Ipv4Addr::from(v4)
+    };
+    let non_global = |v4: Ipv4Addr| exempt_v4(v4) || v4.octets()[0] >= 224;
+    let s = v6.segments();
+    // One address can take several of these forms (a 6to4 or Teredo
+    // address with an ISATAP interface ID): every form it takes is checked.
+    let last = matches!(
+        s,
+        [0x64, 0xff9b, 0, 0, 0, 0, ..]
+            | [0, 0, 0, 0, 0, 0 | 0xffff, ..]
+            | [0, 0, 0, 0, 0xffff, 0, ..]
+            | [_, _, _, _, 0 | 0x200, 0x5efe, ..]
+    ) && non_global(at(12));
+    let six_to_four = s[0] == 0x2002 && non_global(at(2));
+    let teredo = s[..2] == [0x2001, 0]
+        && (non_global(at(4)) || non_global(Ipv4Addr::from(!u32::from(at(12)))));
+    s[..3] == [0x64, 0xff9b, 1] || last || six_to_four || teredo || s[0] & 0xffc0 == 0xfec0
+}
+
 /// Why a DHT message was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -487,6 +528,48 @@ mod tests {
             let ip: Ipv6Addr = global.parse().expect("ip");
             assert!(groups(IpAddr::V6(ip), None).is_some(), "{global}");
         }
+    }
+
+    // spec: LP-21-R45
+    #[test]
+    fn ipv6_addresses_that_lead_to_non_global_ipv4() {
+        for (addr, leads) in [
+            ("64:ff9b::c0a8:101", true),
+            ("64:ff9b::e000:1", true),
+            ("64:ff9b::cb00:7101", false),
+            ("64:ff9b:1::cb00:7101", true),
+            ("2002:c0a8:101::1", true),
+            ("2002:cb00:7101::1", false),
+            ("::c0a8:101", true),
+            ("::cb00:7101", false),
+            ("::ffff:0:c0a8:101", true),
+            ("::ffff:0:cb00:7101", false),
+            ("2001:db8::5efe:c0a8:101", true),
+            ("2001:db8::200:5efe:c0a8:101", true),
+            ("2001:db8::5efe:cb00:7101", false),
+            // Teredo: the server's address, then the client's with every
+            // bit flipped (192.168.1.1 is 3f57:fefe, 203.0.113.1 34ff:8efe).
+            ("2001:0:c0a8:101::3f57:fefe", true),
+            ("2001:0:cb00:7101::3f57:fefe", true),
+            ("2001:0:cb00:7101::34ff:8efe", false),
+            // An address in several forms is checked in each.
+            ("2002:c0a8:101::5efe:cb00:7101", true),
+            ("2002:cb00:7101::5efe:c0a8:101", true),
+            ("2002:cb00:7101::5efe:cb00:7101", false),
+            ("2001:0:c0a8:101:0:5efe:cb00:7101", true),
+            ("2001:0:cb00:7101:0:5efe:c0a8:101", true),
+            ("2001:0:cb00:7101:0:5efe:34ff:8efe", false),
+            ("fec0::1", true),
+            ("fe00::1", false),
+            ("2a01:4f8::1", false),
+        ] {
+            let ip: IpAddr = addr.parse().expect("ip");
+            assert_eq!(leads_to_non_global(ip), leads, "{addr}");
+        }
+        assert!(!leads_to_non_global(IpAddr::from([192, 168, 1, 1])));
+        // Not exempt from the limits: anyone can form an ISATAP one.
+        let isatap: IpAddr = "2001:db8::5efe:c0a8:101".parse().expect("ip");
+        assert!(groups(isatap, None).is_some());
     }
 
     // spec: LP-21-R9

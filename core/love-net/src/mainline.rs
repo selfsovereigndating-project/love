@@ -8,7 +8,7 @@
 
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{IpAddr, SocketAddr},
     time::Duration,
 };
 
@@ -64,51 +64,16 @@ struct Peer {
 
 /// Whether a lookup may send to a node a response listed at `addr`: one
 /// of the client's address family (IPv6 when `ipv6`; an IPv4-mapped IPv6
-/// address is neither), with a port, and, unless `local`, at a globally
-/// routed address that does not lead to a non-global IPv4 one.
+/// address is neither), with a port, and, unless `local`, at an address an
+/// endpoint record could list outside a devnet (LP-21-R33): globally
+/// routed, and not leading to a non-global IPv4 address (LP-21-R45).
 fn followable(addr: SocketAddr, local: bool, ipv6: bool) -> bool {
     let family = match addr.ip() {
         IpAddr::V4(_) => !ipv6,
         IpAddr::V6(v6) => ipv6 && v6.to_ipv4_mapped().is_none(),
     };
     let ip = addr.ip();
-    family && addr.port() != 0 && (local || !(endpoint::non_global(ip) || wraps_non_global(ip)))
-}
-
-/// Whether `ip` is an IPv6 address the network may carry to a non-global
-/// IPv4 address: one that embeds one in a form a host can recognise, NAT64
-/// (RFC 6052 `64:ff9b::/96`), 6to4 (`2002::/16`), Teredo (`2001::/32`:
-/// the server's address, and the client's with its bits flipped), ISATAP
-/// (interface ID `0:5efe` or `200:5efe`), IPv4-compatible (`::/96`) or
-/// IPv4-translated (`::ffff:0:0/96`). The local-use NAT64 prefix
-/// `64:ff9b:1::/48`, which embeds it at a place each network picks, and
-/// the old site-local `fec0::/10` count as such whatever they hold. A 6rd
-/// prefix is the provider's own choice and cannot be recognised.
-fn wraps_non_global(ip: IpAddr) -> bool {
-    let IpAddr::V6(v6) = ip else {
-        return false;
-    };
-    let o = v6.octets();
-    let at = |i: usize| {
-        let mut v4 = [0; 4];
-        v4.copy_from_slice(&o[i..i + 4]);
-        Ipv4Addr::from(v4)
-    };
-    let v4 = |i: usize| endpoint::non_global(at(i).into());
-    let s = v6.segments();
-    // One address can take several of these forms (a 6to4 or Teredo
-    // address with an ISATAP interface ID): every form it takes is checked.
-    let last = matches!(
-        s,
-        [0x64, 0xff9b, 0, 0, 0, 0, ..]
-            | [0, 0, 0, 0, 0, 0 | 0xffff, ..]
-            | [0, 0, 0, 0, 0xffff, 0, ..]
-            | [_, _, _, _, 0 | 0x200, 0x5efe, ..]
-    ) && v4(12);
-    let six_to_four = s[0] == 0x2002 && v4(2);
-    let teredo = s[..2] == [0x2001, 0]
-        && (v4(4) || endpoint::non_global(Ipv4Addr::from(!u32::from(at(12))).into()));
-    s[..3] == [0x64, 0xff9b, 1] || last || six_to_four || teredo || s[0] & 0xffc0 == 0xfec0
+    family && addr.port() != 0 && (local || !endpoint::non_global(ip))
 }
 
 fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {

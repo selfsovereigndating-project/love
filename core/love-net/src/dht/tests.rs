@@ -626,6 +626,36 @@ fn exempt_addresses_are_dialled_only_when_listed_from_one() {
     assert_eq!(l.requests(), vec![lan(2), cand(4)]);
 }
 
+// spec: LP-21-R14, LP-21-R45
+#[test]
+fn addresses_that_lead_to_a_lan_count_as_local() {
+    // 64:ff9b::a00:d is 10.0.0.d through NAT64: a global server cannot
+    // point the lookup at it, a LAN server can, and it is not exempt from
+    // the group limit, so it has a group.
+    let nat64 = |d: u8| Contact {
+        node: at(d),
+        ep: [9; 32],
+        addrs: vec![SocketAddr::new(
+            format!("64:ff9b::a00:{d}").parse().unwrap(),
+            4433,
+        )],
+    };
+    let lan = contact(at(8), [10, 0, 0, 8]);
+    let mut l = Lookup::with(&ME, TARGET, vec![cand(9), lan], &NoAsn, 1, K);
+    l.requests();
+    l.answered(&at(9), vec![nat64(3)], vec![], &NoAsn);
+    assert!(l.requests().is_empty());
+    l.answered(&at(8), vec![nat64(2)], vec![], &NoAsn);
+    assert_eq!(l.requests(), vec![nat64(2)]);
+    // Anyone with a global prefix can form such an address, so a server
+    // asked at one may list neither LAN contacts nor others like it.
+    let mut l = Lookup::with(&ME, TARGET, vec![nat64(7)], &NoAsn, 1, K);
+    assert_eq!(l.requests(), vec![nat64(7)]);
+    let lan = contact(at(1), [10, 0, 0, 1]);
+    l.answered(&at(7), vec![lan, nat64(2), cand(4)], vec![], &NoAsn);
+    assert_eq!(l.requests(), vec![cand(4)]);
+}
+
 // spec: LP-21-R15
 #[test]
 fn failures_and_the_group_limit_shape_each_path() {
