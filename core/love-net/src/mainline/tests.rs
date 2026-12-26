@@ -268,6 +268,29 @@ fn only_nodes_with_a_port_and_a_global_address_are_followed() {
     assert!(!followable("[2a01:4f8::1]:0".parse().unwrap(), true, true));
     assert!(!followable(global6, true, false));
     assert!(!followable(global, true, true));
+    // An IPv4-mapped address is neither family's: it would take the IPv6
+    // client into the IPv4 DHT.
+    let mapped: SocketAddr = "[::ffff:203.0.113.1]:6881".parse().unwrap();
+    assert!(!followable(mapped, true, true));
+    assert!(!followable(mapped, true, false));
+    // IPv6 addresses that lead to an IPv4 one are followed only when that
+    // one is global; the local-use NAT64 prefix and site-local never are.
+    for (addr, global) in [
+        ("64:ff9b::c0a8:101", false),
+        ("64:ff9b::cb00:7101", true),
+        ("64:ff9b:1::cb00:7101", false),
+        ("2002:c0a8:101::1", false),
+        ("2002:cb00:7101::1", true),
+        ("::c0a8:101", false),
+        ("::cb00:7101", true),
+        ("fec0::1", false),
+        ("fe00::1", true),
+    ] {
+        let addr = SocketAddr::new(addr.parse().unwrap(), 6881);
+        assert_eq!(followable(addr, false, true), global, "{addr}");
+        assert!(followable(addr, true, true), "{addr}");
+    }
+    assert!(!wraps_non_global(IpAddr::from([192, 168, 1, 1])));
 }
 
 #[test]

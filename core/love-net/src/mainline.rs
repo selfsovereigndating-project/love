@@ -6,7 +6,11 @@
 //! The items themselves, their checks and their signatures are in
 //! [`love_proto::endpoint::mainline`].
 
-use std::{io, net::SocketAddr, time::Duration};
+use std::{
+    io,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    time::Duration,
+};
 
 pub use love_proto::endpoint::mainline::{Copy, Item};
 use love_proto::{
@@ -59,10 +63,37 @@ struct Peer {
 }
 
 /// Whether a lookup may send to a node a response listed at `addr`: one
-/// of the client's address family (IPv6 when `ipv6`), with a port, and,
-/// unless `local`, at a globally routed address.
+/// of the client's address family (IPv6 when `ipv6`; an IPv4-mapped IPv6
+/// address is neither), with a port, and, unless `local`, at a globally
+/// routed address that does not lead to a non-global IPv4 one.
 fn followable(addr: SocketAddr, local: bool, ipv6: bool) -> bool {
-    addr.is_ipv6() == ipv6 && addr.port() != 0 && (local || !endpoint::non_global(addr.ip()))
+    let family = match addr.ip() {
+        IpAddr::V4(_) => !ipv6,
+        IpAddr::V6(v6) => ipv6 && v6.to_ipv4_mapped().is_none(),
+    };
+    let ip = addr.ip();
+    family && addr.port() != 0 && (local || !(endpoint::non_global(ip) || wraps_non_global(ip)))
+}
+
+/// Whether `ip` is an IPv6 address the network may carry to a non-global
+/// IPv4 address: a NAT64 (RFC 6052 `64:ff9b::/96`), 6to4 (`2002::/16`) or
+/// IPv4-compatible (`::/96`) address that embeds one. The local-use NAT64
+/// prefix `64:ff9b:1::/48`, which embeds it at a place each network picks,
+/// and the old site-local `fec0::/10` count as such whatever they hold.
+fn wraps_non_global(ip: IpAddr) -> bool {
+    let IpAddr::V6(v6) = ip else {
+        return false;
+    };
+    let o = v6.octets();
+    let v4 = |at: usize| {
+        endpoint::non_global(Ipv4Addr::new(o[at], o[at + 1], o[at + 2], o[at + 3]).into())
+    };
+    match v6.segments() {
+        [0x64, 0xff9b, 1, ..] => true,
+        [0x64, 0xff9b, 0, 0, 0, 0, ..] | [0, 0, 0, 0, 0, 0, ..] => v4(12),
+        [0x2002, ..] => v4(2),
+        [first, ..] => first & 0xffc0 == 0xfec0,
+    }
 }
 
 fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
