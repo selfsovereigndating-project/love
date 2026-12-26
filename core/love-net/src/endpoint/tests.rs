@@ -163,16 +163,22 @@ fn a_publisher_started_again_signs_above_every_record_before() -> Test {
     let restarted = sign(&mut again)?;
     assert!(restarted > SEQ + 2);
     // After the clock steps back, a node that kept its last seq stays
-    // above it.
+    // above it...
     set_clock(MS - 60_000);
     let mut resumed = Publisher::with_clock(Mode::Client, false, clock).resume(restarted);
     assert_eq!(resumed.last(), Some(restarted));
     assert_eq!(sign(&mut resumed)?, restarted + 1);
-    // A stored value no publisher signs is corrupt: it is ignored.
+    // ...and counts from the whole seconds of `now`, not the system clock.
+    let mut later = Publisher::with_clock(Mode::Client, false, clock).resume(restarted);
+    let mut at = |now: u64| check(&later.sign(&a, &relays_only(&a), now)?, &NET, false, now);
+    assert_eq!(at(NOW + 7)?.seq, (NOW + 7) * 1000 * SEQ_PER_MS);
+    assert_eq!(at(NOW + 7)?.seq, (NOW + 7) * 1000 * SEQ_PER_MS + 1);
+    // A stored value at or above i64::MAX is corrupt: it is ignored.
     set_clock(MS);
-    let at_most = Publisher::with_clock(Mode::Client, false, clock).resume(u64::MAX >> 1);
-    assert_eq!(at_most.last(), Some(u64::MAX >> 1));
-    let mut corrupt = Publisher::with_clock(Mode::Client, false, clock).resume((u64::MAX >> 1) + 1);
+    let top = (u64::MAX >> 1) - 1;
+    let mut highest = Publisher::with_clock(Mode::Client, false, clock).resume(top);
+    assert_eq!(sign(&mut highest)?, u64::MAX >> 1);
+    let mut corrupt = Publisher::with_clock(Mode::Client, false, clock).resume(u64::MAX >> 1);
     assert_eq!(corrupt.last(), None);
     assert_eq!(sign(&mut corrupt)?, SEQ);
     // The real clock counts milliseconds since the epoch.

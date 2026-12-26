@@ -77,16 +77,25 @@ fn millis() -> u64 {
 /// increasing (LP-21-R35, R36). Keep one per node key for as long as the
 /// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
 ///
-/// A `seq` is the clock in milliseconds times [`SEQ_PER_MS`], or the last
-/// one plus one when that is higher, so a publisher started again at least
-/// a millisecond later signs above every record before. A clock that steps
-/// back can break that: a node that keeps [`Publisher::last`] across
-/// restarts and hands it to [`Publisher::resume`] stays above it anyway.
+/// A `seq` is a time in milliseconds times [`SEQ_PER_MS`], or the last one
+/// plus one when that is higher (LP-21-R36). A new publisher knows nothing
+/// of the records signed before it, so it reads the system clock to the
+/// millisecond: started again at least a millisecond later, it signs above
+/// every one of them, unless the clock stepped back. That `seq` shows the
+/// clock to the millisecond, a weak fingerprint (LP-21 §6), and comes from
+/// the system clock even when the DHT's clock differs, since the latter
+/// counts only seconds.
+///
+/// A node that keeps [`Publisher::last`] across restarts and hands it to
+/// [`Publisher::resume`] avoids both: a resumed publisher stays above that
+/// `seq` whatever the clock does, and counts from the `now` it is given,
+/// in whole seconds, the clock that sets `exp`.
 #[derive(Debug)]
 pub struct Publisher {
     mode: Mode,
     devnet: bool,
     last: Option<u64>,
+    resumed: bool,
     clock: fn() -> u64,
 }
 
@@ -106,32 +115,43 @@ impl Publisher {
             mode,
             devnet,
             last: None,
+            resumed: false,
             clock,
         }
     }
 
     /// This publisher, signing above `last`, the highest `seq` the node
-    /// signed before it restarted (LP-21-R35). A `last` above `i64::MAX`,
-    /// which no copy on Mainline may carry (LP-21-R40) and no publisher
-    /// signs, can only be corrupt and is ignored, so that `seq` neither
-    /// sticks at `u64::MAX` nor stops Mainline copies.
+    /// signed before it restarted (LP-21-R35), and counting from the `now`
+    /// it is given. `last` must be the `seq` of the last record signed, so
+    /// the node stores [`Publisher::last`] after each [`Publisher::sign`]
+    /// and before it puts the record anywhere.
+    ///
+    /// A `last` of `i64::MAX` or more can only be corrupt: no publisher
+    /// signs one, and the next `seq` would not fit in a Mainline copy
+    /// (LP-21-R40). It is ignored, and the publisher stays a new one.
     #[must_use]
     pub const fn resume(mut self, last: u64) -> Self {
-        if last <= u64::MAX >> 1 {
+        if last < u64::MAX >> 1 {
             self.last = Some(last);
+            self.resumed = true;
         }
         self
     }
 
     /// The highest `seq` this publisher has signed (or resumed from), for
-    /// the node to keep across restarts.
+    /// the node to keep across restarts (see [`Publisher::resume`]).
     #[must_use]
     pub const fn last(&self) -> Option<u64> {
         self.last
     }
 
-    fn next_seq(&self) -> u64 {
-        endpoint::next_seq(self.last, (self.clock)().saturating_mul(SEQ_PER_MS))
+    fn next_seq(&self, now: u64) -> u64 {
+        let ms = if self.resumed {
+            now.saturating_mul(1000)
+        } else {
+            (self.clock)()
+        };
+        endpoint::next_seq(self.last, ms.saturating_mul(SEQ_PER_MS))
     }
 
     /// The record of `node` listing `reach`, signed at `now` and expiring
@@ -150,7 +170,7 @@ impl Publisher {
         if self.mode == Mode::Client && reach.direct() {
             return Err(EndpointError::Invalid);
         }
-        let seq = self.next_seq();
+        let seq = self.next_seq(now);
         let record = endpoint::sign(
             &node.signing,
             &node.net,
@@ -197,7 +217,7 @@ impl Publisher {
         if self.mode == Mode::Client {
             return Err(EndpointError::Invalid);
         }
-        let seq = self.next_seq();
+        let seq = self.next_seq(now);
         let key = ed25519::SigningKey::from_seed(&Zeroizing::new(node.secret.to_bytes()));
         let item = mainline::sign(
             &key,
@@ -315,3 +335,16 @@ impl<C: ClassicalSigner> Listener<'_, C> {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod browser_tests {
+    use wasm_bindgen_test::wasm_bindgen_test;
+
+    // spec: LP-21-R35
+    #[wasm_bindgen_test]
+    fn the_browser_clock_counts_milliseconds() {
+        // Between 2023 and 2286.
+        let ms = super::millis();
+        assert!(ms > 1_700_000_000_000 && ms < 10_000_000_000_000, "{ms}");
+    }
+}
