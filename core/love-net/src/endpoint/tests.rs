@@ -130,10 +130,10 @@ fn a_client_publishes_only_relays_and_seq_increases() -> Test {
         assert_eq!((record.node, record.exp), (a.id(), now + TTL));
         seqs.push(record.seq);
     }
-    // Only the first reads the millisecond clock; later ones count from
-    // `now` in seconds.
-    assert_eq!(seqs, [SEQ, SEQ + 1, SEQ + 2, SEQ + 5000 * SEQ_PER_MS]);
-    assert_eq!(client.last(), Some(SEQ + 5000 * SEQ_PER_MS));
+    // Later ones count from `now` in seconds, or from the clock when it is
+    // earlier, as here.
+    assert_eq!(seqs, [SEQ, SEQ + 1, SEQ + 2, SEQ + 5 * SEQ_PER_MS]);
+    assert_eq!(client.last(), Some(SEQ + 5 * SEQ_PER_MS));
     // A refused record does not use up a seq.
     set_clock(MS);
     let mut server = Publisher::with_clock(Mode::Server, false, clock);
@@ -171,6 +171,7 @@ fn a_publisher_started_again_signs_above_every_record_before() -> Test {
     assert_eq!(resumed.last(), Some(restarted));
     assert_eq!(sign(&mut resumed)?, restarted + 1);
     // ...and counts from the whole seconds of `now`, not the system clock.
+    set_clock(MS + 10_000);
     let mut later = Publisher::with_clock(Mode::Client, false, clock).resume(restarted);
     let mut at = |now: u64| check(&later.sign(&a, &relays_only(&a), now)?, &NET, false, now);
     assert_eq!(at(NOW + 7)?.seq, (NOW + 7) * 1000 * SEQ_PER_MS);
@@ -183,6 +184,23 @@ fn a_publisher_started_again_signs_above_every_record_before() -> Test {
     let mut corrupt = Publisher::with_clock(Mode::Client, false, clock).resume(u64::MAX >> 1);
     assert_eq!(corrupt.last(), None);
     assert_eq!(sign(&mut corrupt)?, SEQ);
+    // A `now` ahead of the system clock cannot push seq past it, so a
+    // restart a millisecond later still lands above.
+    set_clock(MS);
+    let mut ahead = Publisher::with_clock(Mode::Client, false, clock);
+    let fast = |p: &mut Publisher| -> Result<u64, Box<dyn std::error::Error>> {
+        Ok(check(
+            &p.sign(&a, &relays_only(&a), NOW + 10)?,
+            &NET,
+            false,
+            NOW + 10,
+        )?
+        .seq)
+    };
+    assert_eq!([fast(&mut ahead)?, fast(&mut ahead)?], [SEQ, SEQ + 1]);
+    set_clock(MS + 1);
+    let mut after = Publisher::with_clock(Mode::Client, false, clock);
+    assert!(fast(&mut after)? > SEQ + 1);
     // A clock that cannot be read gives 0: the first seq counts from `now`.
     set_clock(0);
     let mut unread = Publisher::with_clock(Mode::Client, false, clock);

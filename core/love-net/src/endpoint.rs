@@ -80,13 +80,14 @@ pub(crate) fn millis() -> u64 {
 /// A `seq` is a time in milliseconds times [`SEQ_PER_MS`], or the last one
 /// plus one when that is higher (LP-21-R36). A publisher that has signed
 /// nothing knows nothing of the records signed before it, so its first
-/// `seq` reads the system clock to the millisecond (or `now`, when that is
-/// later or the clock cannot be read): started again at least a
-/// millisecond later, it lands above every one of them, unless the clock
-/// stepped back. Every later `seq` counts from `now`, in whole seconds,
-/// the clock that sets `exp`; since `now` is never ahead of the system
-/// clock, that keeps the same guarantee while only the first record shows
-/// the clock to the millisecond, a weak fingerprint (LP-21 §6).
+/// `seq` reads the system clock to the millisecond (or `now`, if the clock
+/// cannot be read): started again at least a millisecond later, it lands
+/// above every one of them, unless the clock stepped back. Every later
+/// `seq` counts from `now` in whole seconds, the clock that sets `exp`, or
+/// from the system clock when that is earlier, so no `seq` runs ahead of
+/// the system clock whatever clock `now` comes from, and only the first
+/// record shows the clock to the millisecond, a weak fingerprint (LP-21
+/// §6).
 ///
 /// A node that keeps [`Publisher::last`] across restarts and hands it to
 /// [`Publisher::resume`] stays above it whatever the clock does, and shows
@@ -143,10 +144,12 @@ impl Publisher {
     }
 
     fn next_seq(&self, now: u64) -> u64 {
-        let seconds = now.saturating_mul(1000);
-        let ms = match self.last {
-            Some(_) => seconds,
-            None => (self.clock)().max(seconds),
+        let (clock, seconds) = ((self.clock)(), now.saturating_mul(1000));
+        let ms = match (self.last, clock) {
+            (Some(_), _) => seconds.min(clock),
+            // The clock cannot be read.
+            (None, 0) => seconds,
+            (None, _) => clock,
         };
         endpoint::next_seq(self.last, ms.saturating_mul(SEQ_PER_MS))
     }
