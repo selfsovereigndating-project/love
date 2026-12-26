@@ -84,6 +84,15 @@ mutants base="origin/main":
 mutants-all:
     cargo mutants --config mutants.toml --workspace
 
+# Fuzz one target of core/love-proto/fuzz (decode, dht or krpc) from its
+# corpus for `seconds` of one CPU (docs/quality.md §2.3: nightly, at least
+# one CPU-hour per target). Debug assertions and overflow checks are on, so
+# integer overflow in a decoder is a crash too. A crash, a hang or running
+# out of memory fails the recipe and leaves the input in
+# core/love-proto/fuzz/artifacts/<target>.
+fuzz target seconds="3600":
+    cd core/love-proto && cargo +{{nightly}} fuzz run --debug-assertions {{target}} fuzz/corpus/{{target}} -- -max_total_time={{seconds}} -timeout=10 -rss_limit_mb=2048
+
 # The app's bridge (app/rust), the simulator nodes (sim/node, sim/dht) and
 # the NAT-lab peer (sim/natlab/peer) are workspaces of their own and are
 # checked too.
