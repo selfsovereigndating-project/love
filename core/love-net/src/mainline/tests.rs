@@ -604,7 +604,7 @@ async fn each_lookup_uses_a_fresh_node_id() {
     let log = Arc::clone(&seen);
     let (node, _, task) = responder(Box::new(move |query| {
         let id: [u8; 20] = query.get(b"a").unwrap().fixed(b"id").unwrap();
-        log.lock().unwrap().push(id);
+        log.lock().unwrap().push((id, tid_of(query)));
         let r = dict([(b"id", bytes(&[9; 20])), (b"token", bytes(b"tok"))]);
         vec![(false, response(&tid_of(query), r))]
     }))
@@ -624,11 +624,21 @@ async fn each_lookup_uses_a_fresh_node_id() {
     .unwrap();
     // A put's lookup and its writes share one ID.
     assert_eq!(ml.put(&NET, &item).await, 1);
-    let seen = seen.lock().unwrap().clone();
-    assert_eq!(seen.len(), 4);
-    assert_ne!(seen[0], seen[1]);
-    assert_ne!(seen[1], seen[2]);
-    assert_eq!(seen[2], seen[3]);
+    // Lookup n uses the ID SHA-1(secret || n), and its transaction IDs
+    // count on from SHA-1(secret || n || "t"), not from the last lookup's,
+    // so neither links the lookups. A put's writes share its lookup's ID.
+    let fresh = |n: u64, query: u16| {
+        let mut input = ml.secret.to_vec();
+        input.extend_from_slice(&n.to_be_bytes());
+        let id = hash::sha1(&input);
+        input.push(b't');
+        let start = hash::sha1(&input);
+        let tid = u16::from_be_bytes([start[0], start[1]]).wrapping_add(query);
+        (id, tid.to_be_bytes().to_vec())
+    };
+    let want = [fresh(1, 1), fresh(2, 1), fresh(3, 1), fresh(3, 2)];
+    assert_eq!(*seen.lock().unwrap(), want);
+    assert_ne!(want[0].0, want[1].0);
     // The secret behind the IDs links them, so the client never prints it.
     let shown = format!("{ml:?}");
     assert!(shown.starts_with("Mainline {") && shown.contains("lookups: 3"));

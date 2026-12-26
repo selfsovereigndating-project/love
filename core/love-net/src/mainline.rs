@@ -69,14 +69,17 @@ fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
     std::array::from_fn(|i| a[i] ^ b[i])
 }
 
-/// A read-only Mainline client on one UDP socket.
+/// A read-only Mainline client on one UDP socket. Each lookup gets its own
+/// node ID and transaction IDs, but the socket's source port stays: a host
+/// that moves between networks without NAT should bind a new client.
 pub struct Mainline {
     socket: UdpSocket,
     bootstrap: Vec<SocketAddr>,
     local: bool,
     timeout: Duration,
-    /// Seeds a fresh node ID for each lookup. Whoever learns it can link
-    /// the lookups, so it is wiped on drop and never printed.
+    /// Seeds a fresh node ID and transaction ID for each lookup. Whoever
+    /// learns it can link the lookups, so it is wiped on drop and never
+    /// printed.
     secret: Zeroizing<[u8; 32]>,
     lookups: u64,
     tid: u16,
@@ -104,11 +107,11 @@ impl Mainline {
     /// # Errors
     /// When the system RNG fails or the socket cannot be bound.
     pub async fn bind(bind: SocketAddr, bootstrap: &[&str], local: bool) -> io::Result<Self> {
-        let mut random = Zeroizing::new([0; 34]);
+        let mut secret = Zeroizing::new([0; 32]);
         // Without randomness the node IDs and transaction IDs would be
         // predictable, which helps an off-path attacker steer lookups.
         let rng =
-            love_crypto::random::fill(&mut *random).or(Err(io::Error::from(io::ErrorKind::Other)));
+            love_crypto::random::fill(&mut *secret).or(Err(io::Error::from(io::ErrorKind::Other)));
         let socket = rng.and(UdpSocket::bind(bind).await)?;
         let mut addrs = Vec::new();
         for host in bootstrap {
@@ -116,8 +119,6 @@ impl Mainline {
                 addrs.extend(found.filter(SocketAddr::is_ipv4));
             }
         }
-        let mut secret = Zeroizing::new([0; 32]);
-        secret.copy_from_slice(&random[..32]);
         Ok(Self {
             socket,
             bootstrap: addrs,
@@ -125,7 +126,7 @@ impl Mainline {
             timeout: TIMEOUT,
             secret,
             lookups: 0,
-            tid: u16::from_be_bytes([random[32], random[33]]),
+            tid: 0,
         })
     }
 
@@ -176,15 +177,21 @@ impl Mainline {
         replies
     }
 
-    /// A node ID for the next lookup: a read-only node is never stored, so
-    /// each lookup can use its own, and Mainline nodes cannot link one
-    /// client's lookups, as it moves between networks, by its ID.
+    /// A node ID for the next lookup, and a fresh start for its
+    /// transaction IDs: a read-only node is never stored, so each lookup
+    /// can use its own, and Mainline nodes cannot link one client's
+    /// lookups, as it moves between networks, by its ID or by transaction
+    /// IDs that follow on from the last lookup's.
     fn fresh_id(&mut self) -> [u8; 20] {
         self.lookups += 1;
-        let mut seed = Zeroizing::new(Vec::with_capacity(40));
+        let mut seed = Zeroizing::new(Vec::with_capacity(41));
         seed.extend_from_slice(&*self.secret);
         seed.extend_from_slice(&self.lookups.to_be_bytes());
-        love_crypto::hash::sha1(&seed)
+        let id = love_crypto::hash::sha1(&seed);
+        seed.push(b't');
+        let tid = love_crypto::hash::sha1(&seed);
+        self.tid = u16::from_be_bytes([tid[0], tid[1]]);
+        id
     }
 
     /// Looks up `target` (BEP 44 `get`) with a fresh node ID: at most
