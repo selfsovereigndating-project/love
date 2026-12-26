@@ -1,0 +1,1 @@
+The Mainline client's bencode and KRPC codec moved from `love-net` to `love-proto::endpoint::mainline::krpc`, where the new `krpc` fuzz target (with a seed corpus of queries, responses and an error) checks that the decoder never panics, that whatever it accepts encodes back to the same bytes, and that reading a response never panics.

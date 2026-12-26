@@ -6,12 +6,11 @@
 //! The items themselves, their checks and their signatures are in
 //! [`love_proto::endpoint::mainline`].
 
-mod krpc;
-
 use std::{io, net::SocketAddr, time::Duration};
 
 pub use love_proto::endpoint::mainline::{Copy, Item};
 use love_proto::{
+    endpoint::mainline::krpc,
     endpoint::{self, mainline},
     records::NetworkId,
 };
