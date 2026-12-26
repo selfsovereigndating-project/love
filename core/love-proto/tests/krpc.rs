@@ -2,7 +2,10 @@
 //! (BEP 3), the read-only queries of BEP 43 and BEP 44, and the parts of a
 //! response the client reads.
 
-use std::{collections::BTreeMap, net::SocketAddr};
+use std::{
+    collections::BTreeMap,
+    net::{IpAddr, SocketAddr},
+};
 
 use love_proto::endpoint::mainline::{
     Item,
@@ -22,15 +25,16 @@ fn response(tid: &[u8], r: Value) -> Vec<u8> {
     krpc::encode(&dict([(b"r", r), (b"t", bytes(tid)), (b"y", bytes(b"r"))]))
 }
 
-/// The compact IPv4 form of `node` (BEP 5).
+/// The compact form of `node`: 26 bytes for IPv4 (BEP 5), 38 for IPv6
+/// (BEP 32).
 #[cfg(test)]
 fn compact((id, addr): Node) -> Vec<u8> {
-    let SocketAddr::V4(v4) = addr else {
-        unreachable!("the test node is IPv4")
-    };
     let mut out = id.to_vec();
-    out.extend_from_slice(&v4.ip().octets());
-    out.extend_from_slice(&v4.port().to_be_bytes());
+    match addr.ip() {
+        IpAddr::V4(ip) => out.extend_from_slice(&ip.octets()),
+        IpAddr::V6(ip) => out.extend_from_slice(&ip.octets()),
+    }
+    out.extend_from_slice(&addr.port().to_be_bytes());
     out
 }
 
@@ -50,7 +54,10 @@ fn bencode_round_trips_in_canonical_form() {
     assert_eq!(krpc::decode(b"le"), Some(Value::List(Vec::new())));
     assert_eq!(krpc::decode(b"de"), Some(Value::Dict(BTreeMap::new())));
     // Four levels of lists or dictionaries (KRPC needs three), not five.
-    assert_eq!((krpc::MAX_DEPTH, krpc::NODE_LEN), (4, 26));
+    assert_eq!(
+        (krpc::MAX_DEPTH, krpc::NODE_LEN, krpc::NODE6_LEN),
+        (4, 26, 38)
+    );
     assert!(krpc::decode(b"lllleeee").is_some());
     assert_eq!(krpc::decode(b"llllleeeee"), None);
     assert!(krpc::decode(b"d1:ad1:ad1:aleeee").is_some());
@@ -136,10 +143,14 @@ fn replies_are_matched_and_read() {
     let node: Node = ([5; 20], SocketAddr::from(([203, 0, 113, 7], 6881)));
     let mut nodes = compact(node);
     nodes.extend_from_slice(&[9; 25]);
+    let ipv6_node: Node = ([6; 20], "[2001:db8::7]:6882".parse().unwrap());
+    let mut ipv6_nodes = compact(ipv6_node);
+    ipv6_nodes.extend_from_slice(&[9; 37]);
     let r = dict([
         (b"id", bytes(&[1; 20])),
         (b"k", bytes(&[3; 32])),
         (b"nodes", bytes(&nodes)),
+        (b"nodes6", bytes(&ipv6_nodes)),
         (b"seq", Value::Int(4)),
         (b"sig", bytes(&[4; 64])),
         (b"token", bytes(b"tok")),
@@ -149,8 +160,9 @@ fn replies_are_matched_and_read() {
     let reply = krpc::reply(&message, *b"aa").unwrap();
     assert_eq!(reply.id, [1; 20]);
     assert_eq!(reply.token, Some(b"tok".to_vec()));
-    // A trailing partial entry is dropped.
-    assert_eq!(reply.nodes, [node]);
+    // IPv4 nodes, then IPv6 ones (BEP 32); a trailing partial entry is
+    // dropped.
+    assert_eq!(reply.nodes, [node, ipv6_node]);
     assert_eq!(
         reply.item,
         Some(Item {
@@ -220,8 +232,8 @@ fn replies_are_matched_and_read() {
     }
 }
 
-/// Seeds for the `krpc` fuzz target: both queries, a full response, a bare
-/// one and an error. Written when `LOVE_WRITE_CORPUS` is set; otherwise
+/// Seeds for the `krpc` fuzz target: both queries, a full response, one
+/// with IPv6 nodes, a bare one and an error. Written when `LOVE_WRITE_CORPUS` is set; otherwise
 /// checked to be current.
 #[test]
 fn fuzz_corpus_holds_every_sample() {
@@ -256,6 +268,19 @@ fn fuzz_corpus_holds_every_sample() {
         ("get", krpc::get(*b"aa", &[1; 20], &[2; 20])),
         ("put", krpc::put(*b"aa", &[1; 20], b"tok", b"salt", &item)),
         ("response-full", response(b"aa", full)),
+        (
+            "response-nodes6",
+            response(
+                b"aa",
+                dict([
+                    (b"id", bytes(&[1; 20])),
+                    (
+                        b"nodes6",
+                        bytes(&compact(([7; 20], "[2001:db8::1]:6881".parse().unwrap()))),
+                    ),
+                ]),
+            ),
+        ),
         (
             "response-bare",
             response(b"aa", dict([(b"id", bytes(&[1; 20]))])),

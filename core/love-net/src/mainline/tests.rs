@@ -3,7 +3,7 @@
 
 use std::{
     collections::{BTreeMap, HashMap},
-    net::Ipv4Addr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -41,16 +41,17 @@ fn response(tid: &[u8], r: Value) -> Vec<u8> {
     krpc::encode(&dict([(b"r", r), (b"t", bytes(tid)), (b"y", bytes(b"r"))]))
 }
 
-/// The compact IPv4 form of `nodes` (BEP 5).
+/// The compact form of `nodes`: 26 bytes per IPv4 node (BEP 5), 38 per
+/// IPv6 node (BEP 32).
 fn compact(nodes: &[Node]) -> Vec<u8> {
     let mut out = Vec::new();
     for (id, addr) in nodes {
-        let SocketAddr::V4(v4) = addr else {
-            unreachable!("loopback nodes are IPv4")
-        };
         out.extend_from_slice(id);
-        out.extend_from_slice(&v4.ip().octets());
-        out.extend_from_slice(&v4.port().to_be_bytes());
+        match addr.ip() {
+            IpAddr::V4(ip) => out.extend_from_slice(&ip.octets()),
+            IpAddr::V6(ip) => out.extend_from_slice(&ip.octets()),
+        }
+        out.extend_from_slice(&addr.port().to_be_bytes());
     }
     out
 }
@@ -60,8 +61,8 @@ fn token(from: SocketAddr) -> Vec<u8> {
     hash::sha1(from.to_string().as_bytes())[..8].to_vec()
 }
 
-/// A local Mainline testnet: nodes on loopback that all know each other
-/// and store BEP 44 items as a Mainline node does.
+/// A local Mainline testnet: nodes on one loopback address that all know
+/// each other and store BEP 44 items as a Mainline node does.
 pub(crate) struct Testnet {
     pub(crate) addrs: Vec<SocketAddr>,
     stores: Vec<Store>,
@@ -70,9 +71,14 @@ pub(crate) struct Testnet {
 
 impl Testnet {
     pub(crate) async fn new(n: usize) -> Self {
+        Self::on(Ipv4Addr::LOCALHOST.into(), n).await
+    }
+
+    /// A testnet of `n` nodes on `ip`.
+    pub(crate) async fn on(ip: IpAddr, n: usize) -> Self {
         let mut sockets = Vec::new();
         for _ in 0..n {
-            sockets.push(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap());
+            sockets.push(UdpSocket::bind((ip, 0)).await.unwrap());
         }
         let addrs: Vec<SocketAddr> = sockets.iter().map(|s| s.local_addr().unwrap()).collect();
         let peers: Vec<Node> = addrs
@@ -139,9 +145,11 @@ fn answer(
         let mut closest = peers.to_vec();
         closest.sort_by_key(|(p, _)| distance(p, &target));
         closest.truncate(K);
+        // Nodes of the query's address family, as BEP 32 says.
+        let key = if from.is_ipv6() { "nodes6" } else { "nodes" };
         let mut r = BTreeMap::from([
             (b"id".to_vec(), bytes(id)),
-            (b"nodes".to_vec(), bytes(&compact(&closest))),
+            (key.as_bytes().to_vec(), bytes(&compact(&closest))),
             (b"token".to_vec(), bytes(&token(from))),
         ]);
         if let Some(item) = store.lock().unwrap().get(&target) {
@@ -188,8 +196,16 @@ fn put(args: &Value, store: &Store, from: SocketAddr) -> Result<(), i64> {
 /// A node that answers each query with what `answer` makes of it, sending
 /// each datagram flagged `true` from a second socket; it counts queries.
 async fn responder(answer: Answer) -> (SocketAddr, Arc<AtomicUsize>, JoinHandle<()>) {
-    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-    let side = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    responder_on(Ipv4Addr::LOCALHOST.into(), answer).await
+}
+
+/// A [`responder`] on `ip`.
+async fn responder_on(
+    ip: IpAddr,
+    answer: Answer,
+) -> (SocketAddr, Arc<AtomicUsize>, JoinHandle<()>) {
+    let socket = UdpSocket::bind((ip, 0)).await.unwrap();
+    let side = UdpSocket::bind((ip, 0)).await.unwrap();
     let addr = socket.local_addr().unwrap();
     let count = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&count);
@@ -212,7 +228,11 @@ fn tid_of(query: &Value) -> Vec<u8> {
 }
 
 async fn client(bootstrap: &[&str], local: bool) -> Mainline {
-    Mainline::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), bootstrap, local)
+    client_on(Ipv4Addr::LOCALHOST.into(), bootstrap, local).await
+}
+
+async fn client_on(ip: IpAddr, bootstrap: &[&str], local: bool) -> Mainline {
+    Mainline::bind(SocketAddr::new(ip, 0), bootstrap, local)
         .await
         .unwrap()
         .with_timeout(QUICK)
@@ -230,10 +250,64 @@ fn server_reach() -> Reach {
 fn only_nodes_with_a_port_and_a_global_address_are_followed() {
     let global = SocketAddr::from(([203, 0, 113, 1], 6881));
     let lan = SocketAddr::from(([192, 168, 1, 1], 6881));
-    assert!(followable(global, false));
-    assert!(!followable(lan, false));
-    assert!(followable(lan, true));
-    assert!(!followable(SocketAddr::from(([203, 0, 113, 1], 0)), true));
+    assert!(followable(global, false, false));
+    assert!(!followable(lan, false, false));
+    assert!(followable(lan, true, false));
+    assert!(!followable(
+        SocketAddr::from(([203, 0, 113, 1], 0)),
+        true,
+        false
+    ));
+    // BEP 32: an IPv6 client follows IPv6 nodes, under the same rules, and
+    // neither family follows the other's.
+    let global6: SocketAddr = "[2a01:4f8::1]:6881".parse().unwrap();
+    let ula: SocketAddr = "[fd00::1]:6881".parse().unwrap();
+    assert!(followable(global6, false, true));
+    assert!(!followable(ula, false, true));
+    assert!(followable(ula, true, true));
+    assert!(!followable("[2a01:4f8::1]:0".parse().unwrap(), true, true));
+    assert!(!followable(global6, true, false));
+    assert!(!followable(global, true, true));
+    // An IPv4-mapped address is neither family's: it would take the IPv6
+    // client into the IPv4 DHT.
+    let mapped: SocketAddr = "[::ffff:203.0.113.1]:6881".parse().unwrap();
+    assert!(!followable(mapped, true, true));
+    assert!(!followable(mapped, true, false));
+    // IPv6 addresses that lead to an IPv4 one are followed only when that
+    // one is global; the local-use NAT64 prefix and site-local never are.
+    for (addr, global) in [
+        ("64:ff9b::c0a8:101", false),
+        ("64:ff9b::cb00:7101", true),
+        ("64:ff9b:1::cb00:7101", false),
+        ("2002:c0a8:101::1", false),
+        ("2002:cb00:7101::1", true),
+        ("::c0a8:101", false),
+        ("::cb00:7101", true),
+        ("::ffff:0:c0a8:101", false),
+        ("::ffff:0:cb00:7101", true),
+        ("2001:db8::5efe:c0a8:101", false),
+        ("2001:db8::200:5efe:c0a8:101", false),
+        ("2001:db8::5efe:cb00:7101", true),
+        // Teredo: the server's address, then the client's with every bit
+        // flipped (192.168.1.1 is 3f57:fefe, 203.0.113.1 is 34ff:8efe).
+        ("2001:0:c0a8:101::3f57:fefe", false),
+        ("2001:0:cb00:7101::3f57:fefe", false),
+        ("2001:0:cb00:7101::34ff:8efe", true),
+        // An address in several forms is checked in each.
+        ("2002:c0a8:101::5efe:cb00:7101", false),
+        ("2002:cb00:7101::5efe:c0a8:101", false),
+        ("2002:cb00:7101::5efe:cb00:7101", true),
+        ("2001:0:c0a8:101:0:5efe:cb00:7101", false),
+        ("2001:0:cb00:7101:0:5efe:c0a8:101", false),
+        ("2001:0:cb00:7101:0:5efe:34ff:8efe", true),
+        ("fec0::1", false),
+        ("fe00::1", true),
+    ] {
+        let addr = SocketAddr::new(addr.parse().unwrap(), 6881);
+        assert_eq!(followable(addr, false, true), global, "{addr}");
+        assert!(followable(addr, true, true), "{addr}");
+    }
+    assert!(!wraps_non_global(IpAddr::from([192, 168, 1, 1])));
 }
 
 #[test]
@@ -246,18 +320,23 @@ fn the_constants_are_pinned() {
 }
 
 #[tokio::test]
-async fn a_client_starts_from_the_ipv4_routers_it_resolves() {
-    let ml = Mainline::bind(
-        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
-        &["127.0.0.1:6881", "[::1]:6881", "not an address"],
-        false,
-    )
-    .await
-    .unwrap();
+async fn a_client_starts_from_the_routers_of_its_address_family() {
+    let routers = ["127.0.0.1:6881", "[::1]:6881", "not an address"];
+    let ml = Mainline::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), &routers, false)
+        .await
+        .unwrap();
     assert_eq!(
         ml.bootstrap(),
         ["127.0.0.1:6881".parse::<SocketAddr>().unwrap()]
     );
+    let v6 = Mainline::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, 0)), &routers, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        v6.bootstrap(),
+        ["[::1]:6881".parse::<SocketAddr>().unwrap()]
+    );
+    assert!(format!("{v6:?}").contains("ipv6: true"));
     assert_eq!(ml.timeout, TIMEOUT);
     let foreign = Mainline::bind("192.0.2.1:0".parse().unwrap(), &[], false).await;
     assert!(foreign.is_err());
@@ -309,6 +388,60 @@ async fn a_copy_is_put_and_resolved_on_a_local_testnet() {
     assert_eq!(closest, ids[..K]);
     let me = resolver.socket.local_addr().unwrap();
     assert!(lookup.closest.iter().all(|(_, t)| *t == token(me)));
+}
+
+// spec: LP-21-R43, LP-21-R44
+#[tokio::test]
+async fn a_copy_is_put_and_resolved_on_an_ipv6_testnet() {
+    // Only IPv6 nodes, which answer with BEP 32 `nodes6`.
+    let net = Testnet::on(Ipv6Addr::LOCALHOST.into(), 20).await;
+    let boot = net.bootstrap();
+    let mut publisher = client_on(Ipv6Addr::LOCALHOST.into(), &[&boot], true).await;
+    let key = SigningKey::from_seed(&[7; 32]);
+    let item = mainline::sign(&key, &NET, true, &server_reach(), 1, NOW + 3600).unwrap();
+    assert_eq!(publisher.put(&NET, &item).await, K);
+    assert_eq!(net.holding(1), K);
+    let mut resolver = client_on(Ipv6Addr::LOCALHOST.into(), &[&boot], true).await;
+    let found = resolver.resolve(&key.public_key(), &NET, true, NOW).await;
+    assert_eq!(found.unwrap().seq, 1);
+    let lookup = resolver
+        .get(&mainline::target(&key.public_key(), &NET))
+        .await;
+    assert!(lookup.closest.iter().all(|(a, _)| a.is_ipv6()));
+    // An IPv4 client cannot reach an IPv6 router, so it finds nothing.
+    let mut v4 = client(&[&boot], true).await;
+    assert!(v4.bootstrap().is_empty());
+    assert_eq!(v4.resolve(&key.public_key(), &NET, true, NOW).await, None);
+}
+
+// spec: LP-21-R44
+#[tokio::test]
+async fn ipv6_nodes_at_non_global_addresses_are_not_followed() {
+    // IPv6 loopback stands for a LAN address: it is not global.
+    let lo: IpAddr = Ipv6Addr::LOCALHOST.into();
+    let (lan_addr, lan_asked, lan_task) = responder_on(lo, Box::new(|_| Vec::new())).await;
+    let (node, asked, task) = responder_on(
+        lo,
+        Box::new(move |query| {
+            let r = dict([
+                (b"id", bytes(&[9; 20])),
+                (b"nodes6", bytes(&compact(&[([1; 20], lan_addr)]))),
+                (b"token", bytes(b"tok")),
+            ]);
+            vec![(false, response(&tid_of(query), r))]
+        }),
+    )
+    .await;
+    let boot = node.to_string();
+    let lookup = client_on(lo, &[&boot], false).await.get(&[0; 20]).await;
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert_eq!(lan_asked.load(Ordering::SeqCst), 0);
+    assert_eq!(lookup.closest, [(node, b"tok".to_vec())]);
+    // On a devnet it is followed.
+    client_on(lo, &[&boot], true).await.get(&[0; 20]).await;
+    assert_eq!(lan_asked.load(Ordering::SeqCst), 1);
+    task.abort();
+    lan_task.abort();
 }
 
 #[tokio::test]

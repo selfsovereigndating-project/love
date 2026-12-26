@@ -1,0 +1,1 @@
+The Mainline client now walks the IPv6 DHT too (BEP 32): bound to an IPv6 address it starts from the IPv6 routers and follows the `nodes6` entries of responses, under the same global-address rule as IPv4 nodes outside devnets; the KRPC codec reads `nodes6`. A host with both families runs one client for each.
