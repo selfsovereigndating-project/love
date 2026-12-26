@@ -1,0 +1,1 @@
+Endpoint records now take `seq` from the clock in milliseconds times 1024 (LP-21-R36), so a node that restarts right after a burst of records still signs above all of them. `Publisher::last` and `Publisher::resume` let the runtime keep the last `seq` across restarts, which also covers a clock that steps back.

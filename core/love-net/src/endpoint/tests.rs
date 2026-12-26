@@ -1,6 +1,7 @@
 //! Endpoint records over the DHT, on real QUIC endpoints over loopback.
 
 use std::{
+    cell::Cell,
     future::Future,
     net::{Ipv4Addr, SocketAddr},
 };
@@ -21,6 +22,22 @@ type Test = Result<(), Box<dyn std::error::Error>>;
 
 const NET: NetworkId = [42; 32];
 const NOW: u64 = 1_800_000_000;
+/// The test clock's start, in milliseconds, and the `seq` it gives.
+const MS: u64 = NOW * 1000;
+const SEQ: u64 = MS * SEQ_PER_MS;
+
+thread_local! {
+    static CLOCK: Cell<u64> = const { Cell::new(MS) };
+}
+
+/// A clock each test thread sets for itself.
+fn clock() -> u64 {
+    CLOCK.with(Cell::get)
+}
+
+fn set_clock(ms: u64) {
+    CLOCK.with(|c| c.set(ms));
+}
 
 fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
     let signing = CompositeSigningKey::new(
@@ -58,7 +75,8 @@ fn server_reach<C: ClassicalSigner>(node: &Node<C>) -> Reach {
 #[test]
 fn the_rules_store_a_record_only_under_its_nodes_key() -> Test {
     let b = node(2)?;
-    let mut publisher = Publisher::new(Mode::Server, false);
+    set_clock(MS);
+    let mut publisher = Publisher::with_clock(Mode::Server, false, clock);
     let first = publisher.sign(&b, &server_reach(&b), NOW)?;
     let second = publisher.sign(&b, &server_reach(&b), NOW)?;
     let rules = EndpointRules::new(NET, false);
@@ -67,7 +85,7 @@ fn the_rules_store_a_record_only_under_its_nodes_key() -> Test {
         rules.check(&key, &first, NOW),
         Some(Accepted {
             slot: b.id(),
-            seq: NOW,
+            seq: SEQ,
             expires: NOW + TTL,
         })
     );
@@ -90,7 +108,7 @@ fn the_rules_store_a_record_only_under_its_nodes_key() -> Test {
 #[test]
 fn a_client_publishes_only_relays_and_seq_increases() -> Test {
     let a = node(1)?;
-    let mut client = Publisher::new(Mode::Client, false);
+    let mut client = Publisher::with_clock(Mode::Client, false, clock);
     assert_eq!(
         client.sign(&a, &server_reach(&a), NOW),
         Err(EndpointError::Invalid)
@@ -101,20 +119,60 @@ fn a_client_publishes_only_relays_and_seq_increases() -> Test {
     };
     assert_eq!(client.sign(&a, &wt, NOW), Err(EndpointError::Invalid));
     let mut seqs = Vec::new();
-    for now in [NOW, NOW, NOW - 10, NOW + 5] {
+    for (now, ms) in [
+        (NOW, MS),
+        (NOW, MS),
+        (NOW - 10, MS - 10_000),
+        (NOW + 5, MS + 5),
+    ] {
+        set_clock(ms);
         let record = check(&client.sign(&a, &relays_only(&a), now)?, &NET, false, now)?;
         assert_eq!((record.node, record.exp), (a.id(), now + TTL));
         seqs.push(record.seq);
     }
-    assert_eq!(seqs, [NOW, NOW + 1, NOW + 2, NOW + 5]);
+    assert_eq!(seqs, [SEQ, SEQ + 1, SEQ + 2, SEQ + 5 * SEQ_PER_MS]);
+    assert_eq!(client.last(), Some(SEQ + 5 * SEQ_PER_MS));
     // A refused record does not use up a seq.
-    let mut server = Publisher::new(Mode::Server, false);
+    set_clock(MS);
+    let mut server = Publisher::with_clock(Mode::Server, false, clock);
     assert_eq!(
         server.sign(&a, &Reach::default(), NOW),
         Err(EndpointError::Invalid)
     );
     let record = check(&server.sign(&a, &server_reach(&a), NOW)?, &NET, false, NOW)?;
-    assert_eq!(record.seq, NOW);
+    assert_eq!(record.seq, SEQ);
+    Ok(())
+}
+
+// spec: LP-21-R35
+#[test]
+fn a_publisher_started_again_signs_above_every_record_before() -> Test {
+    let a = node(1)?;
+    let sign = |p: &mut Publisher| -> Result<u64, Box<dyn std::error::Error>> {
+        Ok(check(&p.sign(&a, &relays_only(&a), NOW)?, &NET, false, NOW)?.seq)
+    };
+    // A burst of records within one millisecond...
+    set_clock(MS);
+    let mut first = Publisher::with_clock(Mode::Client, false, clock);
+    let burst = [sign(&mut first)?, sign(&mut first)?, sign(&mut first)?];
+    assert_eq!(burst, [SEQ, SEQ + 1, SEQ + 2]);
+    // ...then a restart a millisecond later, within the same second.
+    set_clock(MS + 1);
+    let mut again = Publisher::with_clock(Mode::Client, false, clock);
+    assert_eq!(again.last(), None);
+    let restarted = sign(&mut again)?;
+    assert!(restarted > SEQ + 2);
+    // After the clock steps back, a node that kept its last seq stays
+    // above it.
+    set_clock(MS - 60_000);
+    let mut resumed = Publisher::with_clock(Mode::Client, false, clock).resume(restarted);
+    assert_eq!(resumed.last(), Some(restarted));
+    assert_eq!(sign(&mut resumed)?, restarted + 1);
+    // The real clock counts milliseconds since the epoch.
+    let mut real = Publisher::new(Mode::Client, false);
+    // (Between 2023 and 2286.)
+    assert!(sign(&mut real)? > 1_700_000_000_000 * SEQ_PER_MS);
+    assert!(sign(&mut real)? < 10_000_000_000_000 * SEQ_PER_MS);
     Ok(())
 }
 
@@ -346,7 +404,8 @@ async fn a_peer_resolves_with_kademlia_disabled() -> Test {
         quic: vec![loopback(&lb)],
         ..Reach::default()
     };
-    let mut publisher = Publisher::new(Mode::Server, true);
+    set_clock(MS);
+    let mut publisher = Publisher::with_clock(Mode::Server, true, clock);
     let record = publisher.sign(&b, &home_reach, NOW)?;
     assert_eq!(
         publisher

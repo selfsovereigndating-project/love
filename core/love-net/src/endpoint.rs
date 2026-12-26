@@ -53,14 +53,36 @@ impl Rules for EndpointRules {
     }
 }
 
+/// `seq` units per millisecond of the clock (LP-21-R36): room for 1024
+/// records a millisecond.
+pub const SEQ_PER_MS: u64 = 1024;
+
+/// Milliseconds since the Unix epoch.
+fn millis() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok();
+    #[cfg(target_arch = "wasm32")]
+    let since = std::time::Duration::try_from_secs_f64(js_sys::Date::now() / 1000.0).ok();
+    since.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
 /// Signs and publishes one node's endpoint records, keeping their `seq`
 /// increasing (LP-21-R35, R36). Keep one per node key for as long as the
 /// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
+///
+/// A `seq` is the clock in milliseconds times [`SEQ_PER_MS`], or the last
+/// one plus one when that is higher, so a publisher started again at least
+/// a millisecond later signs above every record before. A clock that steps
+/// back can break that: a node that keeps [`Publisher::last`] across
+/// restarts and hands it to [`Publisher::resume`] stays above it anyway.
 #[derive(Debug)]
 pub struct Publisher {
     mode: Mode,
     devnet: bool,
     last: Option<u64>,
+    clock: fn() -> u64,
 }
 
 impl Publisher {
@@ -68,15 +90,43 @@ impl Publisher {
     /// [`EndpointRules::new`].
     #[must_use]
     pub const fn new(mode: Mode, devnet: bool) -> Self {
+        Self::with_clock(mode, devnet, millis)
+    }
+
+    /// As [`Publisher::new`], with `clock` giving milliseconds since the
+    /// Unix epoch.
+    #[must_use]
+    pub(crate) const fn with_clock(mode: Mode, devnet: bool, clock: fn() -> u64) -> Self {
         Self {
             mode,
             devnet,
             last: None,
+            clock,
         }
     }
 
+    /// This publisher, signing above `last`, the highest `seq` the node
+    /// signed before it restarted (LP-21-R35).
+    #[must_use]
+    pub const fn resume(mut self, last: u64) -> Self {
+        self.last = Some(last);
+        self
+    }
+
+    /// The highest `seq` this publisher has signed (or resumed from), for
+    /// the node to keep across restarts.
+    #[must_use]
+    pub const fn last(&self) -> Option<u64> {
+        self.last
+    }
+
+    fn next_seq(&self) -> u64 {
+        endpoint::next_seq(self.last, (self.clock)().saturating_mul(SEQ_PER_MS))
+    }
+
     /// The record of `node` listing `reach`, signed at `now` and expiring
-    /// [`TTL`] seconds later, with a `seq` above every one before.
+    /// [`TTL`] seconds later, with a `seq` above every one before (see
+    /// [`Publisher`]).
     ///
     /// # Errors
     /// [`EndpointError::Invalid`] when a node in client mode lists a direct
@@ -90,7 +140,7 @@ impl Publisher {
         if self.mode == Mode::Client && reach.direct() {
             return Err(EndpointError::Invalid);
         }
-        let seq = endpoint::next_seq(self.last, now);
+        let seq = self.next_seq();
         let record = endpoint::sign(
             &node.signing,
             &node.net,
@@ -137,7 +187,7 @@ impl Publisher {
         if self.mode == Mode::Client {
             return Err(EndpointError::Invalid);
         }
-        let seq = endpoint::next_seq(self.last, now);
+        let seq = self.next_seq();
         let key = ed25519::SigningKey::from_seed(&Zeroizing::new(node.secret.to_bytes()));
         let item = mainline::sign(
             &key,
