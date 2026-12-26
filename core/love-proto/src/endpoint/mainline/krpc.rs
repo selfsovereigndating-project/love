@@ -1,17 +1,19 @@
 //! Bencode (BEP 3) and the KRPC messages of BEP 5 and BEP 44 that a
-//! read-only Mainline client (BEP 43) sends and reads.
+//! read-only Mainline client (BEP 43) sends and reads. Datagrams come from
+//! any host on the Internet, so the decoder is fuzzed
+//! (`fuzz/fuzz_targets/krpc.rs`).
 
 use std::{
     collections::BTreeMap,
     net::{Ipv4Addr, SocketAddr},
 };
 
-use love_proto::endpoint::mainline::Item;
+use super::Item;
 
 /// Deepest nesting a decoded value may have; KRPC needs three levels.
-const MAX_DEPTH: usize = 4;
+pub const MAX_DEPTH: usize = 4;
 /// Length of a compact IPv4 node entry: a node ID, an address and a port.
-const NODE_LEN: usize = 26;
+pub const NODE_LEN: usize = 26;
 
 /// A bencoded value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +30,7 @@ pub enum Value {
 
 impl Value {
     /// The value under `key` of a dictionary.
+    #[must_use]
     pub fn get(&self, key: &[u8]) -> Option<&Self> {
         match self {
             Self::Dict(d) => d.get(key),
@@ -36,6 +39,7 @@ impl Value {
     }
 
     /// The bytes of a byte string.
+    #[must_use]
     pub fn bytes(&self) -> Option<&[u8]> {
         match self {
             Self::Bytes(b) => Some(b),
@@ -51,6 +55,7 @@ impl Value {
     }
 
     /// The integer under `key`.
+    #[must_use]
     pub fn int(&self, key: &[u8]) -> Option<i64> {
         match self.get(key)? {
             Self::Int(n) => Some(*n),
@@ -60,11 +65,13 @@ impl Value {
 }
 
 /// A dictionary of byte-string keys.
+#[must_use]
 pub fn dict<const N: usize>(entries: [(&[u8], Value); N]) -> Value {
     Value::Dict(entries.into_iter().map(|(k, v)| (k.to_vec(), v)).collect())
 }
 
 /// The bencoding of `value`; dictionaries come out with sorted keys.
+#[must_use]
 pub fn encode(value: &Value) -> Vec<u8> {
     let mut out = Vec::new();
     write(value, &mut out);
@@ -99,6 +106,7 @@ fn write(value: &Value, out: &mut Vec<u8>) {
 /// The value `input` bencodes, if it bencodes exactly one in canonical
 /// form: integers and lengths without leading zeros or `-0`, dictionary
 /// keys strictly increasing, at most [`MAX_DEPTH`] levels deep.
+#[must_use]
 pub fn decode(input: &[u8]) -> Option<Value> {
     let mut reader = Reader { input, pos: 0 };
     let value = reader.value(0)?;
@@ -186,6 +194,7 @@ fn query(tid: [u8; 2], q: &str, args: Value) -> Vec<u8> {
 }
 
 /// A BEP 44 `get` of `target` from node `id`.
+#[must_use]
 pub fn get(tid: [u8; 2], id: &[u8; 20], target: &[u8; 20]) -> Vec<u8> {
     let args = dict([
         (b"id", Value::Bytes(id.to_vec())),
@@ -196,6 +205,7 @@ pub fn get(tid: [u8; 2], id: &[u8; 20], target: &[u8; 20]) -> Vec<u8> {
 
 /// A BEP 44 `put` of `item` with `salt`, from node `id` with the write
 /// `token` that node handed out.
+#[must_use]
 pub fn put(tid: [u8; 2], id: &[u8; 20], token: &[u8], salt: &[u8], item: &Item) -> Vec<u8> {
     let args = dict([
         (b"id", Value::Bytes(id.to_vec())),

@@ -1,10 +1,13 @@
 //! LP-21 §5.4: the Mainline copy of an endpoint record, a BEP 44 mutable
 //! item signed with the node's LP-20 endpoint key.
 //!
-//! This module builds and checks items; sending them to the
-//! Mainline DHT lives in `love-net`.
+//! This module builds and checks items, and [`krpc`] encodes and decodes
+//! the messages that carry them; sending them to the Mainline DHT lives in
+//! `love-net`.
 
 use love_crypto::{ed25519, hash};
+
+pub mod krpc;
 
 use super::{EndpointError, Reach, VERSION, check_reach};
 use crate::{
