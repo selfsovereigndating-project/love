@@ -2,6 +2,7 @@
 use futures_util::{FutureExt, TryFutureExt, future::ready};
 use iroh::{
     Endpoint, RelayMode,
+    dns::DnsResolver,
     endpoint::{Connection, Incoming, presets::Empty},
 };
 use love_proto::records::NodeId;
@@ -24,12 +25,16 @@ pub struct Listener<'a, C: ClassicalSigner> {
 
 impl<C: ClassicalSigner> Node<C> {
     /// Bind a QUIC endpoint using only the supplied relays. An empty map
-    /// disables relaying and leaves direct connections available.
+    /// disables relaying and leaves direct connections available. Relay
+    /// names resolve only to global addresses (LP-21-R46); a devnet whose
+    /// relays have local names uses [`Node::listen_with_options`].
     ///
     /// # Errors
     /// Returns an I/O error when the endpoint cannot bind.
     pub async fn listen(&self, relays: RelayMap) -> Result<Listener<'_, C>, Error> {
-        self.listen_with(relays, Endpoint::builder(Empty)).await
+        let dns = crate::relay_dns::resolver(DnsResolver::new(), false);
+        self.listen_with(relays, Endpoint::builder(Empty).dns_resolver(dns))
+            .await
     }
 
     pub(super) async fn listen_with(

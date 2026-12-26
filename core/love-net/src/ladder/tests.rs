@@ -170,6 +170,7 @@ async fn an_unusable_relay_root_fails_to_bind() -> Test {
         port_mapping: false,
         relay_roots: Some(vec![CertificateDer::from(vec![0x30, 0x00])]),
         bind: Vec::new(),
+        local_relays: false,
     };
     let relay: iroh::RelayUrl = "https://relay.invalid".parse()?;
     let bound = a.listen_with_options(RelayMap::from(relay), &bad).await;
@@ -202,5 +203,38 @@ async fn an_endpoint_binds_the_sockets_it_is_given() -> Test {
     };
     let bound = a.listen_with_options(RelayMap::empty(), &twice).await;
     assert!(matches!(bound, Err(Error::Io)));
+    Ok(())
+}
+
+/// The addresses `listener`'s own resolver gives a relay at `relay.localhost`,
+/// which every resolver answers with loopback without asking a server
+/// (RFC 6761).
+async fn relay_answers(listener: &Listener<'_, SoftwareEcdsa>) -> Vec<std::net::IpAddr> {
+    let url = "https://relay.localhost/".parse().expect("url");
+    let dns = listener.endpoint.dns_resolver().expect("resolver");
+    dns.resolve_host_all(&url, Duration::from_secs(5))
+        .filter_map(|r| async move { r.ok() })
+        .collect()
+        .await
+}
+
+// spec: LP-21-R46
+#[tokio::test]
+async fn endpoints_resolve_relay_names_only_to_global_addresses() -> Test {
+    let a = node(15)?;
+    let plain = a.listen(RelayMap::empty()).await?;
+    assert!(relay_answers(&plain).await.is_empty());
+    let laddered = a.listen_with_options(RelayMap::empty(), &quiet()).await?;
+    assert!(relay_answers(&laddered).await.is_empty());
+    let devnet = Options {
+        local_relays: true,
+        ..quiet()
+    };
+    let local = a.listen_with_options(RelayMap::empty(), &devnet).await?;
+    assert!(
+        relay_answers(&local)
+            .await
+            .contains(&std::net::Ipv4Addr::LOCALHOST.into())
+    );
     Ok(())
 }
