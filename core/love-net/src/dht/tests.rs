@@ -647,11 +647,13 @@ fn addresses_that_lead_to_a_lan_count_as_local() {
     assert!(l.requests().is_empty());
     l.answered(&at(8), vec![nat64(2)], vec![], &NoAsn);
     assert_eq!(l.requests(), vec![nat64(2)]);
-    // Asked at such an address, a server may list LAN contacts too.
+    // Anyone with a global prefix can form such an address, so a server
+    // asked at one may list neither LAN contacts nor others like it.
     let mut l = Lookup::with(&ME, TARGET, vec![nat64(7)], &NoAsn, 1, K);
-    l.requests();
-    l.answered(&at(7), vec![contact(at(1), [10, 0, 0, 1])], vec![], &NoAsn);
-    assert_eq!(l.requests(), vec![contact(at(1), [10, 0, 0, 1])]);
+    assert_eq!(l.requests(), vec![nat64(7)]);
+    let lan = contact(at(1), [10, 0, 0, 1]);
+    l.answered(&at(7), vec![lan, nat64(2), cand(4)], vec![], &NoAsn);
+    assert_eq!(l.requests(), vec![cand(4)]);
 }
 
 // spec: LP-21-R15
