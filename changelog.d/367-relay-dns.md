@@ -1,0 +1,1 @@
+Native nodes now drop DNS answers for relay names that point to loopback, the LAN, multicast or IPv6 forms leading to them (LP-21-R46). The check runs every time a name is resolved, so DNS rebinding cannot get past it. Devnets opt out with `Options::local_relays`.
