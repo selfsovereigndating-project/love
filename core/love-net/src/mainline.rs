@@ -89,7 +89,11 @@ fn wraps_non_global(ip: IpAddr) -> bool {
         return false;
     };
     let o = v6.octets();
-    let at = |i: usize| Ipv4Addr::new(o[i], o[i + 1], o[i + 2], o[i + 3]);
+    let at = |i: usize| {
+        let mut v4 = [0; 4];
+        v4.copy_from_slice(&o[i..i + 4]);
+        Ipv4Addr::from(v4)
+    };
     let v4 = |i: usize| endpoint::non_global(at(i).into());
     match v6.segments() {
         [0x64, 0xff9b, 1, ..] => true,
