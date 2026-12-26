@@ -111,10 +111,15 @@ impl Publisher {
     }
 
     /// This publisher, signing above `last`, the highest `seq` the node
-    /// signed before it restarted (LP-21-R35).
+    /// signed before it restarted (LP-21-R35). A `last` above `i64::MAX`,
+    /// which no copy on Mainline may carry (LP-21-R40) and no publisher
+    /// signs, can only be corrupt and is ignored, so that `seq` neither
+    /// sticks at `u64::MAX` nor stops Mainline copies.
     #[must_use]
     pub const fn resume(mut self, last: u64) -> Self {
-        self.last = Some(last);
+        if last <= u64::MAX >> 1 {
+            self.last = Some(last);
+        }
         self
     }
 

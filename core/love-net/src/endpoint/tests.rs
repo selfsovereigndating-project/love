@@ -168,6 +168,13 @@ fn a_publisher_started_again_signs_above_every_record_before() -> Test {
     let mut resumed = Publisher::with_clock(Mode::Client, false, clock).resume(restarted);
     assert_eq!(resumed.last(), Some(restarted));
     assert_eq!(sign(&mut resumed)?, restarted + 1);
+    // A stored value no publisher signs is corrupt: it is ignored.
+    set_clock(MS);
+    let at_most = Publisher::with_clock(Mode::Client, false, clock).resume(u64::MAX >> 1);
+    assert_eq!(at_most.last(), Some(u64::MAX >> 1));
+    let mut corrupt = Publisher::with_clock(Mode::Client, false, clock).resume((u64::MAX >> 1) + 1);
+    assert_eq!(corrupt.last(), None);
+    assert_eq!(sign(&mut corrupt)?, SEQ);
     // The real clock counts milliseconds since the epoch.
     let mut real = Publisher::new(Mode::Client, false);
     // (Between 2023 and 2286.)
