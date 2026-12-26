@@ -16,6 +16,7 @@ use love_proto::{
     records::NetworkId,
 };
 use tokio::{net::UdpSocket, time::Instant};
+use zeroize::Zeroizing;
 
 /// Well-known Mainline routers a client starts its lookups from.
 pub const BOOTSTRAP: [&str; 3] = [
@@ -69,16 +70,28 @@ fn distance(a: &[u8; 20], b: &[u8; 20]) -> [u8; 20] {
 }
 
 /// A read-only Mainline client on one UDP socket.
-#[derive(Debug)]
 pub struct Mainline {
     socket: UdpSocket,
     bootstrap: Vec<SocketAddr>,
     local: bool,
     timeout: Duration,
-    /// Seeds a fresh node ID for each lookup.
-    secret: [u8; 32],
+    /// Seeds a fresh node ID for each lookup. Whoever learns it can link
+    /// the lookups, so it is wiped on drop and never printed.
+    secret: Zeroizing<[u8; 32]>,
     lookups: u64,
     tid: u16,
+}
+
+impl std::fmt::Debug for Mainline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mainline")
+            .field("socket", &self.socket)
+            .field("bootstrap", &self.bootstrap)
+            .field("local", &self.local)
+            .field("timeout", &self.timeout)
+            .field("lookups", &self.lookups)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Mainline {
@@ -91,11 +104,11 @@ impl Mainline {
     /// # Errors
     /// When the system RNG fails or the socket cannot be bound.
     pub async fn bind(bind: SocketAddr, bootstrap: &[&str], local: bool) -> io::Result<Self> {
-        let mut random = [0; 34];
+        let mut random = Zeroizing::new([0; 34]);
         // Without randomness the node IDs and transaction IDs would be
         // predictable, which helps an off-path attacker steer lookups.
         let rng =
-            love_crypto::random::fill(&mut random).or(Err(io::Error::from(io::ErrorKind::Other)));
+            love_crypto::random::fill(&mut *random).or(Err(io::Error::from(io::ErrorKind::Other)));
         let socket = rng.and(UdpSocket::bind(bind).await)?;
         let mut addrs = Vec::new();
         for host in bootstrap {
@@ -103,7 +116,7 @@ impl Mainline {
                 addrs.extend(found.filter(SocketAddr::is_ipv4));
             }
         }
-        let mut secret = [0; 32];
+        let mut secret = Zeroizing::new([0; 32]);
         secret.copy_from_slice(&random[..32]);
         Ok(Self {
             socket,
@@ -168,7 +181,8 @@ impl Mainline {
     /// client's lookups, as it moves between networks, by its ID.
     fn fresh_id(&mut self) -> [u8; 20] {
         self.lookups += 1;
-        let mut seed = self.secret.to_vec();
+        let mut seed = Zeroizing::new(Vec::with_capacity(40));
+        seed.extend_from_slice(&*self.secret);
         seed.extend_from_slice(&self.lookups.to_be_bytes());
         love_crypto::hash::sha1(&seed)
     }

@@ -629,6 +629,10 @@ async fn each_lookup_uses_a_fresh_node_id() {
     assert_ne!(seen[0], seen[1]);
     assert_ne!(seen[1], seen[2]);
     assert_eq!(seen[2], seen[3]);
+    // The secret behind the IDs links them, so the client never prints it.
+    let shown = format!("{ml:?}");
+    assert!(shown.starts_with("Mainline {") && shown.contains("lookups: 3"));
+    assert!(!shown.contains("secret") && shown.ends_with(", .. }"));
     task.abort();
 }
 
