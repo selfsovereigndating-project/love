@@ -10,7 +10,8 @@
 //! - [`hpke`] holds HPKE (RFC 9180) with the hybrid KEM of ML-KEM-1024 and P-384
 //!   (`MLKEM1024-P384`, draft-ietf-hpke-pq, CFRG hybrid-KEM combiner).
 //! - [`aead`] holds ChaCha20-Poly1305 and AES-256-GCM.
-//! - [`hash`] holds BLAKE3.
+//! - [`ed25519`] holds Ed25519, for the LP-20 endpoint key and BEP 44 items.
+//! - [`hash`] holds BLAKE3, and SHA-256 and SHA-1 where outside formats need them.
 //! - [`kdf`] holds SHA-384, HMAC and HKDF for MLS.
 //! - [`random`] fills buffers from the system RNG.
 //!
@@ -18,6 +19,7 @@
 //! `love-zk`, not here.
 
 pub mod aead;
+pub mod ed25519;
 pub mod hash;
 pub mod hpke;
 pub mod kdf;

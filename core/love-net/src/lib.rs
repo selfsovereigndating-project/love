@@ -1,5 +1,6 @@
-//! LP-20 transport, the LP-21 DHT engine ([`dht`]) and endpoint records
-//! ([`endpoint`]). Only a completed TLS
+//! LP-20 transport, the LP-21 DHT engine ([`dht`]), endpoint records
+//! ([`endpoint`]) and their copies on the Mainline DHT (`mainline`, native
+//! only). Only a completed TLS
 //! handshake followed by a verified composite binding yields a connection to
 //! application code (ADR-0009).
 
@@ -7,6 +8,8 @@
 mod browser;
 pub mod dht;
 pub mod endpoint;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mainline;
 #[cfg(target_arch = "wasm32")]
 pub use browser::BrowserByteStream;
 #[cfg(not(target_arch = "wasm32"))]

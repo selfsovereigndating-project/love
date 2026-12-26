@@ -2,7 +2,8 @@
 //!
 //! A node signs its own record with the node key the record carries, so a
 //! record proves itself: [`check`] needs only the network and the time.
-//! Publishing and resolving over the DHT live in `love-net`.
+//! Publishing and resolving over the DHT live in `love-net`. [`mainline`]
+//! holds the record's copy on the Mainline DHT (LP-21 §5.4).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -16,6 +17,8 @@ use crate::{
     records::{CompositeKey, EndpointRecord, Header, NetworkId, NodeId, Timestamp},
     schema::Bytes,
 };
+
+pub mod mainline;
 
 /// The header version of this revision (LP-21-R31).
 pub const VERSION: u64 = 1;

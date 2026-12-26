@@ -1,5 +1,5 @@
-//! BLAKE3: plain, keyed and key-derivation modes; SHA-256 only where an
-//! outside format requires it.
+//! BLAKE3: plain, keyed and key-derivation modes; SHA-256 and SHA-1 only
+//! where an outside format requires them.
 
 /// Length of a BLAKE3 digest in bytes.
 pub const DIGEST_LEN: usize = 32;
@@ -29,6 +29,14 @@ pub fn blake3_derive_key(context: &str, key_material: &[u8]) -> [u8; DIGEST_LEN]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     use sha2::Digest as _;
     sha2::Sha256::digest(data).into()
+}
+
+/// SHA-1 of `data`, only for the BEP 44 targets of the Mainline DHT
+/// (LP-21 §5.4). SHA-1 is not collision resistant: never use
+/// it where a collision would matter.
+#[must_use]
+pub fn sha1(data: &[u8]) -> [u8; 20] {
+    sha1_smol::Sha1::from(data).digest().bytes()
 }
 
 /// Extendable output: fills `out` with BLAKE3 output of `data`.

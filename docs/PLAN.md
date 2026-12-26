@@ -326,7 +326,7 @@ flowchart LR
 ```
 
 ### 6.3 Data placement and capacity math
-- **Placement.** For each identity, *k* anchors in its region are chosen by rendezvous (HRW) hashing over the anchors serving that shard. The result is deterministic, so anyone can find them, and spread out, so it is hard to capture. The owner may add a home node. Each node signs an **endpoint record** (§7) that says how to reach it now; it names no identity, so the mailbox anchors and keyholders of a person are found through their own records (LP-41, LP-51), not through the DHT entry of a device.
+- **Placement.** For each identity, *k* anchors in its region are chosen by rendezvous (HRW) hashing over the anchors serving that shard. The result is deterministic, so anyone can find them, and spread out, so it is hard to capture. The owner may add a home node. Each node signs an **endpoint record** (§7) that says how to reach it now, and a server also puts a compact copy, signed by its endpoint key, on the Mainline DHT for peers that cannot reach the Love DHT (LP-21 §5.4); it names no identity, so the mailbox anchors and keyholders of a person are found through their own records (LP-41, LP-51), not through the DHT entry of a device.
 - **Defaults.** Media is seeded by the owner and 5 anchors. The mailbox lives on 3–5 anchors. Media keys are held 3-of-7 by threshold keyholders (§9.2).
 
 **Back-of-envelope at 1 M weekly active users**
