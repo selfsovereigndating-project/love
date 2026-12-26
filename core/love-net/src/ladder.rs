@@ -6,6 +6,7 @@ use std::{fmt, net::SocketAddr, time::Duration};
 use futures_util::{Stream, StreamExt};
 use iroh::{
     Endpoint, TransportAddr,
+    dns::DnsResolver,
     endpoint::{Connection, PortmapperConfig, presets::Empty},
     tls::CaTlsConfig,
 };
@@ -29,6 +30,10 @@ pub struct Options {
     /// every interface of both families on ports the system picks: for a
     /// node at a fixed address, such as an anchor or a simulated node.
     pub bind: Vec<SocketAddr>,
+    /// Let relay names resolve to addresses an endpoint record may list
+    /// only on a devnet, such as loopback or the LAN (LP-21-R46): for a
+    /// devnet. Off by default, so such answers are dropped.
+    pub local_relays: bool,
 }
 
 impl Default for Options {
@@ -37,6 +42,7 @@ impl Default for Options {
             port_mapping: true,
             relay_roots: None,
             bind: Vec::new(),
+            local_relays: false,
         }
     }
 }
@@ -57,7 +63,10 @@ impl Options {
     }
 
     fn builder(&self) -> Result<iroh::endpoint::Builder, Error> {
-        let builder = Endpoint::builder(Empty).portmapper_config(self.portmapper());
+        let dns = crate::relay_dns::resolver(DnsResolver::new(), self.local_relays);
+        let builder = Endpoint::builder(Empty)
+            .portmapper_config(self.portmapper())
+            .dns_resolver(dns);
         let builder = match self.ca() {
             Some(ca) => builder.ca_tls_config(ca),
             None => builder,

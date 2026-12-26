@@ -170,6 +170,7 @@ async fn an_unusable_relay_root_fails_to_bind() -> Test {
         port_mapping: false,
         relay_roots: Some(vec![CertificateDer::from(vec![0x30, 0x00])]),
         bind: Vec::new(),
+        local_relays: false,
     };
     let relay: iroh::RelayUrl = "https://relay.invalid".parse()?;
     let bound = a.listen_with_options(RelayMap::from(relay), &bad).await;
