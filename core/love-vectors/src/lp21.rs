@@ -57,6 +57,7 @@ pub fn register(registry: &mut Registry) {
     registry.register("dht.response", response);
     registry.register("endpoint.check", endpoint_check);
     registry.register("endpoint.relay", endpoint_relay);
+    registry.register("endpoint.local", endpoint_local);
     registry.register("mainline.check", mainline_check);
 }
 
@@ -222,6 +223,11 @@ fn endpoint_relay(input: &Value) -> Result<Value, String> {
         Host::Name(name) => name,
     };
     Ok(json!({ "host": host, "port": port }))
+}
+
+fn endpoint_local(input: &Value) -> Result<Value, String> {
+    let ip: IpAddr = text(input, "ip")?.parse().map_err(|_| invalid())?;
+    Ok(json!({ "local": endpoint::non_global(ip) }))
 }
 
 fn mainline_check(input: &Value) -> Result<Value, String> {

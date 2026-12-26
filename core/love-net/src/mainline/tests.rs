@@ -307,7 +307,6 @@ fn only_nodes_with_a_port_and_a_global_address_are_followed() {
         assert_eq!(followable(addr, false, true), global, "{addr}");
         assert!(followable(addr, true, true), "{addr}");
     }
-    assert!(!wraps_non_global(IpAddr::from([192, 168, 1, 1])));
 }
 
 #[test]

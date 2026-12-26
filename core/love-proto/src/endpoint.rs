@@ -203,14 +203,15 @@ fn port(digits: &str) -> Option<u16> {
 pub const LOCAL_NAMES: [&str; 5] = ["localhost", "local", "lan", "internal", "home.arpa"];
 
 /// Whether a record may list `ip` only on a devnet (LP-21-R33): exempt
-/// from the diversity limits (LP-21-R6), multicast, broadcast or reserved.
+/// from the diversity limits (LP-21-R6), multicast, broadcast or reserved,
+/// or an IPv6 address that leads to such an address (LP-21-R45).
 #[must_use]
 pub fn non_global(ip: IpAddr) -> bool {
     let outside = match ip.to_canonical() {
         IpAddr::V4(v4) => v4.octets()[0] >= 224,
         IpAddr::V6(v6) => v6.is_multicast(),
     };
-    outside || dht::groups(ip, None).is_none()
+    outside || dht::groups(ip, None).is_none() || dht::leads_to_non_global(ip)
 }
 
 /// Whether a relay host names something a record may list only on a devnet

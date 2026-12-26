@@ -231,6 +231,11 @@ fn local_vectors() -> Vec<Value> {
             "https://relay.example.org/",
             Some("255.255.255.255:4433"),
         ),
+        (
+            "endpoint-nat64-lan",
+            "https://relay.example.org/",
+            Some("[64:ff9b::c0a8:114]:4433"),
+        ),
     ] {
         let reach = Reach {
             ep: [0x1e; 32],
@@ -385,6 +390,46 @@ fn list_vectors() -> Vec<Value> {
 }
 
 #[cfg(test)]
+fn ip_vectors() -> Vec<Value> {
+    // Which addresses a record may list only on a devnet (LP-21-R33),
+    // IPv6 forms leading to non-global IPv4 included (LP-21-R45).
+    [
+        "203.0.113.7",
+        "192.168.1.1",
+        "224.0.0.251",
+        "2001:db8::1",
+        "fd00::1",
+        "ff02::1",
+        "::ffff:10.0.0.1",
+        "64:ff9b::c0a8:101",
+        "64:ff9b::cb00:7107",
+        "64:ff9b:1::cb00:7107",
+        "2002:a00:1::1",
+        "2002:cb00:7107::1",
+        "2001:0:c0a8:101::34ff:8ef8",
+        "2001:0:cb00:7107::3f57:fefe",
+        "2001:0:cb00:7107::34ff:8ef8",
+        "2001:db8::5efe:a00:1",
+        "2001:db8::200:5efe:cb00:7107",
+        "2002:cb00:7107::5efe:a00:1",
+        "::a00:1",
+        "::ffff:0:a00:1",
+        "fec0::1",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, ip)| {
+        vector(
+            &format!("local-{i}"),
+            &["LP-21-R33", "LP-21-R45"],
+            "endpoint.local",
+            &json!({ "ip": ip }),
+        )
+    })
+    .collect()
+}
+
+#[cfg(test)]
 fn relay_vectors() -> Vec<Value> {
     let good = [
         "https://relay.example.org/",
@@ -431,6 +476,7 @@ fn write() {
     vs.extend(local_vectors());
     vs.extend(signature_vectors());
     vs.extend(list_vectors());
+    vs.extend(ip_vectors());
     vs.extend(relay_vectors());
     let doc = json!({"format": "love-vector/1", "lp": 21, "vectors": vs});
     let mut text = serde_json::to_string_pretty(&doc).unwrap();
@@ -494,4 +540,10 @@ fn malformed_inputs_are_invalid() {
     let relay = r.get("endpoint.relay").unwrap();
     assert_eq!(relay(&json!({})), Err("invalid-input".to_owned()));
     assert_eq!(relay(&json!({"relay": 1})), Err("invalid-input".to_owned()));
+    let local = r.get("endpoint.local").unwrap();
+    assert_eq!(local(&json!({})), Err("invalid-input".to_owned()));
+    assert_eq!(
+        local(&json!({"ip": "nope"})),
+        Err("invalid-input".to_owned())
+    );
 }

@@ -6,15 +6,17 @@ use std::{
 };
 
 use love_proto::{
-    dht::{ALPHA, Asn, Contact, Id, K, PATHS, distance, groups},
+    dht::{ALPHA, Asn, Contact, Id, K, PATHS, distance, groups, leads_to_non_global},
     records::NodeId,
 };
 
 use super::AsnTable;
 
-/// Whether an address is exempt from the diversity limits (LP-21-R6).
-fn exempt(addr: &SocketAddr) -> bool {
-    groups(addr.ip(), None).is_none()
+/// Whether an address is exempt from the diversity limits (LP-21-R6), or
+/// leads to a non-global IPv4 address (LP-21-R45): one a lookup dials only
+/// when a server at such an address listed it (LP-21-R14).
+fn local(addr: &SocketAddr) -> bool {
+    groups(addr.ip(), None).is_none() || leads_to_non_global(addr.ip())
 }
 
 /// Candidates of one ASN group a path's selection may hold (LP-21-R15).
@@ -192,7 +194,7 @@ impl Lookup {
 
     /// `from` answered with valid `nodes` and, for a get, `values`. Its
     /// other candidates are dropped, and new contacts join the path that
-    /// asked it; exempt addresses only if it was asked at one (LP-21-R14).
+    /// asked it; local addresses only if it was asked at one (LP-21-R14).
     pub fn answered(
         &mut self,
         from: &NodeId,
@@ -210,9 +212,9 @@ impl Lookup {
                 c.state = State::Failed;
             }
         }
-        let local = self.paths[path][i].contact.addrs.first().is_none_or(exempt);
+        let asked_local = self.paths[path][i].contact.addrs.first().is_none_or(local);
         for contact in nodes {
-            if (local || !contact.addrs.first().is_some_and(exempt)) && self.fresh(&contact) {
+            if (asked_local || !contact.addrs.first().is_some_and(local)) && self.fresh(&contact) {
                 self.add(path, contact, asn);
             }
         }
