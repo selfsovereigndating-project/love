@@ -130,8 +130,10 @@ fn a_client_publishes_only_relays_and_seq_increases() -> Test {
         assert_eq!((record.node, record.exp), (a.id(), now + TTL));
         seqs.push(record.seq);
     }
-    assert_eq!(seqs, [SEQ, SEQ + 1, SEQ + 2, SEQ + 5 * SEQ_PER_MS]);
-    assert_eq!(client.last(), Some(SEQ + 5 * SEQ_PER_MS));
+    // Only the first reads the millisecond clock; later ones count from
+    // `now` in seconds.
+    assert_eq!(seqs, [SEQ, SEQ + 1, SEQ + 2, SEQ + 5000 * SEQ_PER_MS]);
+    assert_eq!(client.last(), Some(SEQ + 5000 * SEQ_PER_MS));
     // A refused record does not use up a seq.
     set_clock(MS);
     let mut server = Publisher::with_clock(Mode::Server, false, clock);
@@ -181,11 +183,16 @@ fn a_publisher_started_again_signs_above_every_record_before() -> Test {
     let mut corrupt = Publisher::with_clock(Mode::Client, false, clock).resume(u64::MAX >> 1);
     assert_eq!(corrupt.last(), None);
     assert_eq!(sign(&mut corrupt)?, SEQ);
-    // The real clock counts milliseconds since the epoch.
+    // A clock that cannot be read gives 0: the first seq counts from `now`.
+    set_clock(0);
+    let mut unread = Publisher::with_clock(Mode::Client, false, clock);
+    assert_eq!(sign(&mut unread)?, SEQ);
+    // The real clock counts milliseconds since the epoch (between 2023
+    // and 2286), here with `now` at 0 so that it alone sets the first seq.
     let mut real = Publisher::new(Mode::Client, false);
-    // (Between 2023 and 2286.)
-    assert!(sign(&mut real)? > 1_700_000_000_000 * SEQ_PER_MS);
-    assert!(sign(&mut real)? < 10_000_000_000_000 * SEQ_PER_MS);
+    let first = check(&real.sign(&a, &relays_only(&a), 0)?, &NET, false, 0)?.seq;
+    assert!(first > 1_700_000_000_000 * SEQ_PER_MS);
+    assert!(first < 10_000_000_000_000 * SEQ_PER_MS);
     Ok(())
 }
 

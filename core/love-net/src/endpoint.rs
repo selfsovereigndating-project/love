@@ -78,24 +78,24 @@ pub(crate) fn millis() -> u64 {
 /// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
 ///
 /// A `seq` is a time in milliseconds times [`SEQ_PER_MS`], or the last one
-/// plus one when that is higher (LP-21-R36). A new publisher knows nothing
-/// of the records signed before it, so it reads the system clock to the
-/// millisecond: started again at least a millisecond later, it signs above
-/// every one of them, unless the clock stepped back. That `seq` shows the
-/// clock to the millisecond, a weak fingerprint (LP-21 §6), and comes from
-/// the system clock even when the DHT's clock differs, since the latter
-/// counts only seconds.
+/// plus one when that is higher (LP-21-R36). A publisher that has signed
+/// nothing knows nothing of the records signed before it, so its first
+/// `seq` reads the system clock to the millisecond (or `now`, when that is
+/// later or the clock cannot be read): started again at least a
+/// millisecond later, it lands above every one of them, unless the clock
+/// stepped back. Every later `seq` counts from `now`, in whole seconds,
+/// the clock that sets `exp`; since `now` is never ahead of the system
+/// clock, that keeps the same guarantee while only the first record shows
+/// the clock to the millisecond, a weak fingerprint (LP-21 §6).
 ///
 /// A node that keeps [`Publisher::last`] across restarts and hands it to
-/// [`Publisher::resume`] avoids both: a resumed publisher stays above that
-/// `seq` whatever the clock does, and counts from the `now` it is given,
-/// in whole seconds, the clock that sets `exp`.
+/// [`Publisher::resume`] stays above it whatever the clock does, and shows
+/// no millisecond clock at all.
 #[derive(Debug)]
 pub struct Publisher {
     mode: Mode,
     devnet: bool,
     last: Option<u64>,
-    resumed: bool,
     clock: fn() -> u64,
 }
 
@@ -115,14 +115,12 @@ impl Publisher {
             mode,
             devnet,
             last: None,
-            resumed: false,
             clock,
         }
     }
 
     /// This publisher, signing above `last`, the highest `seq` the node
-    /// signed before it restarted (LP-21-R35), and counting from the `now`
-    /// it is given. `last` must be the `seq` of the last record signed, so
+    /// signed before it restarted (LP-21-R35). `last` must be the `seq` of the last record signed, so
     /// the node stores [`Publisher::last`] after each [`Publisher::sign`]
     /// and before it puts the record anywhere.
     ///
@@ -133,7 +131,6 @@ impl Publisher {
     pub const fn resume(mut self, last: u64) -> Self {
         if last < u64::MAX >> 1 {
             self.last = Some(last);
-            self.resumed = true;
         }
         self
     }
@@ -146,10 +143,10 @@ impl Publisher {
     }
 
     fn next_seq(&self, now: u64) -> u64 {
-        let ms = if self.resumed {
-            now.saturating_mul(1000)
-        } else {
-            (self.clock)()
+        let seconds = now.saturating_mul(1000);
+        let ms = match self.last {
+            Some(_) => seconds,
+            None => (self.clock)().max(seconds),
         };
         endpoint::next_seq(self.last, ms.saturating_mul(SEQ_PER_MS))
     }
