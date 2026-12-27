@@ -1,6 +1,6 @@
 # cargo-fuzz targets for love-proto (docs/quality.md §2: a fuzz target for
 # every decoder). Run with `cargo +nightly fuzz run decode` (or `dht`, or
-# `krpc`) from this folder.
+# `krpc`, `bootstrap`, `mailbox`) from this folder.
 [package]
 name = "love-proto-fuzz"
 version = "0.0.0"
@@ -13,6 +13,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+love-mailbox = { path = "../../love-mailbox" }
 love-proto = { path = ".." }
 
 # Kept out of the main workspace: it needs nightly and libFuzzer.
@@ -35,6 +36,13 @@ bench = false
 [[bin]]
 name = "dht"
 path = "fuzz_targets/dht.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mailbox"
+path = "fuzz_targets/mailbox.rs"
 test = false
 doc = false
 bench = false

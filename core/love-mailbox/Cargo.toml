@@ -1,0 +1,19 @@
+[package]
+name = "love-mailbox"
+description = "Love mailboxes (LP-51): inbox placement on shard anchors and store-and-forward."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+love-crypto = { path = "../love-crypto" }
+love-proto = { path = "../love-proto" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

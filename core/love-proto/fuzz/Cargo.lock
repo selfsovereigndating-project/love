@@ -533,6 +533,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "love-mailbox"
+version = "0.0.0"
+dependencies = [
+ "love-crypto",
+ "love-proto",
+]
+
+[[package]]
 name = "love-proto"
 version = "0.0.0"
 dependencies = [
@@ -546,6 +554,7 @@ name = "love-proto-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
+ "love-mailbox",
  "love-proto",
 ]
 
