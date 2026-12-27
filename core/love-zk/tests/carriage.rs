@@ -16,11 +16,11 @@ use love_proto::{
 };
 use love_zk::{
     carriage::{
-        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_RESPONSE, Outgoing, halves, in_range, op,
-        registration_id, status, sum, valid_request, valid_response,
+        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_REQUEST, MAX_RESPONSE, Outgoing, halves, in_range,
+        op, registration_id, status, sum, valid_request, valid_response,
     },
     epoch::{AnchorSet, EpochError, Finality, Root},
-    registry::{Entry, NEVER, Registry},
+    registry::{Entry, MAX_CATCH_UP, NEVER, Registry},
     smt::{self, End},
 };
 
@@ -347,10 +347,12 @@ fn ids_sums_and_ranges_follow_the_spec() {
     assert!(!in_range(&[0b1001_1111; 32], &p, 3));
     assert!(in_range(&[0xff; 32], &p, 0));
     assert!(in_range(&p, &p, 300));
-    let [lo, hi] = halves(&p, 3);
+    let [lo, hi] = halves(&p, 3).unwrap();
     assert_eq!((lo[0], hi[0]), (0b1010_0000, 0b1011_0000));
-    let [_, last] = halves(&[0; 32], 255);
+    let [_, last] = halves(&[0; 32], 255).unwrap();
     assert_eq!(last[31], 1);
+    assert_eq!(halves(&[0; 32], ID_BITS), None);
+    assert_eq!(halves(&[0; 32], u64::MAX), None);
 }
 
 #[test]
@@ -540,8 +542,7 @@ fn a_submit_is_stored_once_and_passed_on() {
     assert_eq!(a.registrations(1).map(BTreeMap::len), Some(2));
     let mut forged = reg(2, 1);
     forged.reg.sys = 1;
-    let mut huge = reg(5, 1);
-    huge.reg.pi = Bytes(vec![0; carriage::MAX_REGISTRATION]);
+    let huge = sized(5, 1, carriage::MAX_REGISTRATION + 1);
     let late = reg(3, 0);
     let early = reg(4, 2);
     for bad in [forged, late, early, huge] {
@@ -718,41 +719,66 @@ fn reconciliation_splits_large_differing_ranges() {
     assert!(a.answer(peer, &whole, &ok(), 0).is_empty());
     assert!(a.answer(peer, &empty(op::VOTE), &ok(), 0).is_empty());
     assert!(a.answer(peer, &submit(&reg(1, 1)), &ok(), 0).is_empty());
-    // A fetch of the low half: only what verifies, names the epoch and
-    // lies in the range is kept.
-    let good = reg_with_bit(1, false, 0);
-    let mut forged = reg_with_bit(1, false, 100);
-    forged.reg.pi = Bytes(vec![1]);
-    forged.reg.sys = 1;
-    let other_epoch = reg_with_bit(2, false, 200);
-    let outside = reg_with_bit(1, true, 300);
-    let mut huge = reg_with_bit(1, false, 400);
-    huge.reg.pi = Bytes(vec![0; carriage::MAX_REGISTRATION]);
+    fetches_keep_only_sound_pages(a, peer);
+}
+
+/// A fetch of the low half: a page out of order, before `after`, or with
+/// a registration of another epoch, outside the range or too large is
+/// refused; of a sound page only what verifies is kept, and only a page
+/// that all verifies leads to the next.
+#[cfg(test)]
+fn fetches_keep_only_sound_pages(a: &mut Anchor, peer: Digest) {
     let low = range(op::FETCH, 1, [0; 32], 1);
-    let forged_id = registration_id(&forged);
-    let page = RegistryResponse {
-        regs: Some(vec![good.clone(), forged, other_epoch, outside, huge]),
+    let whole = range(op::FETCH, 1, [0; 32], 0);
+    let page = |regs: Vec<Registration>| RegistryResponse {
+        regs: Some(regs),
         more: Some(true),
         ..ok()
     };
-    let out = a.answer(peer, &low, &page, 0);
+    let by_id = |mut regs: Vec<Registration>| {
+        regs.sort_by_key(registration_id);
+        regs
+    };
+    let good = reg_with_bit(1, false, 0);
+    let other = reg_with_bit(1, false, 500);
+    let mut forged = reg_with_bit(1, false, 100);
+    forged.reg.pi = Bytes(vec![1]);
+    forged.reg.sys = 1;
+    let mut reversed = by_id(vec![good.clone(), other.clone()]);
+    reversed.reverse();
+    let past = RegistryRequest {
+        after: Some(registration_id(&good)),
+        ..whole.clone()
+    };
+    let unsound = [
+        (&low, vec![reg_with_bit(2, false, 200)]),
+        (&low, vec![reg_with_bit(1, true, 300)]),
+        (&whole, vec![sized(400, 1, carriage::MAX_REGISTRATION + 1)]),
+        (&whole, reversed),
+        (&past, vec![good.clone()]),
+    ];
+    for (req, regs) in unsound {
+        assert!(a.answer(peer, req, &page(regs), 0).is_empty());
+    }
+    assert_eq!(a.registrations(1), None);
+    assert_eq!(a.registrations(2), None);
+    let out = a.answer(peer, &low, &page(by_id(vec![good.clone(), forged])), 0);
+    assert!(out.is_empty());
     let next = RegistryRequest {
-        after: Some(forged_id),
+        after: Some(registration_id(&other)),
         ..low.clone()
     };
+    let out = a.answer(peer, &low, &page(vec![other.clone()]), 0);
     assert_eq!(out, vec![(peer, next)]);
     let held = a.registrations(1).unwrap();
     assert_eq!(
         held.keys().copied().collect::<Vec<_>>(),
-        vec![registration_id(&good)]
+        by_id(vec![good, other])
+            .iter()
+            .map(registration_id)
+            .collect::<Vec<_>>()
     );
-    assert_eq!(a.registrations(2), None);
-    let done = RegistryResponse {
-        regs: Some(Vec::new()),
-        more: Some(true),
-        ..ok()
-    };
-    assert!(a.answer(peer, &low, &done, 0).is_empty());
+    assert!(a.answer(peer, &low, &page(Vec::new()), 0).is_empty());
 }
 
 #[test]
@@ -761,7 +787,11 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     let (ids, set, mut anchors) = net(4);
     let a = anchors.get_mut(&ids[0]).unwrap();
     let ops = |out: &[Outgoing]| out.iter().map(|(_, q)| q.op).collect::<Vec<_>>();
-    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM, op::SUM]);
+    // Roots of epoch 0, which ended unsigned here, are asked for too.
+    assert_eq!(
+        ops(&a.poll(E + E / 2 - 1)),
+        vec![op::SUM, op::SUM, op::ROOTS]
+    );
     assert!(a.signed().is_empty());
     let out = a.poll(E + E / 2);
     let votes: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::VOTE).collect();
@@ -769,10 +799,19 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     assert!(votes.iter().all(|(p, _)| *p != ids[0]));
     assert_eq!(a.signed().keys().copied().collect::<Vec<_>>(), vec![1]);
     assert_eq!(a.registry().sealed(), Some(1));
+    // Sealed: a registration of epoch 1 fetched now is not taken.
+    let late = RegistryResponse {
+        regs: Some(vec![reg(7, 1)]),
+        more: Some(false),
+        ..ok()
+    };
+    a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &late, E + E / 2);
+    assert_eq!(a.registrations(1), None);
     // Signed: no more sums or votes for epoch 1, but roots until final.
     let out = a.poll(E + E / 2 + 1);
-    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS]);
-    assert_eq!(out[0].1.epoch, Some(2));
+    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS, op::ROOTS]);
+    let epochs: Vec<Option<u64>> = out.iter().map(|(_, q)| q.epoch).collect();
+    assert_eq!(epochs, vec![Some(2), Some(1), Some(0)]);
     // Restarted with its signing record, it does not sign epoch 1 again.
     let signed = a.signed().clone();
     let mut again = anchor_with(ids[0], &ids, &set, signed.clone(), true);
@@ -912,7 +951,7 @@ fn a_final_root_comes_with_a_quorum_and_a_proof() {
     assert_eq!(p.status, status::NOT_FINAL);
 }
 
-/// Brings `to` the votes the anchors `from` hold for epochs 1 and 2.
+/// Brings `to` the votes the anchors `from` hold for epochs 0 to 2.
 #[cfg(test)]
 fn bring_votes(anchors: &mut BTreeMap<Digest, Anchor>, from: &[Digest], to: Digest, now: u64) {
     for id in from {
@@ -920,7 +959,7 @@ fn bring_votes(anchors: &mut BTreeMap<Digest, Anchor>, from: &[Digest], to: Dige
             epoch: Some(e),
             ..empty(op::ROOTS)
         };
-        for e in [1, 2] {
+        for e in [0, 1, 2] {
             let held = anchors
                 .get_mut(id)
                 .unwrap()
@@ -941,10 +980,12 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     let (ids, mut anchors, regs, mut rng) = partitioned();
     let d = ids[3];
     let now = 2 * E + E / 2 + 1;
-    // Votes reach it; it fetches epochs 1 and 2 from one anchor that
-    // signed the final root of epoch 2, once at a time.
+    // Votes reach it; on a network whose first epoch is 1, it fetches
+    // epochs 1 and 2 from one anchor that signed the final root of epoch
+    // 2, once at a time.
     bring_votes(&mut anchors, &ids[..3], d, now);
-    let x = anchors.get_mut(&d).unwrap();
+    let x = anchors.remove(&d).unwrap().starting_at(1);
+    let x = anchors.entry(d).or_insert(x);
     let out = x.poll(now);
     let fetches: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::FETCH).collect();
     assert_eq!(fetches.len(), 2);
@@ -962,9 +1003,9 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
         more: Some(false),
         ..ok()
     };
-    let (one, two) = (fetches[0].1.clone(), fetches[1].1.clone());
-    x.answer(peer, &one, &nothing, now);
-    x.answer(peer, &two, &nothing, now);
+    for (_, q) in &fetches {
+        x.answer(peer, q, &nothing, now);
+    }
     assert_eq!(x.registrations(1), None);
     let second: Vec<Digest> = x
         .poll(now)
@@ -994,13 +1035,22 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
         more: Some(more),
         ..ok()
     };
-    let ones: Vec<Registration> = regs.iter().filter(|r| r.epoch == 1).cloned().collect();
+    let mut ones: Vec<Registration> = regs.iter().filter(|r| r.epoch == 1).cloned().collect();
     let mut twos: Vec<Registration> = regs.iter().filter(|r| r.epoch == 2).cloned().collect();
     let mut again = reg(99, 2);
     again.n_doc = regs[0].n_doc;
     twos.push(again);
+    ones.sort_by_key(registration_id);
+    twos.sort_by_key(registration_id);
     let (one, two) = (fetches[0].1.clone(), fetches[1].1.clone());
     let peer = fetches[0].0;
+    // Only the signer asked counts: another anchor's empty pages end
+    // nothing, so it keeps waiting for the signer.
+    let other = ids[..3].iter().copied().find(|p| *p != peer).unwrap();
+    for q in [&one, &two] {
+        assert!(x.answer(other, q, &page(&[], false), now + wait).is_empty());
+    }
+    assert!(x.poll(now + wait).iter().all(|(_, q)| q.op != op::FETCH));
     let next = x.answer(peer, &one, &page(&ones[..1], true), now + wait);
     assert_eq!(next.len(), 1);
     x.answer(peer, &next[0].1, &page(&ones[1..], false), now + wait);
@@ -1053,4 +1103,119 @@ fn an_anchor_that_lost_its_registry_has_no_one_to_catch_up_from() {
     lost.answer(ids[0], &roots, &held, E + E / 2);
     assert!(lost.final_root(1).is_some());
     assert!(lost.poll(E + E / 2 + 1).is_empty());
+}
+
+#[test]
+fn an_anchor_that_signed_nothing_still_catches_up() {
+    // spec: LP-31-R37, LP-31-R36
+    // Its signer fails through epochs 1 and 2, and it is cut off: it holds
+    // no record and no vote of those epochs. Back, it asks for the roots of
+    // the last epoch that ended and catches up to them.
+    let (ids, set, mut anchors) = net(4);
+    let d = ids[3];
+    anchors.insert(d, anchor_with(d, &ids, &set, BTreeMap::new(), false));
+    let regs: Vec<Registration> = (0..8).map(|n| reg(n, 1 + u64::from(n % 2))).collect();
+    for r in &regs {
+        let a = anchors.get_mut(&ids[0]).unwrap();
+        a.handle(&submit(r), (r.epoch - 1) * E);
+    }
+    let mut rng = Rng(5);
+    let cut = move |a: &Digest, b: &Digest| *a == d || *b == d;
+    run(&mut anchors, 0..3 * E, &mut rng, &cut);
+    assert!(anchors[&d].signed().is_empty());
+    assert_eq!(anchors[&d].final_root(2), None);
+    run(&mut anchors, 3 * E..3 * E + E / 4, &mut rng, &|_, _| false);
+    let want = anchors[&ids[0]].registry().tree(2).unwrap().root();
+    assert_eq!(anchors[&d].registry().tree(2).unwrap().root(), want);
+    assert_eq!(anchors[&d].registrations(1).map(BTreeMap::len), Some(4));
+}
+
+#[test]
+fn a_catch_up_fails_on_an_unsound_or_oversized_page() {
+    // spec: LP-31-R37
+    let (ids, mut anchors, regs, _) = partitioned();
+    let d = ids[3];
+    let now = 2 * E + E / 2 + 1;
+    bring_votes(&mut anchors, &ids[..3], d, now);
+    let x = anchors.get_mut(&d).unwrap();
+    // The signer asked, and its fetch of epoch 1.
+    let fetch_one = |x: &mut Anchor| {
+        let out: Vec<Outgoing> = x
+            .poll(now)
+            .into_iter()
+            .filter(|(_, q)| q.op == op::FETCH)
+            .collect();
+        assert_eq!(out.len(), 2);
+        out.into_iter().find(|(_, q)| q.epoch == Some(1)).unwrap()
+    };
+    let page = |regs: &[Registration]| RegistryResponse {
+        regs: Some(regs.to_vec()),
+        more: Some(true),
+        ..ok()
+    };
+    // Out of order, or the same one twice: the catch-up stops, and the
+    // next poll starts again.
+    let mut ones: Vec<Registration> = regs.iter().filter(|r| r.epoch == 1).cloned().collect();
+    ones.sort_by_key(registration_id);
+    let twice = [ones[0].clone(), ones[0].clone()];
+    ones.reverse();
+    for bad in [ones, twice.to_vec()] {
+        let (peer, one) = fetch_one(x);
+        assert!(x.answer(peer, &one, &page(&bad), now).is_empty());
+    }
+    // Exactly as many as a catch-up can take go on to the next page; one
+    // more stops it too.
+    let (peer, one) = fetch_one(x);
+    let mut many: Vec<Registration> = (0..=u32::try_from(MAX_CATCH_UP).unwrap())
+        .map(|n| reg(1000 + n, 1))
+        .collect();
+    many.sort_by_key(registration_id);
+    let next = x.answer(peer, &one, &page(&many[..MAX_CATCH_UP]), now);
+    assert_eq!(next.len(), 1);
+    assert!(
+        x.answer(peer, &next[0].1, &page(&many[MAX_CATCH_UP..]), now)
+            .is_empty()
+    );
+    fetch_one(x);
+    assert_eq!(x.registrations(1), None);
+}
+
+#[test]
+fn messages_are_held_to_their_size_caps() {
+    // spec: LP-31-R31
+    let (ids, _, mut anchors) = net(2);
+    let peer = ids[1];
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    // A submit of exactly the largest request is answered (refused, as its
+    // registration is too large to hold); one byte more is reset.
+    let over = submit(&reg(0, 1)).encode().len() - reg(0, 1).encode().len();
+    let largest = submit(&sized(1, 1, MAX_REQUEST - over));
+    assert_eq!(largest.encode().len(), MAX_REQUEST);
+    let r = a.handle(&largest, 0).0.map(|r| r.status);
+    assert_eq!(r, Some(status::REFUSED));
+    let too_large = submit(&sized(1, 1, MAX_REQUEST - over + 1));
+    assert_eq!(a.handle(&too_large, 0).0, None);
+    // A fetch response of exactly the largest size is taken and leads to
+    // the next page; one byte more is not.
+    let whole = range(op::FETCH, 1, [0; 32], 0);
+    let page = |regs: Vec<Registration>| RegistryResponse {
+        regs: Some(regs),
+        more: Some(true),
+        ..ok()
+    };
+    let base = page(Vec::new()).encode().len();
+    let fill = |last: usize| {
+        let mut regs: Vec<Registration> = (0..4).map(|n| sized(10 + n, 1, 230_000)).collect();
+        regs.push(sized(20, 1, last));
+        regs.sort_by_key(registration_id);
+        page(regs)
+    };
+    let exact = fill(MAX_RESPONSE - base - 920_000);
+    assert_eq!(exact.encode().len(), MAX_RESPONSE);
+    assert_eq!(a.answer(peer, &whole, &exact, 0).len(), 1);
+    let (ids2, _, mut fresh) = net(2);
+    let b = fresh.get_mut(&ids2[0]).unwrap();
+    let larger = fill(MAX_RESPONSE - base - 920_000 + 1);
+    assert!(b.answer(ids2[1], &whole, &larger, 0).is_empty());
+    assert_eq!(b.registrations(1), None);
 }

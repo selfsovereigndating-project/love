@@ -211,13 +211,10 @@ impl Finality {
     /// No votes yet, for the anchor set `set` of the network `net`.
     #[must_use]
     pub const fn new(set: AnchorSet, net: NetworkId) -> Self {
-        Self::with_check(set, net, check)
+        Self::checking_with(set, net, check)
     }
 
-    /// As [`Finality::new`], checking records with `check` instead of
-    /// [`check`]: simulations of many anchors use a cheap stand-in.
-    #[must_use]
-    pub const fn with_check(set: AnchorSet, net: NetworkId, check: Check) -> Self {
+    const fn checking_with(set: AnchorSet, net: NetworkId, check: Check) -> Self {
         Self {
             set,
             net,
@@ -225,6 +222,16 @@ impl Finality {
             votes: BTreeMap::new(),
             floor: 0,
         }
+    }
+
+    /// As [`Finality::new`], checking records with `check` instead of
+    /// [`check`]: simulations of many anchors use a cheap stand-in. Only
+    /// with the `simulation` feature, which this crate's tests turn on:
+    /// a stand-in would let unsigned votes make a root final.
+    #[cfg(feature = "simulation")]
+    #[must_use]
+    pub const fn with_check(set: AnchorSet, net: NetworkId, check: Check) -> Self {
+        Self::checking_with(set, net, check)
     }
 
     /// The anchor set.
@@ -323,6 +330,12 @@ impl Finality {
                 .map(|(anchor, _)| *anchor)
                 .collect()
         })
+    }
+
+    /// The epochs with votes held.
+    #[must_use]
+    pub fn epochs(&self) -> Vec<u64> {
+        self.votes.keys().copied().collect()
     }
 
     /// The records held for `epoch`, at most two per anchor, in anchor

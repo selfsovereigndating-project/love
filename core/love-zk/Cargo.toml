@@ -14,7 +14,14 @@ love-crypto = { path = "../love-crypto" }
 love-proto = { path = "../love-proto" }
 x509-cert = { version = "0.3", default-features = false }
 
+[features]
+# Lets simulations of many anchors check votes with a cheap stand-in
+# (Finality::with_check). Never for production: enabled only for this
+# crate's own tests, through the dev-dependency below.
+simulation = []
+
 [dev-dependencies]
+love-zk = { path = ".", features = ["simulation"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
