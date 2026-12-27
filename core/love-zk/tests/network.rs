@@ -70,6 +70,7 @@ fn genesis(kind: Kind, keys: &[&Signer], th: u64) -> Genesis {
         anchors: AnchorRules {
             any: kind == Kind::Devnet,
             min_uptime: 950,
+            keys: vec![anchor(1)],
         },
         reset: (kind == Kind::Testnet).then_some(1_805_587_200),
         bootstrap: vec![BootstrapEntry {
@@ -301,11 +302,48 @@ fn policy_errors_have_distinct_codes() {
         RealTrustAnchor,
         BrowserSignup,
         SignupWithoutMock,
+        Anchors,
     ];
     let codes: std::collections::BTreeSet<_> = all.iter().map(|e| e.code()).collect();
     assert_eq!(codes.len(), all.len());
     assert_eq!(BrowserSignup.code(), "browser-signup");
     assert_eq!(SignupWithoutMock.code(), "signup-without-mock");
+    assert_eq!(Anchors.code(), "bad-anchors");
+}
+
+#[test]
+fn every_genesis_lists_its_initial_anchor_set() {
+    // spec: LP-33-R26
+    let s = signer(1);
+    for kind in [Kind::Mainnet, Kind::Testnet, Kind::Devnet] {
+        let ok = genesis(kind, &[&s], 1);
+        assert_eq!(network::check_policy(&ok, kind), Ok(()));
+        let many = (0..=128u8).map(anchor).collect::<Vec<_>>();
+        let mut g = ok.clone();
+        g.anchors.keys = many[..128].to_vec();
+        assert_eq!(network::check_policy(&g, kind), Ok(()));
+        assert_eq!(network::MAX_ANCHORS, 128);
+        for keys in [
+            vec![],
+            many,
+            vec![anchor(2), anchor(3), anchor(2)],
+            vec![anchor(2), key(&s)],
+            vec![love_proto::records::CompositeKey {
+                alg: anchor(2).alg,
+                pk: Bytes(vec![1, 2, 3]),
+            }],
+        ] {
+            let mut g = ok.clone();
+            g.anchors.keys = keys;
+            assert_eq!(
+                network::check_policy(&g, kind),
+                Err(PolicyError::Anchors),
+                "{kind:?}"
+            );
+        }
+    }
+    assert!(network::anchor_key(&anchor(1)).is_some());
+    assert!(network::anchor_key(&key(&s)).is_none());
 }
 
 #[test]
@@ -339,6 +377,14 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
     );
 }
 
+#[test]
+fn the_mainnet_placeholder_anchor_is_no_test_key() {
+    // spec: LP-33-R26
+    let g = mainnet::genesis().unwrap();
+    assert_eq!(g.anchors.keys.len(), 1);
+    assert!((0..=u8::MAX).all(|seed| g.anchors.keys[0] != anchor(seed)));
+}
+
 /// Regenerates the compiled placeholder, only when `LOVE_WRITE_MAINNET` is
 /// set; `only_the_compiled_mainnet_genesis_is_mainnet` then fails until
 /// `mainnet::ID_HEX` is updated, so a stray run cannot go unnoticed.
@@ -366,7 +412,8 @@ fn a_record_from_one_network_fails_on_another() {
 }
 
 /// Writes a fresh placeholder mainnet genesis, signed by a throwaway key that
-/// is dropped at the end of this function.
+/// is dropped at the end of this function, and listing as its only anchor
+/// another throwaway key, so that no known key can finalise roots for it.
 #[cfg(test)]
 fn write_placeholder() {
     let alg = CompositeAlg::MlDsa87P384;
@@ -380,10 +427,37 @@ fn write_placeholder() {
     g.name = "love-mainnet-placeholder".into();
     g.trust_list[0].cert = Bytes(b"placeholder: no CSCA".to_vec());
     g.proving_keys.clear();
+    let anchor_alg = CompositeAlg::MlDsa65P384;
+    let anchor = CompositeSigningKey::new(
+        anchor_alg,
+        MlDsaSigningKey::generate(anchor_alg.level()).unwrap(),
+        SoftwareEcdsa::generate(anchor_alg.curve()).unwrap(),
+    )
+    .unwrap();
+    g.anchors.keys = vec![key(&anchor)];
     let bundle = signed(&g, &[&throwaway]);
     std::fs::write(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mainnet-genesis.cbor"),
         bundle,
     )
     .unwrap();
+}
+
+/// The node key of a test anchor (ML-DSA-65 + P-384, LP-33-R26).
+#[cfg(test)]
+fn anchor(seed: u8) -> love_proto::records::CompositeKey {
+    use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+    let alg = CompositeAlg::MlDsa65P384;
+    let mut scalar = [seed; 48];
+    scalar[0] = 1;
+    let k = CompositeSigningKey::new(
+        alg,
+        MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+        SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+    )
+    .unwrap();
+    love_proto::records::CompositeKey {
+        alg: love_proto::cose::sig_alg_id(alg),
+        pk: love_proto::schema::Bytes(k.public_key().as_bytes().to_vec()),
+    }
 }

@@ -51,6 +51,7 @@ fn net_with(kind: Kind, registration: u64, trust_list: Vec<TrustAnchor>) -> Netw
         anchors: AnchorRules {
             any: kind == Kind::Devnet,
             min_uptime: 950,
+            keys: vec![anchor(1)],
         },
         reset: None,
         bootstrap: vec![BootstrapEntry {
@@ -617,4 +618,23 @@ fn dates_round_trip() {
     assert_eq!(Date::of(NOW), date(2026, 12, 21));
     assert!(date(2000, 2, 29).is_valid());
     assert!(!date(1900, 2, 29).is_valid());
+}
+
+/// The node key of a test anchor (ML-DSA-65 + P-384, LP-33-R26).
+#[cfg(test)]
+fn anchor(seed: u8) -> love_proto::records::CompositeKey {
+    use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+    let alg = CompositeAlg::MlDsa65P384;
+    let mut scalar = [seed; 48];
+    scalar[0] = 1;
+    let k = CompositeSigningKey::new(
+        alg,
+        MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+        SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+    )
+    .unwrap();
+    love_proto::records::CompositeKey {
+        alg: love_proto::cose::sig_alg_id(alg),
+        pk: love_proto::schema::Bytes(k.public_key().as_bytes().to_vec()),
+    }
 }

@@ -405,6 +405,7 @@ fn genesis(kind: u64) -> love_proto::records::Genesis {
         anchors: AnchorRules {
             any: kind == 2,
             min_uptime: 950,
+            keys: vec![anchor(1)],
         },
         reset: (kind == 1).then_some(1_805_587_200),
         bootstrap: vec![BootstrapEntry {
@@ -502,15 +503,69 @@ fn write_genesis_vectors() {
                    "description": desc, "input": input, "expected": expected})
         })
         .collect();
+    let mut vs = vs;
+    vs.extend(anchor_vectors(policy));
     let file = json!({"format": "love-vector/1", "lp": 33, "vectors": vs});
     let mut text = serde_json::to_string_pretty(&file).unwrap();
     text.push('\n');
     std::fs::write(dir().join("genesis.json"), text).unwrap();
 }
 
+/// Genesis vectors for the anchor set (LP-33-R26).
+#[cfg(test)]
+fn anchor_vectors(policy: love_vectors::Operation) -> Vec<Value> {
+    use love_proto::Record;
+    let signer_key = genesis(1).signers.keys[0].clone();
+    let many = (0..129)
+        .map(|i| anchor(u8::try_from(i % 256).unwrap()))
+        .collect::<Vec<_>>();
+    let cases: Vec<(&str, u64, Vec<love_proto::records::CompositeKey>, &str)> = vec![
+        (
+            "anchors-devnet-one",
+            2,
+            vec![anchor(7)],
+            "A devnet open to any anchor, finalised by its creator's key",
+        ),
+        (
+            "anchors-four",
+            0,
+            (1..=4).map(anchor).collect(),
+            "Mainnet with four anchors",
+        ),
+        ("anchors-too-many", 1, many, "129 anchors are refused"),
+        ("anchors-empty", 1, vec![], "An empty anchor set is refused"),
+        (
+            "anchors-duplicate",
+            1,
+            vec![anchor(2), anchor(3), anchor(2)],
+            "A key listed twice is refused",
+        ),
+        (
+            "anchors-wrong-profile",
+            1,
+            vec![anchor(2), signer_key],
+            "An ML-DSA-87 key is outside the node-key profile",
+        ),
+    ];
+    cases
+        .into_iter()
+        .map(|(id, kind, keys, desc)| {
+            let mut g = genesis(kind);
+            g.anchors.keys = keys;
+            let input = json!({"genesis_hex": hex(&g.encode())});
+            let expected = match policy(&input) {
+                Ok(out) => json!({"outcome": "accept", "output": out}),
+                Err(e) => json!({"outcome": "reject", "error": e}),
+            };
+            json!({"id": format!("LP-33/genesis-{id}"), "spec": ["LP-33-R26"], "operation": "genesis.policy",
+                   "description": desc, "input": input, "expected": expected})
+        })
+        .collect()
+}
+
 #[test]
 fn every_lp33_vector_passes() {
-    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16, LP-33-R20, LP-33-R24, LP-33-R25
+    // spec: LP-33-R8, LP-33-R9, LP-33-R10, LP-33-R11, LP-33-R12, LP-33-R13, LP-33-R14, LP-33-R15, LP-33-R16, LP-33-R20, LP-33-R24, LP-33-R25, LP-33-R26
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write_vectors();
         write_genesis_vectors();
@@ -626,4 +681,23 @@ fn malformed_trust_inputs_are_invalid() {
         ])),
         Err("unknown-csca".to_owned())
     );
+}
+
+/// The node key of a test anchor (ML-DSA-65 + P-384, LP-33-R26).
+#[cfg(test)]
+fn anchor(seed: u8) -> love_proto::records::CompositeKey {
+    use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+    let alg = CompositeAlg::MlDsa65P384;
+    let mut scalar = [seed; 48];
+    scalar[0] = 1;
+    let k = CompositeSigningKey::new(
+        alg,
+        MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+        SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+    )
+    .unwrap();
+    love_proto::records::CompositeKey {
+        alg: love_proto::cose::sig_alg_id(alg),
+        pk: love_proto::schema::Bytes(k.public_key().as_bytes().to_vec()),
+    }
 }

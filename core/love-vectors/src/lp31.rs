@@ -11,6 +11,11 @@
 //! - `registry.first-epoch`: input `{"epoch_len", "effective", "logged"}`;
 //!   output `{"epoch"}`.
 //! - `dsc.key-hash`: input `{"point_hex"}`; output `{"key_hash_hex"}`.
+//! - `epoch.final`: input `{"net_hex", "anchors": [key_hex], "epoch",
+//!   "roots": [envelope_hex]}`, the encoded `composite-key`s of the anchor
+//!   set and signed `epoch-root` records in arrival order (records that do
+//!   not check are ignored); output `{"final"}`, `null` or `{"root_hex",
+//!   "count", "trust"}`.
 //!
 //! Entries may carry `issuer_hex`, and `registry.root` and `registry.prove`
 //! may carry `revoked`: `[{"issuer_hex", "epoch"}]`.
@@ -18,7 +23,9 @@
 //! Errors: the codes of [`RegistryError::code`] and [`ProofError::code`],
 //! and `invalid-input`.
 
+use love_proto::{Record, records::CompositeKey};
 use love_zk::{
+    epoch::{AnchorSet, Finality},
     registry::{Entry, NEVER, Registry, RegistryError},
     smt::{End, Proof, ProofError, Tree},
     synthetic,
@@ -34,6 +41,7 @@ pub fn register(registry: &mut Ops) {
     registry.register("smt.verify", smt_verify);
     registry.register("registry.first-epoch", first_epoch);
     registry.register("dsc.key-hash", dsc_key_hash);
+    registry.register("epoch.final", epoch_final);
 }
 
 const INVALID: &str = "invalid-input";
@@ -155,4 +163,36 @@ fn dsc_key_hash(input: &Value) -> Result<Value, String> {
         .and_then(|p| synthetic::dsc_key_hash(&p))
         .map(|h| json!({ "key_hash_hex": hex::encode(h) }))
         .ok_or_else(invalid)
+}
+
+fn bytes(v: &Value) -> Result<Vec<u8>, String> {
+    v.as_str()
+        .and_then(|h| hex::decode(h).ok())
+        .ok_or_else(invalid)
+}
+
+fn list<'a>(input: &'a Value, name: &str) -> Result<&'a Vec<Value>, String> {
+    input
+        .get(name)
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)
+}
+
+fn epoch_final(input: &Value) -> Result<Value, String> {
+    let keys = list(input, "anchors")?
+        .iter()
+        .map(|k| bytes(k).and_then(|b| CompositeKey::decode(&b).map_err(|_| invalid())))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut f = Finality::new(AnchorSet::new(&keys), digest(input, "net_hex")?);
+    let epoch = uint(input, "epoch")?;
+    let started = uint(input, "started")?;
+    for r in list(input, "roots")? {
+        // Records that do not check are ignored (LP-31-R28).
+        let _ = f.add(&bytes(r)?, started);
+    }
+    let out = f.final_root(epoch, uint(input, "trust")?).map_or(
+        Value::Null,
+        |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust }),
+    );
+    Ok(json!({ "final": out }))
 }

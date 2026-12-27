@@ -16,6 +16,7 @@ const R22: &[&str] = &["LP-31-R22"];
 const R23: &[&str] = &["LP-31-R23"];
 const R24: &[&str] = &["LP-31-R24"];
 const R25: &[&str] = &["LP-31-R25"];
+const R28: &[&str] = &["LP-31-R26", "LP-31-R28"];
 
 /// The 90-day cooldown in seconds.
 const COOLDOWN: u64 = 7_776_000;
@@ -577,13 +578,172 @@ fn pin(name: &str, vectors: &[Value]) {
     assert_eq!(std::fs::read_to_string(dir().join(name)).unwrap(), text);
 }
 
+type Anchor = love_crypto::sig::CompositeSigningKey<love_crypto::sig::SoftwareEcdsa>;
+
+#[cfg(test)]
+fn anchor(seed: u8) -> Anchor {
+    use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+    let alg = CompositeAlg::MlDsa65P384;
+    let mut scalar = [seed; 48];
+    scalar[0] = 1;
+    CompositeSigningKey::new(
+        alg,
+        MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+        SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+    )
+    .unwrap()
+}
+
+#[cfg(test)]
+fn anchor_hex(k: &Anchor) -> String {
+    use love_proto::Record;
+    let key = love_proto::records::CompositeKey {
+        alg: love_proto::cose::sig_alg_id(k.alg()),
+        pk: love_proto::schema::Bytes(k.public_key().as_bytes().to_vec()),
+    };
+    hex::encode(key.encode())
+}
+
+/// A signed root of epoch 9 by `k`, on network `net`, for root byte `b`.
+#[cfg(test)]
+fn root_by(k: &Anchor, net: u8, b: u8) -> String {
+    let r = love_zk::epoch::Root {
+        root: [b; 32],
+        count: u64::from(b),
+        trust: 3,
+    };
+    hex::encode(love_zk::epoch::sign(k, &[net; 32], 9, r).unwrap())
+}
+
+/// Finality vectors (LP-31-R28). ML-DSA signatures are randomized, so the
+/// file changes each time it is written; it is written only on request.
+#[cfg(test)]
+fn finality_vectors() -> Vec<Value> {
+    let keys = (1..=5).map(anchor).collect::<Vec<_>>();
+    let set = |n: usize| keys[..n].iter().map(anchor_hex).collect::<Vec<_>>();
+    finality_cases(&keys)
+        .into_iter()
+        .map(|(id, description, n, roots)| {
+            let started = if id == "final-early" { 8 } else { 9 };
+            let trust = if id == "final-other-trust" { 4 } else { 3 };
+            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "trust": trust, "roots": roots});
+            vector(id, description, R28, "epoch.final", &input)
+        })
+        .collect()
+}
+
+/// The cases of [`finality_vectors`]: id, description, n and the signed
+/// roots, all for epoch 9.
+#[cfg(test)]
+fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Vec<String>)> {
+    let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
+    vec![
+        (
+            "final-n1",
+            "One anchor: its signature is final",
+            1,
+            vec![by(0, 1)],
+        ),
+        (
+            "final-n2-short",
+            "Two anchors, one signature: not final",
+            2,
+            vec![by(0, 1)],
+        ),
+        (
+            "final-n2",
+            "Two anchors, both sign",
+            2,
+            vec![by(0, 1), by(1, 1)],
+        ),
+        (
+            "final-n3-short",
+            "Three anchors, two sign: not final, as two quorums must share more than one anchor",
+            3,
+            vec![by(0, 1), by(2, 1)],
+        ),
+        (
+            "final-n3",
+            "Three anchors, all three sign",
+            3,
+            vec![by(0, 1), by(1, 1), by(2, 1)],
+        ),
+        (
+            "final-n4-short",
+            "Four anchors, two sign: not final",
+            4,
+            vec![by(0, 1), by(1, 1)],
+        ),
+        (
+            "final-n4",
+            "Four anchors, three sign",
+            4,
+            vec![by(0, 1), by(1, 1), by(3, 1)],
+        ),
+        (
+            "final-twice",
+            "One anchor sending its vote twice counts once",
+            4,
+            vec![by(0, 1), by(0, 1), by(1, 1)],
+        ),
+        (
+            "final-equivocation",
+            "An anchor that signs two roots counts for neither",
+            4,
+            vec![by(0, 1), by(1, 1), by(2, 1), by(2, 2)],
+        ),
+        (
+            "final-split",
+            "Votes that disagree on the root",
+            4,
+            vec![by(0, 1), by(1, 1), by(2, 2)],
+        ),
+        (
+            "final-stranger",
+            "A key outside the set does not count",
+            4,
+            vec![by(0, 1), by(1, 1), by(4, 1)],
+        ),
+        (
+            "final-other-network",
+            "A record for another network does not count",
+            4,
+            vec![by(0, 1), by(1, 1), root_by(&keys[2], 6, 1)],
+        ),
+        (
+            "final-garbage",
+            "A malformed record is ignored",
+            1,
+            vec!["a0".to_owned(), by(0, 1)],
+        ),
+        (
+            "final-other-trust",
+            "A quorum on a root naming another reference trust-list state is not final",
+            1,
+            vec![by(0, 1)],
+        ),
+        (
+            "final-early",
+            "A record for an epoch that has not started is ignored",
+            1,
+            vec![by(0, 1)],
+        ),
+    ]
+}
+
 #[test]
 fn every_lp31_vector_passes() {
-    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28
     let mut all = root_vectors();
     all.extend(proof_vectors());
     pin("registry.json", &all);
     pin("issuer.json", &issuer_vectors());
+    if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
+        let file = json!({"format": "love-vector/1", "lp": 31, "vectors": finality_vectors()});
+        let mut text = serde_json::to_string_pretty(&file).unwrap();
+        text.push('\n');
+        std::fs::write(dir().join("finality.json"), text).unwrap();
+    }
     let (vectors, problems) = load_dir(&dir());
     assert!(problems.is_empty(), "{problems:?}");
     assert!(vectors.len() >= 60);
@@ -703,5 +863,35 @@ fn malformed_issuer_inputs_are_invalid() {
         json!({"point_hex": "04"}),
     ] {
         assert_eq!(hash(&bad), Err("invalid-input".to_owned()), "{bad}");
+    }
+}
+
+#[test]
+fn malformed_finality_inputs_are_invalid() {
+    let r = registry();
+    let fin = r.get("epoch.final").unwrap();
+    let k = anchor(1);
+    let ok = json!({"net_hex": hex::encode([5u8; 32]), "anchors": [anchor_hex(&k)], "epoch": 9, "started": 9, "trust": 3, "roots": [root_by(&k, 5, 1)]});
+    assert_eq!(fin(&ok).unwrap()["final"]["count"], json!(1));
+    let mut cases = Vec::new();
+    for field in ["net_hex", "anchors", "epoch", "started", "trust", "roots"] {
+        let mut v = ok.clone();
+        v.as_object_mut().unwrap().remove(field);
+        cases.push(v);
+    }
+    for (field, bad) in [
+        ("anchors", json!(["zz"])),
+        ("anchors", json!(["a0"])),
+        ("anchors", json!([4])),
+        ("roots", json!([4])),
+        ("roots", json!(["zz"])),
+        ("net_hex", json!("05")),
+    ] {
+        let mut v = ok.clone();
+        v[field] = bad;
+        cases.push(v);
+    }
+    for v in cases {
+        assert_eq!(fin(&v), Err("invalid-input".to_owned()), "{v}");
     }
 }

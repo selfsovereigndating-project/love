@@ -1383,7 +1383,7 @@ impl Record for PersonhoodBinding {
     }
 }
 
-/// Signed by anchors; final at two thirds of genesis anchors. `epoch-root` (LP-31).
+/// Signed by an anchor; final at more than two thirds of the anchor set (LP-31-R28). `epoch-root` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EpochRoot {
     /// The `hdr` field.
@@ -1392,8 +1392,12 @@ pub struct EpochRoot {
     pub epoch: u64,
     /// The `root` field.
     pub root: Digest,
-    /// The `count` field.
+    /// Leaves in the tree.
     pub count: u64,
+    /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
+    pub trust: u64,
+    /// Node ID of the signing anchor (LP-21-R1).
+    pub anchor: Digest,
 }
 
 impl FromValue for EpochRoot {
@@ -1404,6 +1408,8 @@ impl FromValue for EpochRoot {
             epoch: r.req("epoch"),
             root: r.req("root"),
             count: r.req("count"),
+            trust: r.req("trust"),
+            anchor: r.req("anchor"),
         };
         r.finish(s)
     }
@@ -1416,6 +1422,8 @@ impl ToValue for EpochRoot {
             .field("epoch", &self.epoch)
             .field("root", &self.root)
             .field("count", &self.count)
+            .field("trust", &self.trust)
+            .field("anchor", &self.anchor)
             .finish()
     }
 }
@@ -1429,6 +1437,8 @@ impl Record for EpochRoot {
             epoch: 1,
             root: [7; 32],
             count: 1,
+            trust: 1,
+            anchor: [7; 32],
         }
     }
 }
@@ -1935,6 +1945,8 @@ pub struct AnchorRules {
     pub any: bool,
     /// Per mille.
     pub min_uptime: u64,
+    /// Initial anchor set: node keys that sign registry roots (LP-33-R26).
+    pub keys: Vec<CompositeKey>,
 }
 
 impl FromValue for AnchorRules {
@@ -1943,6 +1955,7 @@ impl FromValue for AnchorRules {
         let s = Self {
             any: r.req("any"),
             min_uptime: r.req("min-uptime"),
+            keys: r.non_empty("keys"),
         };
         r.finish(s)
     }
@@ -1953,6 +1966,7 @@ impl ToValue for AnchorRules {
         MapWriter::new()
             .field("any", &self.any)
             .field("min-uptime", &self.min_uptime)
+            .field("keys", &self.keys)
             .finish()
     }
 }
@@ -1964,6 +1978,7 @@ impl Record for AnchorRules {
         Self {
             any: true,
             min_uptime: 1,
+            keys: vec![CompositeKey::sample()],
         }
     }
 }
