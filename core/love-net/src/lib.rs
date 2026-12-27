@@ -21,6 +21,7 @@ pub use ladder::{Families, Options, PathClass, PathReport, class, watch};
 mod quic;
 #[cfg(not(target_arch = "wasm32"))]
 mod relay_dns;
+pub mod runtime;
 pub mod stream;
 mod tls;
 #[cfg(not(target_arch = "wasm32"))]

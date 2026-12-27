@@ -241,6 +241,12 @@ impl<W: Wire> Driver<W> {
         lock(&self.dht)
     }
 
+    /// The ASN group of `ip` in this node's IP-to-ASN table, for the
+    /// address book's limits (LP-21-R50).
+    pub(crate) fn asn_of(&self, ip: std::net::IpAddr) -> Option<u32> {
+        self.asn.asn(ip)
+    }
+
     /// The routing table's `n` contacts closest to `target`, closest first.
     #[must_use]
     pub fn closest(&self, target: &Id, n: usize) -> Vec<Contact> {

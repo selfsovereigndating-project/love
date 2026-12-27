@@ -261,6 +261,24 @@ impl Publisher {
         reach: &Reach,
         now: u64,
     ) -> Result<usize, EndpointError> {
+        let item = self.sign_mainline(node, reach, now)?;
+        Ok(dht.put(&node.net, &item).await)
+    }
+
+    /// The Mainline copy of the record of `node` listing `reach`, signed
+    /// at `now` with a `seq` above every record and copy before
+    /// (LP-21-R43), for the node to store [`Publisher::last`] before it
+    /// puts the copy.
+    ///
+    /// # Errors
+    /// As [`Publisher::publish_mainline`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn sign_mainline<C: ClassicalSigner>(
+        &mut self,
+        node: &Node<C>,
+        reach: &Reach,
+        now: u64,
+    ) -> Result<mainline::Item, EndpointError> {
         if self.mode == Mode::Client {
             return Err(EndpointError::Invalid);
         }
@@ -275,7 +293,7 @@ impl Publisher {
             now.saturating_add(TTL),
         )?;
         self.seq.take(seq);
-        Ok(dht.put(&node.net, &item).await)
+        Ok(item)
     }
 }
 

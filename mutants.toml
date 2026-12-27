@@ -30,6 +30,9 @@ exclude_re = [
   # return nothing; an empty Vec is the same function.
   "replace <impl Txt for NoDns>::txt -> Vec<Vec<u8>> with vec!\\[\\]",
   "replace <impl Rendezvous for NoMainline>::items -> Vec<Item> with vec!\\[\\]",
+  # Equivalent: if_inet6 ORs the flags 0x08, 0x20 and 0x40, which share no
+  # bit, so OR and XOR give the same mask.
+  "replace \\| with \\^ in if_inet6",
 ]
 # love-net's unit tests and helpers (transport, DHT and endpoint records), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream

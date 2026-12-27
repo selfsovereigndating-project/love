@@ -8,7 +8,7 @@
 
 use std::{
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     time::Duration,
 };
 
@@ -155,6 +155,12 @@ impl Mainline {
     pub const fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
+    }
+
+    /// The local port of the client's socket.
+    #[must_use]
+    pub fn local_port(&self) -> Option<u16> {
+        self.socket.local_addr().ok().map(|a| a.port())
     }
 
     /// The addresses lookups start from.
@@ -338,3 +344,158 @@ impl Mainline {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// An IPv6 address of this host, with the flags that say whether it may
+/// carry Mainline lookups (LP-21-R56).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostV6 {
+    /// The address.
+    pub addr: Ipv6Addr,
+    /// A temporary address (RFC 8981), whose interface ID is random and
+    /// changes.
+    pub temporary: bool,
+    /// Deprecated, tentative or failed duplicate address detection: not to
+    /// be used for new traffic.
+    pub unusable: bool,
+}
+
+/// Where Linux lists the host's IPv6 addresses and their flags.
+pub const IF_INET6: &str = "/proc/net/if_inet6";
+
+/// The addresses of a Linux `/proc/net/if_inet6` listing: per line the
+/// address in 32 hex digits, then the interface index, prefix length,
+/// scope and flags in hex, and the interface name. Lines that do not
+/// parse are skipped.
+#[must_use]
+pub fn if_inet6(text: &str) -> Vec<HostV6> {
+    /// `IFA_F_TEMPORARY`, and `IFA_F_DADFAILED`, `IFA_F_DEPRECATED` and
+    /// `IFA_F_TENTATIVE`.
+    const TEMPORARY: u32 = 0x01;
+    const UNUSABLE: u32 = 0x08 | 0x20 | 0x40;
+    text.lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let [hex, _, _, _, flags, ..] = fields[..] else {
+                return None;
+            };
+            let addr = u128::from_str_radix(hex, 16)
+                .ok()
+                .filter(|_| hex.len() == 32)?;
+            let flags = u32::from_str_radix(flags, 16).ok()?;
+            Some(HostV6 {
+                addr: Ipv6Addr::from(addr),
+                temporary: flags & TEMPORARY != 0,
+                unusable: flags & UNUSABLE != 0,
+            })
+        })
+        .collect()
+}
+
+/// Whether the interface ID of `addr` is a modified EUI-64 (RFC 4291
+/// appendix A), made from a MAC address: `ff:fe` in its middle.
+#[must_use]
+pub const fn eui64(addr: &Ipv6Addr) -> bool {
+    let o = addr.octets();
+    o[11] == 0xff && o[12] == 0xfe
+}
+
+/// The address an IPv6 Mainline client should bind (LP-21-R56), given
+/// `source`, the address the host would send from to the internet, and
+/// `host`, the host's addresses with their flags: a usable temporary
+/// address in the source's /64, so on the link the route uses, the
+/// source if it is one, or `None`.
+#[must_use]
+pub fn choose_v6(source: Ipv6Addr, host: &[HostV6]) -> Option<Ipv6Addr> {
+    let prefix = |a: &Ipv6Addr| a.octets()[..8].to_vec();
+    let usable = |a: &HostV6| {
+        a.temporary
+            && !a.unusable
+            && !eui64(&a.addr)
+            && prefix(&a.addr) == prefix(&source)
+            && !endpoint::non_global(IpAddr::V6(a.addr))
+    };
+    host.iter()
+        .filter(|a| usable(a))
+        .min_by_key(|a| a.addr != source)
+        .map(|a| a.addr)
+}
+
+/// The address the host would send from to `probe`, learned by
+/// connecting a UDP socket, which sends nothing. An IPv4-mapped address,
+/// which some hosts give for an IPv4 probe, is not an IPv6 source.
+#[must_use]
+pub fn source_v6(probe: SocketAddr) -> Option<Ipv6Addr> {
+    std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0))
+        .and_then(|socket| socket.connect(probe).and_then(|()| socket.local_addr()))
+        .ok()
+        .and_then(v6_of)
+        .filter(|a| a.to_ipv4_mapped().is_none())
+}
+
+/// The IPv6 address of `addr`, if it has one.
+pub(crate) const fn v6_of(addr: SocketAddr) -> Option<Ipv6Addr> {
+    match addr {
+        SocketAddr::V6(a) => Some(*a.ip()),
+        SocketAddr::V4(_) => None,
+    }
+}
+
+/// The address an IPv6 Mainline client should bind, as [`choose_v6`]
+/// picks it from `source`, the host's source address towards the
+/// internet if it has one, and `listing`, the text of [`IF_INET6`] where
+/// the host has it. A host that does not list its addresses with their
+/// flags cannot show that an address is temporary, so it gets none and
+/// runs the IPv4 client only (LP-21-R56).
+#[must_use]
+pub fn temporary_v6(source: Option<Ipv6Addr>, listing: Option<&str>) -> Option<Ipv6Addr> {
+    choose_v6(source?, &if_inet6(listing?))
+}
+
+/// An IPv6 Mainline client kept on the address [`temporary_v6`] picks,
+/// bound again when that address changes, so that its interface ID never
+/// links lookups across networks (LP-21-R56).
+#[derive(Debug)]
+pub struct V6 {
+    bootstrap: Vec<String>,
+    local: bool,
+    client: Option<(Ipv6Addr, Mainline)>,
+}
+
+impl V6 {
+    /// No client yet; it will start its lookups from `bootstrap` and
+    /// follow non-global addresses only if `local`, as [`Mainline::bind`].
+    #[must_use]
+    pub fn new(bootstrap: &[&str], local: bool) -> Self {
+        Self {
+            bootstrap: bootstrap.iter().map(|b| (*b).to_owned()).collect(),
+            local,
+            client: None,
+        }
+    }
+
+    /// The client, bound to the address [`temporary_v6`] picks towards
+    /// `probe` now: the same client while that address stays, a new one
+    /// when it changes, none when there is no such address.
+    pub async fn refresh(&mut self, probe: SocketAddr) -> Option<&mut Mainline> {
+        let listing = std::fs::read_to_string(IF_INET6).ok();
+        self.bind(temporary_v6(source_v6(probe), listing.as_deref()))
+            .await
+    }
+
+    /// The client bound to `addr`, as [`V6::refresh`] after picking it.
+    pub(crate) async fn bind(&mut self, addr: Option<Ipv6Addr>) -> Option<&mut Mainline> {
+        let Some(addr) = addr else {
+            self.client = None;
+            return None;
+        };
+        if self.client.as_ref().is_none_or(|(at, _)| *at != addr) {
+            let bootstrap: Vec<&str> = self.bootstrap.iter().map(String::as_str).collect();
+            let bound =
+                Mainline::bind(SocketAddr::new(IpAddr::V6(addr), 0), &bootstrap, self.local)
+                    .await
+                    .ok();
+            self.client = bound.map(|client| (addr, client));
+        }
+        self.client.as_mut().map(|(_, client)| client)
+    }
+}
