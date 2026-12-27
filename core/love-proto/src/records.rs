@@ -2716,14 +2716,14 @@ impl Record for MatchConfirm {
     }
 }
 
-/// The `mailbox-envelope` rule. `mailbox-envelope` (LP-51).
+/// One message in an inbox (LP-51 §2). `mailbox-envelope` (LP-51).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailboxEnvelope {
-    /// Mailbox or inbox address.
-    pub to: Bytes,
-    /// Seconds, at most 30 days.
-    pub ttl: u64,
-    /// Padded to a bucket: 2, 8, 32 or 128 KB.
+    /// The inbox address (LP-51-R1).
+    pub to: Digest,
+    /// When anchors drop it: at most 30 days ahead.
+    pub exp: Timestamp,
+    /// Ciphertext of 2048, 8192, 32768 or 131072 bytes.
     pub body: Bytes,
 }
 
@@ -2732,7 +2732,7 @@ impl FromValue for MailboxEnvelope {
         let mut r = MapReader::new(v);
         let s = Self {
             to: r.req("to"),
-            ttl: r.req("ttl"),
+            exp: r.req("exp"),
             body: r.req("body"),
         };
         r.finish(s)
@@ -2743,7 +2743,7 @@ impl ToValue for MailboxEnvelope {
     fn to_value(&self) -> Value {
         MapWriter::new()
             .field("to", &self.to)
-            .field("ttl", &self.ttl)
+            .field("exp", &self.exp)
             .field("body", &self.body)
             .finish()
     }
@@ -2754,41 +2754,160 @@ impl Record for MailboxEnvelope {
 
     fn sample() -> Self {
         Self {
-            to: Bytes(vec![1, 2, 3]),
-            ttl: 1,
+            to: [7; 32],
+            exp: 1,
             body: Bytes(vec![1, 2, 3]),
         }
     }
 }
 
-/// The `mailbox-ack` rule. `mailbox-ack` (LP-51).
+/// Signed by an inbox key: fetch and ack (LP-51 §3). `mailbox-auth` (LP-51).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct MailboxAck {
-    /// BLAKE3 of the acknowledged envelopes.
-    pub ids: Vec<Digest>,
+pub struct MailboxAuth {
+    /// The anchor the request is for.
+    pub anchor: NodeId,
+    /// When the request was signed.
+    pub time: Timestamp,
+    /// The inbox key; the address is derived from it.
+    pub key: CompositeKey,
 }
 
-impl FromValue for MailboxAck {
+impl FromValue for MailboxAuth {
     fn from_value(v: &Value) -> Result<Self, SchemaError> {
         let mut r = MapReader::new(v);
         let s = Self {
-            ids: r.non_empty("ids"),
+            anchor: r.req("anchor"),
+            time: r.req("time"),
+            key: r.req("key"),
         };
         r.finish(s)
     }
 }
 
-impl ToValue for MailboxAck {
+impl ToValue for MailboxAuth {
     fn to_value(&self) -> Value {
-        MapWriter::new().field("ids", &self.ids).finish()
+        MapWriter::new()
+            .field("anchor", &self.anchor)
+            .field("time", &self.time)
+            .field("key", &self.key)
+            .finish()
     }
 }
 
-impl Record for MailboxAck {
-    const NAME: &'static str = "mailbox-ack";
+impl Record for MailboxAuth {
+    const NAME: &'static str = "mailbox-auth";
 
     fn sample() -> Self {
-        Self { ids: vec![[7; 32]] }
+        Self {
+            anchor: [7; 32],
+            time: 1,
+            key: CompositeKey::sample(),
+        }
+    }
+}
+
+/// One request on a mailbox stream. `mailbox-request` (LP-51).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailboxRequest {
+    /// 0 store, 1 fetch, 2 ack.
+    pub op: u64,
+    /// Store.
+    pub envelope: Option<MailboxEnvelope>,
+    /// Fetch and ack: a signed mailbox-auth.
+    pub auth: Option<Signed>,
+    /// Ack: IDs of the envelopes to delete, 1 to 256.
+    pub ids: Option<Vec<Digest>>,
+}
+
+impl FromValue for MailboxRequest {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            op: r.one_of("op", &[0, 1, 2]),
+            envelope: r.opt("envelope"),
+            auth: r.opt("auth"),
+            ids: r.opt("ids"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for MailboxRequest {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("op", &self.op)
+            .opt("envelope", self.envelope.as_ref())
+            .opt("auth", self.auth.as_ref())
+            .opt("ids", self.ids.as_ref())
+            .finish()
+    }
+}
+
+impl Record for MailboxRequest {
+    const NAME: &'static str = "mailbox-request";
+
+    fn sample() -> Self {
+        Self {
+            op: 2,
+            envelope: Some(MailboxEnvelope::sample()),
+            auth: Some(Bytes(vec![1, 2, 3])),
+            ids: Some(vec![[7; 32]]),
+        }
+    }
+}
+
+/// The answer to one request. `mailbox-response` (LP-51).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailboxResponse {
+    /// 0 ok, 1 refused, 2 full, 3 unauthorized.
+    pub status: u64,
+    /// Store, ok: the envelope's ID.
+    pub id: Option<Digest>,
+    /// Fetch, ok: oldest first.
+    pub envelopes: Option<Vec<MailboxEnvelope>>,
+    /// Fetch, ok: whether the inbox holds more.
+    pub more: Option<bool>,
+    /// Ack, ok: how many envelopes were deleted.
+    pub deleted: Option<u64>,
+}
+
+impl FromValue for MailboxResponse {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            status: r.one_of("status", &[0, 1, 2, 3]),
+            id: r.opt("id"),
+            envelopes: r.opt("envelopes"),
+            more: r.opt("more"),
+            deleted: r.opt("deleted"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for MailboxResponse {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("status", &self.status)
+            .opt("id", self.id.as_ref())
+            .opt("envelopes", self.envelopes.as_ref())
+            .opt("more", self.more.as_ref())
+            .opt("deleted", self.deleted.as_ref())
+            .finish()
+    }
+}
+
+impl Record for MailboxResponse {
+    const NAME: &'static str = "mailbox-response";
+
+    fn sample() -> Self {
+        Self {
+            status: 3,
+            id: Some([7; 32]),
+            envelopes: Some(vec![MailboxEnvelope::sample()]),
+            more: Some(true),
+            deleted: Some(1),
+        }
     }
 }
 
@@ -3278,7 +3397,9 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<LikeBody>(),
         round_trip::<MatchConfirm>(),
         round_trip::<MailboxEnvelope>(),
-        round_trip::<MailboxAck>(),
+        round_trip::<MailboxAuth>(),
+        round_trip::<MailboxRequest>(),
+        round_trip::<MailboxResponse>(),
         round_trip::<WriteCapability>(),
         round_trip::<PushRegistration>(),
         round_trip::<Attachment>(),
@@ -3354,7 +3475,9 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (LikeBody::NAME, LikeBody::sample().encode()),
         (MatchConfirm::NAME, MatchConfirm::sample().encode()),
         (MailboxEnvelope::NAME, MailboxEnvelope::sample().encode()),
-        (MailboxAck::NAME, MailboxAck::sample().encode()),
+        (MailboxAuth::NAME, MailboxAuth::sample().encode()),
+        (MailboxRequest::NAME, MailboxRequest::sample().encode()),
+        (MailboxResponse::NAME, MailboxResponse::sample().encode()),
         (WriteCapability::NAME, WriteCapability::sample().encode()),
         (PushRegistration::NAME, PushRegistration::sample().encode()),
         (Attachment::NAME, Attachment::sample().encode()),
@@ -3427,7 +3550,9 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         LikeBody::NAME => Some(re_encode::<LikeBody>(bytes)),
         MatchConfirm::NAME => Some(re_encode::<MatchConfirm>(bytes)),
         MailboxEnvelope::NAME => Some(re_encode::<MailboxEnvelope>(bytes)),
-        MailboxAck::NAME => Some(re_encode::<MailboxAck>(bytes)),
+        MailboxAuth::NAME => Some(re_encode::<MailboxAuth>(bytes)),
+        MailboxRequest::NAME => Some(re_encode::<MailboxRequest>(bytes)),
+        MailboxResponse::NAME => Some(re_encode::<MailboxResponse>(bytes)),
         WriteCapability::NAME => Some(re_encode::<WriteCapability>(bytes)),
         PushRegistration::NAME => Some(re_encode::<PushRegistration>(bytes)),
         Attachment::NAME => Some(re_encode::<Attachment>(bytes)),
@@ -3498,7 +3623,9 @@ pub const RECORD_NAMES: &[&str] = &[
     LikeBody::NAME,
     MatchConfirm::NAME,
     MailboxEnvelope::NAME,
-    MailboxAck::NAME,
+    MailboxAuth::NAME,
+    MailboxRequest::NAME,
+    MailboxResponse::NAME,
     WriteCapability::NAME,
     PushRegistration::NAME,
     Attachment::NAME,
