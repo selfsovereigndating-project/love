@@ -733,11 +733,12 @@ async fn the_driver_forgets_answers_of_servers_not_in_its_table() {
     }
     let mut d = driver(net, Mode::Client);
     d.max_answered = 2;
-    assert!(d.ping(&server(1)).await);
-    // An answer of a node the table does not hold, then one more answer:
-    // past `max_answered`, the record keeps only the table's nodes.
+    // An answer of a node the table does not hold: at `max_answered`
+    // entries the record is kept whole.
     lock(&d.answered_at).insert([9; 32], NOW);
+    assert!(d.ping(&server(1)).await);
     assert_eq!(lock(&d.answered_at).len(), 2);
+    // One more answer takes it past: it keeps only the table's nodes.
     assert!(d.ping(&server(2)).await);
     let mut kept: Vec<_> = lock(&d.answered_at).keys().copied().collect();
     kept.sort_unstable();
