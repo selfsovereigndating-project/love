@@ -400,14 +400,12 @@ pub const fn eui64(addr: &Ipv6Addr) -> bool {
 }
 
 /// The address an IPv6 Mainline client should bind (LP-21-R56), given
-/// `source`, the address the host would send from to the internet, and,
-/// where the host lists them with their flags, its addresses: a usable
-/// temporary address in the source's /64, so on the link the route uses,
-/// the source if it is one, or `None`. Without the list, the source
-/// unless it is not global or has an EUI-64 interface ID: the hosts that
-/// give no list prefer temporary addresses as their source by default.
+/// `source`, the address the host would send from to the internet, and
+/// `host`, the host's addresses with their flags: a usable temporary
+/// address in the source's /64, so on the link the route uses, the
+/// source if it is one, or `None`.
 #[must_use]
-pub fn choose_v6(source: Ipv6Addr, host: Option<&[HostV6]>) -> Option<Ipv6Addr> {
+pub fn choose_v6(source: Ipv6Addr, host: &[HostV6]) -> Option<Ipv6Addr> {
     let prefix = |a: &Ipv6Addr| a.octets()[..8].to_vec();
     let usable = |a: &HostV6| {
         a.temporary
@@ -416,14 +414,10 @@ pub fn choose_v6(source: Ipv6Addr, host: Option<&[HostV6]>) -> Option<Ipv6Addr> 
             && prefix(&a.addr) == prefix(&source)
             && !endpoint::non_global(IpAddr::V6(a.addr))
     };
-    match host {
-        Some(host) => host
-            .iter()
-            .filter(|a| usable(a))
-            .min_by_key(|a| a.addr != source)
-            .map(|a| a.addr),
-        None => (!endpoint::non_global(IpAddr::V6(source)) && !eui64(&source)).then_some(source),
-    }
+    host.iter()
+        .filter(|a| usable(a))
+        .min_by_key(|a| a.addr != source)
+        .map(|a| a.addr)
 }
 
 /// The address the host would send from to `probe`, learned by
@@ -449,11 +443,12 @@ pub(crate) const fn v6_of(addr: SocketAddr) -> Option<Ipv6Addr> {
 /// The address an IPv6 Mainline client should bind, as [`choose_v6`]
 /// picks it from `source`, the host's source address towards the
 /// internet if it has one, and `listing`, the text of [`IF_INET6`] where
-/// the host has it (LP-21-R56).
+/// the host has it. A host that does not list its addresses with their
+/// flags cannot show that an address is temporary, so it gets none and
+/// runs the IPv4 client only (LP-21-R56).
 #[must_use]
 pub fn temporary_v6(source: Option<Ipv6Addr>, listing: Option<&str>) -> Option<Ipv6Addr> {
-    let host = listing.map(if_inet6);
-    source.and_then(|source| choose_v6(source, host.as_deref()))
+    choose_v6(source?, &if_inet6(listing?))
 }
 
 /// An IPv6 Mainline client kept on the address [`temporary_v6`] picks,

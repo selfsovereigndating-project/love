@@ -647,10 +647,10 @@ fn the_mainline_client_binds_a_temporary_address() {
     };
     // Listed: a usable temporary address, the source if it is one.
     let list = [stable, other_temp, temp];
-    assert_eq!(choose_v6(temp.addr, Some(&list)), Some(temp.addr));
-    assert_eq!(choose_v6(stable.addr, Some(&list)), Some(other_temp.addr));
-    assert_eq!(choose_v6(stable.addr, Some(&[stable, old, local])), None);
-    assert_eq!(choose_v6(stable.addr, Some(&[])), None);
+    assert_eq!(choose_v6(temp.addr, &list), Some(temp.addr));
+    assert_eq!(choose_v6(stable.addr, &list), Some(other_temp.addr));
+    assert_eq!(choose_v6(stable.addr, &[stable, old, local]), None);
+    assert_eq!(choose_v6(stable.addr, &[]), None);
     // Never one of another prefix, which another link or a tunnel may
     // route, nor one whose interface ID looks like EUI-64.
     let elsewhere = HostV6 {
@@ -661,9 +661,9 @@ fn the_mainline_client_binds_a_temporary_address() {
         addr: v6("2001:db8:1::1234:56ff:fe78:cdef"),
         ..temp
     };
-    assert_eq!(choose_v6(stable.addr, Some(&[elsewhere, eui])), None);
+    assert_eq!(choose_v6(stable.addr, &[elsewhere, eui]), None);
     assert_eq!(
-        choose_v6(elsewhere.addr, Some(&[elsewhere, temp])),
+        choose_v6(elsewhere.addr, &[elsewhere, temp]),
         Some(elsewhere.addr)
     );
     // From the listing's text, and the source.
@@ -676,13 +676,11 @@ fn the_mainline_client_binds_a_temporary_address() {
         Some(temp.addr)
     );
     assert_eq!(temporary_v6(None, Some(listing)), None);
-    assert_eq!(temporary_v6(Some(temp.addr), None), Some(temp.addr));
-    assert_eq!(temporary_v6(Some(stable.addr), None), None);
-    // Unlisted: the source unless it is local or EUI-64.
-    assert_eq!(choose_v6(temp.addr, None), Some(temp.addr));
-    assert_eq!(choose_v6(stable.addr, None), None);
-    assert_eq!(choose_v6(local.addr, None), None);
-    assert_eq!(choose_v6(Ipv6Addr::LOCALHOST, None), None);
+    // A host that lists nothing cannot show an address is temporary.
+    assert_eq!(temporary_v6(Some(temp.addr), None), None);
+    assert_eq!(temporary_v6(Some(temp.addr), Some("")), None);
+    // Never a local address, even a temporary one.
+    assert_eq!(choose_v6(local.addr, &[local]), None);
 }
 
 // spec: LP-21-R56
