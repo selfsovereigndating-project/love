@@ -621,8 +621,23 @@ fn root_by(k: &Anchor, net: u8, b: u8) -> String {
 fn finality_vectors() -> Vec<Value> {
     let keys = (1..=5).map(anchor).collect::<Vec<_>>();
     let set = |n: usize| keys[..n].iter().map(anchor_hex).collect::<Vec<_>>();
+    finality_cases(&keys)
+        .into_iter()
+        .map(|(id, description, n, roots)| {
+            let started = if id == "final-early" { 8 } else { 9 };
+            let trust = if id == "final-other-trust" { 4 } else { 3 };
+            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "trust": trust, "roots": roots});
+            vector(id, description, R28, "epoch.final", &input)
+        })
+        .collect()
+}
+
+/// The cases of [`finality_vectors`]: id, description, n and the signed
+/// roots, all for epoch 9.
+#[cfg(test)]
+fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Vec<String>)> {
     let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
-    let cases: Vec<(&str, &str, usize, Vec<String>)> = vec![
+    vec![
         (
             "final-n1",
             "One anchor: its signature is final",
@@ -702,20 +717,18 @@ fn finality_vectors() -> Vec<Value> {
             vec!["a0".to_owned(), by(0, 1)],
         ),
         (
+            "final-other-trust",
+            "A quorum on a root naming another reference trust-list state is not final",
+            1,
+            vec![by(0, 1)],
+        ),
+        (
             "final-early",
             "A record for an epoch that has not started is ignored",
             1,
             vec![by(0, 1)],
         ),
-    ];
-    cases
-        .into_iter()
-        .map(|(id, description, n, roots)| {
-            let started = if id == "final-early" { 8 } else { 9 };
-            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "roots": roots});
-            vector(id, description, R28, "epoch.final", &input)
-        })
-        .collect()
+    ]
 }
 
 #[test]
@@ -858,10 +871,10 @@ fn malformed_finality_inputs_are_invalid() {
     let r = registry();
     let fin = r.get("epoch.final").unwrap();
     let k = anchor(1);
-    let ok = json!({"net_hex": hex::encode([5u8; 32]), "anchors": [anchor_hex(&k)], "epoch": 9, "started": 9, "roots": [root_by(&k, 5, 1)]});
+    let ok = json!({"net_hex": hex::encode([5u8; 32]), "anchors": [anchor_hex(&k)], "epoch": 9, "started": 9, "trust": 3, "roots": [root_by(&k, 5, 1)]});
     assert_eq!(fin(&ok).unwrap()["final"]["count"], json!(1));
     let mut cases = Vec::new();
-    for field in ["net_hex", "anchors", "epoch", "started", "roots"] {
+    for field in ["net_hex", "anchors", "epoch", "started", "trust", "roots"] {
         let mut v = ok.clone();
         v.as_object_mut().unwrap().remove(field);
         cases.push(v);

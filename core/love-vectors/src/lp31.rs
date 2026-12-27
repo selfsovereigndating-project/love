@@ -190,7 +190,7 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
         // Records that do not check are ignored (LP-31-R28).
         let _ = f.add(&bytes(r)?, started);
     }
-    let out = f.final_root(epoch).map_or(
+    let out = f.final_root(epoch, uint(input, "trust")?).map_or(
         Value::Null,
         |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust }),
     );

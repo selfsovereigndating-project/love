@@ -173,15 +173,19 @@ impl Registry {
         self.insert(e)
     }
 
-    /// Takes an entry from another anchor (LP-31-R29). Returns whether it
-    /// was new.
+    /// Takes an entry from another anchor at time `now` (LP-31-R9, R29).
+    /// Returns whether it was new.
     ///
     /// # Errors
-    /// [`RegistryError::Sealed`] if it names a sealed epoch, and as
-    /// [`Registry::insert`].
-    pub fn merge(&mut self, e: Entry) -> Result<bool, RegistryError> {
+    /// [`RegistryError::Sealed`] if it names a sealed epoch,
+    /// [`RegistryError::WrongEpoch`] if it names one after the next to
+    /// start, and as [`Registry::next_epoch`] and [`Registry::insert`].
+    pub fn merge(&mut self, e: Entry, now: Timestamp) -> Result<bool, RegistryError> {
         if self.sealed.is_some_and(|s| e.epoch <= s) {
             return Err(RegistryError::Sealed);
+        }
+        if e.epoch > self.next_epoch(now)? {
+            return Err(RegistryError::WrongEpoch);
         }
         self.insert(e)
     }
@@ -206,8 +210,8 @@ impl Registry {
     /// are entries already held. Returns how many were added; nothing is
     /// added on an error.
     ///
-    /// This rebuilds the tree once for each entry sent, so batches hold
-    /// at most [`MAX_CATCH_UP`] entries.
+    /// This builds the tree of `epoch` twice and walks each sent entry's
+    /// document once; batches hold at most [`MAX_CATCH_UP`] entries.
     ///
     /// # Errors
     /// [`RegistryError::Batch`] for more than [`MAX_CATCH_UP`] entries;
@@ -227,36 +231,39 @@ impl Registry {
         if entries.len() > MAX_CATCH_UP {
             return Err(RegistryError::Batch);
         }
+        let start = self.start(epoch)?;
         let all: BTreeSet<Entry> = entries.iter().copied().collect();
+        // Every entry names `epoch` or earlier, which has a start, so
+        // inserting it cannot fail, nor can building the tree of `epoch`.
         let with = |set: &BTreeSet<Entry>| {
             let mut next = self.clone();
-            // The whole batch inserted first, so no subset of it fails.
             for e in set {
                 let _ = next.insert(*e);
             }
             next
         };
-        let mut full = self.clone();
-        for e in &all {
-            full.insert(*e)?;
-        }
-        if full.tree(epoch)?.root() != *root {
+        let full = with(&all);
+        if full.tree(epoch).map(|t| t.root()) != Ok(*root) {
             return Err(RegistryError::RootMismatch);
         }
-        // An entry is needed if leaving it out changes the root.
+        // An entry is needed if leaving it out changes the root. Only its
+        // own document's leaf can change, so that leaf alone is compared,
+        // and an entry already held is never needed.
         let keep: BTreeSet<Entry> = all
             .iter()
             .copied()
             .filter(|e| {
-                let mut without = all.clone();
-                without.remove(e);
-                with(&without).tree(epoch).is_ok_and(|t| t.root() != *root)
+                let versions = full.entries.get(&e.n_doc).cloned().unwrap_or_default();
+                let mut without = versions.clone();
+                without.remove(&(e.epoch, e.c, e.exp, e.issuer));
+                !self.holds(e)
+                    && full.leaf(&versions, epoch, start) != full.leaf(&without, epoch, start)
             })
             .collect();
         // Entries that stand in for each other are each not needed alone;
         // a batch that relies on them is refused.
         let next = with(&keep);
-        if next.tree(epoch).is_ok_and(|t| t.root() != *root) {
+        if next.tree(epoch).map(|t| t.root()) != Ok(*root) {
             return Err(RegistryError::RootMismatch);
         }
         *self = next;
@@ -265,8 +272,9 @@ impl Registry {
 
     /// Once `root` is final for `epoch` and this registry's own root,
     /// drops for each document nullifier the entries of `epoch` or earlier
-    /// other than the one active in `epoch` (LP-31-R30). Returns how many
-    /// were dropped.
+    /// other than the one active in `epoch` (LP-31-R30), and seals
+    /// `epoch` so that they cannot come back. Returns how many were
+    /// dropped.
     ///
     /// # Errors
     /// [`RegistryError::RootMismatch`] if `root` is not this registry's
@@ -275,6 +283,8 @@ impl Registry {
         if self.tree(epoch)?.root() != *root {
             return Err(RegistryError::RootMismatch);
         }
+        // A final epoch is sealed, so pruned entries cannot come back.
+        self.seal(epoch);
         let before = self.len();
         for versions in self.entries.values_mut() {
             let keep = active_version(self.epoch_len, versions, epoch).copied();
@@ -360,21 +370,34 @@ impl Registry {
     /// [`RegistryError::EpochRange`] if `epoch` has no start time.
     pub fn tree(&self, epoch: u64) -> Result<Tree, RegistryError> {
         let start = self.start(epoch)?;
+        let mut tree = Tree::new();
+        for (n_doc, versions) in &self.entries {
+            if let Some(c) = self.leaf(versions, epoch, start) {
+                tree.insert(*n_doc, c);
+            }
+        }
+        Ok(tree)
+    }
+
+    /// The leaf value of a document with `versions` in `epoch`, which
+    /// starts at `start`: the commitment of its active entry, unless that
+    /// entry has expired or its issuer is revoked.
+    fn leaf(&self, versions: &BTreeSet<Version>, epoch: u64, start: Timestamp) -> Option<Digest> {
         let revoked = |issuer: &Option<Digest>| {
             issuer
                 .and_then(|i| self.revoked.get(&i))
                 .is_some_and(|&from| from <= epoch)
         };
-        let mut tree = Tree::new();
-        for (n_doc, versions) in &self.entries {
-            if let Some(&(_, c, _, _)) = self
-                .walk(versions, epoch)
-                .filter(|v| v.2 > start && !revoked(&v.3))
-            {
-                tree.insert(*n_doc, c);
-            }
-        }
-        Ok(tree)
+        self.walk(versions, epoch)
+            .filter(|v| v.2 > start && !revoked(&v.3))
+            .map(|v| v.1)
+    }
+
+    /// Whether this registry holds `e`.
+    fn holds(&self, e: &Entry) -> bool {
+        self.entries
+            .get(&e.n_doc)
+            .is_some_and(|v| v.contains(&(e.epoch, e.c, e.exp, e.issuer)))
     }
 }
 

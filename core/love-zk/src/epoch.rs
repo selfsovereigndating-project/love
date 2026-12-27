@@ -268,10 +268,12 @@ impl Finality {
     }
 
     /// The final root of `epoch`, if any (LP-31-R28): the root that
-    /// ⌊2n/3⌋ + 1 distinct anchors signed, none of the anchors that signed two
-    /// different roots counting.
+    /// ⌊2n/3⌋ + 1 distinct anchors signed, none of the anchors that signed
+    /// two different roots counting. It must name `trust`, the sequence
+    /// number of the epoch's reference trust-list state: a root naming
+    /// another is never final (LP-31-R9).
     #[must_use]
-    pub fn final_root(&self, epoch: u64) -> Option<Root> {
+    pub fn final_root(&self, epoch: u64, trust: u64) -> Option<Root> {
         let mut tally: BTreeMap<Root, usize> = BTreeMap::new();
         for votes in self.votes.get(&epoch)?.values() {
             if let [vote] = votes.iter().collect::<Vec<_>>()[..] {
@@ -281,16 +283,7 @@ impl Finality {
         let quorum = self.set.quorum();
         tally
             .into_iter()
-            .find(|(_, n)| *n >= quorum)
+            .find(|(root, n)| root.trust == trust && *n >= quorum)
             .map(|(root, _)| root)
-    }
-
-    /// The latest epoch with a final root, and that root.
-    #[must_use]
-    pub fn latest_final(&self) -> Option<(u64, Root)> {
-        self.votes
-            .keys()
-            .rev()
-            .find_map(|&e| self.final_root(e).map(|r| (e, r)))
     }
 }

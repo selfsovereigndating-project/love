@@ -283,16 +283,34 @@ fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
     let holder = entry(1, 1, 10);
     let mut r = registry(15, &[holder]);
     assert_eq!(r.sealed(), None);
-    assert_eq!(r.merge(entry(2, 2, 10)), Ok(true));
+    assert_eq!(r.merge(entry(2, 2, 10), 150), Ok(true));
     r.seal(10);
     r.seal(4);
     assert_eq!(r.sealed(), Some(10));
     // A backdated entry cannot displace the holder after the fact.
     for e in [entry(1, 9, 5), entry(3, 3, 10)] {
-        assert_eq!(r.merge(e), Err(RegistryError::Sealed));
+        assert_eq!(r.merge(e, 150), Err(RegistryError::Sealed));
     }
-    assert_eq!(r.merge(entry(3, 3, 11)), Ok(true));
+    // Peers may not send entries for epochs after the next to start.
+    assert_eq!(
+        r.merge(entry(3, 3, 12), 150),
+        Err(RegistryError::WrongEpoch)
+    );
+    assert_eq!(
+        r.merge(entry(3, 3, 12), u64::MAX),
+        Err(RegistryError::EpochRange)
+    );
+    assert_eq!(r.merge(entry(3, 3, 11), 150), Ok(true));
     assert_eq!(r.active(&d(1), 10), Some(holder));
+    assert_eq!(RegistryError::Sealed.to_string(), "sealed-epoch");
+}
+
+#[test]
+fn catching_up_takes_only_what_the_final_root_needs() {
+    // spec: LP-31-R29
+    let holder = entry(1, 1, 10);
+    let mut r = registry(15, &[holder, entry(2, 2, 10), entry(3, 3, 11)]);
+    r.seal(10);
     // Catching up to a final root: only entries that give that root.
     let mut other = registry(15, &[holder, entry(2, 2, 10), entry(4, 4, 10)]);
     let final_root = other.tree(10).unwrap().root();
@@ -384,7 +402,6 @@ fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
     assert_eq!(RegistryError::Batch.to_string(), "batch-size");
     other.seal(3);
     assert_eq!(other.sealed(), Some(3));
-    assert_eq!(RegistryError::Sealed.to_string(), "sealed-epoch");
     assert_eq!(RegistryError::RootMismatch.to_string(), "root-mismatch");
 }
 
@@ -431,6 +448,9 @@ fn a_final_epoch_drops_entries_that_can_never_become_active() {
         [5, due - 1, due, due + 1].map(|e| r.tree(e).unwrap())
     );
     assert_eq!(r.prune(5, &root), Ok(0));
+    // Pruning seals the epoch, so a dropped entry cannot come back.
+    assert_eq!(r.sealed(), Some(5));
+    assert_eq!(r.merge(ignored, u64::MAX - 1), Err(RegistryError::Sealed));
 }
 
 #[test]

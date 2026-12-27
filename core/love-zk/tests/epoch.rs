@@ -173,10 +173,10 @@ fn quorum_is_more_than_two_thirds() {
         assert_eq!((s.len(), s.quorum()), (n, q));
         let mut f = Finality::new(s, NET);
         for (i, k) in keys[..q].iter().enumerate() {
-            assert_eq!(f.final_root(9), None, "n {n}, {i} votes");
+            assert_eq!(f.final_root(9, 3), None, "n {n}, {i} votes");
             assert_eq!(f.add(&vote(k, 9, root(1)), u64::MAX), Ok(9));
         }
-        assert_eq!(f.final_root(9), Some(root(1)), "n {n}");
+        assert_eq!(f.final_root(9, 3), Some(root(1)), "n {n}");
     }
     let empty = AnchorSet::new(&[]);
     assert!(empty.is_empty());
@@ -198,18 +198,18 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     f.add(&vote(&keys[0], 9, root(1)), u64::MAX).unwrap();
     f.add(&vote(&keys[0], 9, root(1)), u64::MAX).unwrap();
     f.add(&vote(&keys[1], 9, root(1)), u64::MAX).unwrap();
-    assert_eq!(f.final_root(9), None);
+    assert_eq!(f.final_root(9, 3), None);
     // An anchor that signs two roots counts for neither.
     f.add(&vote(&keys[2], 9, root(1)), u64::MAX).unwrap();
     f.add(&vote(&keys[2], 9, root(2)), u64::MAX).unwrap();
-    assert_eq!(f.final_root(9), None);
+    assert_eq!(f.final_root(9, 3), None);
     f.add(&vote(&keys[3], 9, root(1)), u64::MAX).unwrap();
-    assert_eq!(f.final_root(9), Some(root(1)));
+    assert_eq!(f.final_root(9, 3), Some(root(1)));
     // An anchor's further roots for an epoch are not kept: two rule it out.
     assert_eq!(f.held(), 5);
     f.add(&vote(&keys[2], 9, root(3)), u64::MAX).unwrap();
     assert_eq!(f.held(), 5);
-    assert_eq!(f.final_root(9), Some(root(1)));
+    assert_eq!(f.final_root(9, 3), Some(root(1)));
     // Votes must agree on the count and the trust-list state too.
     let mut g = Finality::new(set(&keys), NET);
     g.add(&vote(&keys[0], 9, root(1)), u64::MAX).unwrap();
@@ -237,7 +237,7 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
         u64::MAX,
     )
     .unwrap();
-    assert_eq!(g.final_root(9), None);
+    assert_eq!(g.final_root(9, 3), None);
     // A vote for an epoch that has not started is refused, so a faulty
     // anchor cannot fill memory with future epochs.
     assert_eq!(
@@ -252,15 +252,16 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
         g.add(&vote(&stranger, 9, root(1)), u64::MAX),
         Err(EpochError::Stranger)
     );
-    assert_eq!(g.final_root(9), None);
-    // Epochs are separate, and the latest final one is found.
-    assert_eq!(f.latest_final(), Some((9, root(1))));
+    assert_eq!(g.final_root(9, 3), None);
+    // A root naming another reference trust-list state is not final.
+    assert_eq!(f.final_root(9, 4), None);
+    // Epochs are separate.
     for k in &keys[..3] {
         f.add(&vote(k, 12, root(5)), u64::MAX).unwrap();
     }
     f.add(&vote(&keys[0], 15, root(6)), u64::MAX).unwrap();
-    assert_eq!(f.final_root(10), None);
-    assert_eq!(f.latest_final(), Some((12, root(5))));
+    assert_eq!(f.final_root(10, 3), None);
+    assert_eq!(f.final_root(12, 3), Some(root(5)));
     // Old epochs can be dropped once a later one is final.
     assert_eq!(f.held(), 9);
     f.forget_before(12);
@@ -278,9 +279,8 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     assert_eq!(f.add(&vote(&keys[3], 12, root(5)), u64::MAX), Ok(12));
     assert_eq!(f.held(), 5);
     assert_eq!(EpochError::Stale.to_string(), "stale-epoch");
-    assert_eq!(f.final_root(9), None);
-    assert_eq!(f.latest_final(), Some((12, root(5))));
-    assert_eq!(Finality::new(set(&keys), NET).latest_final(), None);
+    assert_eq!(f.final_root(9, 3), None);
+    assert_eq!(f.final_root(12, 3), Some(root(5)));
 }
 
 #[test]
