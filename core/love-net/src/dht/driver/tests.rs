@@ -911,7 +911,12 @@ async fn dns_seeds_alone_are_enough() {
     let d = unjoined(30);
     let mut book = AddressBook::new(NET_ID, false);
     let dns = Dns::default().seed("seed.example.org", &[98, 5]);
-    let seeds = ["gone.example.org".to_owned(), "seed.example.org".to_owned()];
+    // A local name is never looked up (LP-21-R53).
+    let seeds = [
+        "printer.local".to_owned(),
+        "gone.example.org".to_owned(),
+        "seed.example.org".to_owned(),
+    ];
     let fallback = Fallback {
         seeds: &seeds,
         dns: &dns,
@@ -923,7 +928,10 @@ async fn dns_seeds_alone_are_enough() {
     assert_eq!(joined.list, None);
     assert_eq!(d.len(), K);
     assert!(!book.is_empty());
-    assert_eq!(lock(&dns.1).len(), 2);
+    assert_eq!(
+        *lock(&dns.1),
+        ["gone.example.org".to_owned(), "seed.example.org".to_owned()]
+    );
 }
 
 // spec: LP-21-R49, LP-21-R55

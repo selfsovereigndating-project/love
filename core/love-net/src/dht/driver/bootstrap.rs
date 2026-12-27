@@ -3,7 +3,7 @@
 //! and keep the servers that answered.
 
 use love_proto::{
-    bootstrap::{AddressBook, Entry, MIN_ANSWERED, best_list, seed_entries, target},
+    bootstrap::{AddressBook, Entry, MIN_ANSWERED, best_list, seed_entries, seeds, target},
     records::NodeId,
 };
 
@@ -50,7 +50,8 @@ impl<W: Wire> Driver<W> {
         if answered < MIN_ANSWERED {
             answered += self.ping_new(invite, &mut pinged).await;
         }
-        for name in fallback.seeds {
+        // Only the names LP-21-R53 allows are looked up, whatever was passed.
+        for name in &seeds(fallback.seeds) {
             if answered >= MIN_ANSWERED {
                 break;
             }

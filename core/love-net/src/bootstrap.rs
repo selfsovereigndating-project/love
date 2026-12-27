@@ -65,8 +65,8 @@ impl Rendezvous for crate::mainline::Mainline {
 /// three entries have answered.
 #[derive(Debug)]
 pub struct Fallback<'a, T, R> {
-    /// The genesis's DNS seeds a node uses, as
-    /// [`love_proto::bootstrap::seeds`] gives them.
+    /// The genesis's DNS seeds. Only those [`love_proto::bootstrap::seeds`]
+    /// keeps are looked up (LP-21-R53).
     pub seeds: &'a [String],
     /// The resolver to ask them.
     pub dns: &'a T,
