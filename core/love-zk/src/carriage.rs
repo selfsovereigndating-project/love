@@ -251,6 +251,11 @@ impl Anchor {
         first: u64,
         (verify, sign, trust): (Verify, Sign, Trust),
     ) -> Self {
+        let mut registry = registry;
+        // Epochs it signed before a restart stay sealed (LP-31-R29).
+        if let Some(&last) = signed.keys().next_back() {
+            registry.seal(last);
+        }
         Self {
             me,
             peers: peers.into_iter().filter(|p| *p != me).collect(),
@@ -642,7 +647,9 @@ impl Anchor {
                 continue;
             };
             if self.registry.tree(epoch).map(|t| t.root()) == Ok(root.root) {
-                // Final and this anchor's own: nothing more to do for it.
+                // Final and this anchor's own: nothing more to do for it,
+                // and sealed (LP-31-R29).
+                self.registry.seal(epoch);
                 self.settled.insert(epoch);
             } else {
                 differing.insert(epoch, root);
@@ -795,7 +802,9 @@ impl Anchor {
                 self.catching = None;
                 self.finish_catch_up(target, &root, batch, &epochs, now);
             }
-        } else if sound {
+        } else if sound && self.final_root(epoch).is_none() {
+            // Outside a catch-up, a final epoch takes no entries from
+            // others (LP-31-R29).
             for reg in regs {
                 // Only registrations that verify lead to the next page.
                 let Some(e) = (self.verify)(&reg, now) else {

@@ -1390,3 +1390,53 @@ fn a_catch_up_fetches_at_most_its_epoch_limit() {
         assert_eq!(x.handle(&old(e), now).0.map(|r| r.status), Some(want));
     }
 }
+
+#[test]
+fn final_and_signed_epochs_take_no_fetched_entries() {
+    // spec: LP-31-R29
+    // Restarted with its signing record, an anchor holds those epochs
+    // sealed.
+    let (ids, set, mut anchors) = net(1);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    a.handle(&submit(&reg(1, 1)), 0);
+    a.poll(E + E / 2);
+    let back = anchor_with(ids[0], &ids, &set, a.signed().clone(), true);
+    assert_eq!(back.registry().sealed(), Some(1));
+    // A signer that fails: an epoch final with its own root is sealed.
+    let (ids, set, mut anchors) = net(4);
+    let d = ids[3];
+    anchors.insert(d, anchor_with(d, &ids, &set, BTreeMap::new(), false));
+    for r in (0..4).map(|n| reg(n, 1)) {
+        anchors.get_mut(&ids[0]).unwrap().handle(&submit(&r), 0);
+    }
+    run(&mut anchors, 0..2 * E + E / 4, &mut Rng(3), &|_, _| false);
+    assert!(anchors[&d].signed().is_empty());
+    assert_eq!(anchors[&d].registry().sealed(), Some(1));
+    // Final with another root, before its catch-up starts, it takes no
+    // page of that epoch outside the catch-up.
+    let (ids, set, mut anchors) = net(4);
+    anchors.insert(d, anchor_with(d, &ids, &set, BTreeMap::new(), false));
+    let regs: Vec<Registration> = (0..4).map(|n| reg(n, 1)).collect();
+    for r in &regs {
+        anchors.get_mut(&ids[0]).unwrap().handle(&submit(r), 0);
+    }
+    let cut = move |a: &Digest, b: &Digest| *a == d || *b == d;
+    run(&mut anchors, 0..2 * E, &mut Rng(3), &cut);
+    let now = 2 * E;
+    bring_votes_of(&mut anchors, &ids[..3], d, now, &[1]);
+    let x = anchors.get_mut(&d).unwrap();
+    assert!(x.final_root(1).is_some());
+    let fetch = RegistryRequest {
+        epoch: Some(1),
+        ..empty(op::FETCH)
+    };
+    let mut page = regs.clone();
+    page.sort_by_key(registration_id);
+    let resp = RegistryResponse {
+        regs: Some(page),
+        more: Some(false),
+        ..ok()
+    };
+    assert!(x.answer(ids[0], &fetch, &resp, now).is_empty());
+    assert_eq!(x.registrations(1), None);
+}
