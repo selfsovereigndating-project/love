@@ -545,6 +545,10 @@ pub fn follow<S: StorageProvider<CURRENT_VERSION>>(
     kels: &impl Kels,
 ) -> Result<MlsGroup, GroupError> {
     let target = moved(old).ok_or(GroupError::Moved)?;
+    // The conversation stays on its network.
+    if network(old).ok().as_ref() != Some(announced.net()) {
+        return Err(GroupError::Moved);
+    }
     let (staged, them) = stage(provider, welcome, announced, kels)?;
     let context = staged.group_context();
     let suite = u64::from(u16::from(context.ciphersuite()));

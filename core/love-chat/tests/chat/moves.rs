@@ -13,7 +13,7 @@ use openmls::prelude::*;
 
 use love_chat::device::CredentialError;
 
-use crate::common::{Device, Person, announced, foreign_group, kels, welcome_of};
+use crate::common::{Device, Person, announced, announced_on, foreign_group, kels, welcome_of};
 
 type Kels = BTreeMap<Aid, Kel>;
 
@@ -339,6 +339,14 @@ fn bad_moves_are_refused() {
     let commit = set_extension(&a_dev, &mut a, love_moved(target.encode()));
     assert_eq!(b_dev.receive(&mut b, &commit, &known), Ok(Received::Commit));
     assert_eq!(follow(&b, &b_dev, &with_carol), Some(GroupError::Members));
+    let elsewhere = group::follow(
+        &b,
+        &b_dev.provider,
+        welcome_of(&with_carol),
+        announced_on(&[6; 32]),
+        &known,
+    );
+    assert_eq!(elsewhere.err(), Some(GroupError::Moved), "another network");
     let stranger = Person::new(4).primary();
     assert_eq!(follow(&b, &stranger, &with_carol), Some(GroupError::Join));
     // A Welcome to some other group.
