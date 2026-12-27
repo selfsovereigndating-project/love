@@ -1,9 +1,17 @@
 # Crates approved for tests only
 
 These crates may be used only as dev-dependencies. No crate that ships may
-depend on them. `just dev-only` (part of `just check`) fails if any of them
-shows up on a normal or build edge, on any target, in any of the repository's
-workspaces.
+depend on them. `just dev-only` is part of `just check`. It runs `cargo tree`
+with `--locked`, over normal and build edges, for every target, in every
+workspace of the repository. It fails in two cases:
+
+- one of these crates shows up in the graph: mls-rs, mls-rs-core,
+  mls-rs-codec, mls-rs-codec-derive, mls-rs-identity-x509, maybe-async,
+  debug_tree, critical-section;
+- some crate depends on `love-vectors`.
+
+It fails closed: any cargo error fails the check, except "no such package"
+in a workspace whose lockfile does not hold the crate.
 
 ## mls-rs (#420)
 
@@ -40,8 +48,10 @@ mls-rs turns on `portable-atomic`'s `critical-section` feature, but only
 under `cfg(not(target_has_atomic = "ptr"))`. None of the targets Love builds
 for match that cfg. cargo-vet does not evaluate cfgs, and `portable-atomic`
 already ships through iroh. So cargo-vet asks for `critical-section 1.2.0`
-at `safe-to-deploy`, and its exemption has to use that criterion. No build
-graph that ships contains it.
+at `safe-to-deploy`, and its exemption has to use that criterion. That
+exemption holds only while no build graph that ships contains the crate.
+`just dev-only` checks this: the check fails if a dependency ever turns the
+feature on for a target Love builds for.
 
 ## love-vectors runs at safe-to-run
 
@@ -49,4 +59,5 @@ graph that ships contains it.
 test-vector runner (LP-2) is run by tests and CI. It is never shipped or
 published. It replays the LP-52 interop vectors with OpenMLS, and to do
 that it stores a key package with `openmls_memory_storage`, a crate that
-was already exempted `safe-to-run`.
+was already exempted `safe-to-run`. The lower bar holds only because nothing
+depends on `love-vectors`, and `just dev-only` checks that.

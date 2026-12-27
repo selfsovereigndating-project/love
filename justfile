@@ -111,19 +111,36 @@ machete:
     cd sim/dht && cargo machete
 
 # Crates approved for tests only (supply-chain/dev-only.md) stay out of every
-# build graph that ships: normal and build edges, on every target.
+# build graph that ships: normal and build edges, on every target, in every
+# workspace. Fails closed: any cargo error but "no such package" fails it.
 dev-only:
     #!/usr/bin/env bash
     set -euo pipefail
+    # No shipped graph may hold these at all.
+    deps="mls-rs mls-rs-core mls-rs-codec mls-rs-codec-derive mls-rs-identity-x509 maybe-async debug_tree critical-section"
+    # Workspace crates that nothing may depend on.
+    roots="love-vectors"
+    err=$(mktemp)
+    trap 'rm -f "$err"' EXIT
     for ws in . app/rust sim/node sim/natlab/peer sim/dht; do
-        for crate in mls-rs mls-rs-core mls-rs-codec; do
-            if (cd "$ws" && cargo tree --locked --workspace -e normal,build --target all -i "$crate" 2>/dev/null) | grep -q .; then
-                echo "dev-only: $crate is a normal or build dependency in $ws" >&2
+        for crate in $deps $roots; do
+            if out=$(cd "$ws" && cargo tree --locked --workspace -e normal,build --target all -i "$crate" 2>"$err"); then
+                lines=$(printf '%s' "$out" | grep -c . || true)
+                allowed=0
+                case " $roots " in *" $crate "*) allowed=1 ;; esac
+                if [ "$lines" -gt "$allowed" ]; then
+                    echo "dev-only: $crate is in a build graph that ships ($ws):" >&2
+                    printf '%s\n' "$out" >&2
+                    exit 1
+                fi
+            elif ! grep -q "did not match any packages" "$err"; then
+                echo "dev-only: cannot read the dependency graph of $ws for $crate:" >&2
+                cat "$err" >&2
                 exit 1
             fi
         done
     done
-    echo "dev-only: mls-rs stays a dev-dependency"
+    echo "dev-only: no crate approved for tests only is in a build graph that ships"
 
 # Supply-chain audits (supply-chain/): every dependency is audited, covered by
 # an imported audit, or exempted on the record. --locked uses imports.lock.
