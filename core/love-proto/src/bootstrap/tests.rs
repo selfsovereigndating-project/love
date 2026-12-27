@@ -559,3 +559,17 @@ fn errors_display_their_codes() {
     assert_eq!(BootstrapError::WrongNetwork.to_string(), "wrong-network");
     assert_eq!(BootstrapError::Expired.to_string(), "expired");
 }
+
+#[test]
+fn entries_last_thirty_days_in_a_book_that_knows_its_network_kind() {
+    // spec: LP-21-R52
+    assert_eq!(MAX_AGE, 30 * 24 * 60 * 60);
+    let mut book = AddressBook::new(NET, false);
+    assert!(!book.devnet());
+    assert!(AddressBook::new(NET, true).devnet());
+    book.learn(entry(1, "203.0.113.1:443"), NOW - 2 * 86_400, &no_asn);
+    assert!(!book.is_empty());
+    let loaded = AddressBook::load(&book.encode(), NET, false, NOW, &no_asn);
+    assert_eq!(loaded.len(), 1);
+    assert!(!loaded.devnet());
+}
