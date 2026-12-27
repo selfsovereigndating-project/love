@@ -210,6 +210,21 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     f.add(&vote(&keys[2], 9, root(3)), u64::MAX).unwrap();
     assert_eq!(f.held(), 5);
     assert_eq!(f.final_root(9, 3), Some(root(1)));
+    // The records that make it final, its signers, and every record held.
+    let ids: Vec<_> = keys.iter().map(|k| node_id(&key(k))).collect();
+    let (r, quorum) = f.quorum(9, 3).unwrap();
+    assert_eq!((r, quorum.len()), (root(1), 3));
+    let mut signers = f.signers(9, &root(1));
+    signers.sort_unstable();
+    let mut honest = vec![ids[0], ids[1], ids[3]];
+    honest.sort_unstable();
+    assert_eq!(signers, honest);
+    // Signatures are randomized: the records held are the ones received.
+    let records = f.records(9);
+    assert_eq!(records.len(), 5);
+    assert!(quorum.iter().all(|q| records.contains(q)));
+    assert!(f.signers(8, &root(1)).is_empty() && f.records(8).is_empty());
+    assert_eq!(f.quorum(8, 3), None);
     // Votes must agree on the count and the trust-list state too.
     let mut g = Finality::new(set(&keys), NET);
     g.add(&vote(&keys[0], 9, root(1)), u64::MAX).unwrap();

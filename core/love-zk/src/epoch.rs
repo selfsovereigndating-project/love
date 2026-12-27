@@ -6,7 +6,7 @@
 //! agree on the root, the leaf count and the reference trust-list state. An
 //! anchor that signs two different roots for one epoch counts for neither.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use love_crypto::sig::{ClassicalSigner, CompositePublicKey, CompositeSigningKey};
 use love_proto::{
@@ -198,17 +198,30 @@ pub fn check(
 pub struct Finality {
     set: AnchorSet,
     net: NetworkId,
-    votes: BTreeMap<u64, BTreeMap<Digest, BTreeSet<Root>>>,
+    check: Check,
+    votes: BTreeMap<u64, BTreeMap<Digest, BTreeMap<Root, Vec<u8>>>>,
     floor: u64,
 }
+
+/// How a [`Finality`] checks a signed `epoch-root`: [`check`], or a
+/// stand-in with the same contract in simulations.
+pub type Check = fn(&AnchorSet, &NetworkId, &[u8]) -> Result<(u64, Digest, Root), EpochError>;
 
 impl Finality {
     /// No votes yet, for the anchor set `set` of the network `net`.
     #[must_use]
     pub const fn new(set: AnchorSet, net: NetworkId) -> Self {
+        Self::with_check(set, net, check)
+    }
+
+    /// As [`Finality::new`], checking records with `check` instead of
+    /// [`check`]: simulations of many anchors use a cheap stand-in.
+    #[must_use]
+    pub const fn with_check(set: AnchorSet, net: NetworkId, check: Check) -> Self {
         Self {
             set,
             net,
+            check,
             votes: BTreeMap::new(),
             floor: 0,
         }
@@ -231,7 +244,7 @@ impl Finality {
     /// [`EpochError::Stale`] for one before [`Finality::forget_before`]
     /// was last called with, and as [`check`].
     pub fn add(&mut self, envelope: &[u8], started: u64) -> Result<u64, EpochError> {
-        let (epoch, anchor, vote) = check(&self.set, &self.net, envelope)?;
+        let (epoch, anchor, vote) = (self.check)(&self.set, &self.net, envelope)?;
         if epoch > started {
             return Err(EpochError::Early);
         }
@@ -245,7 +258,7 @@ impl Finality {
             .entry(anchor)
             .or_default();
         if votes.len() < 2 {
-            votes.insert(vote);
+            votes.entry(vote).or_insert_with(|| envelope.to_vec());
         }
         Ok(epoch)
     }
@@ -263,7 +276,7 @@ impl Finality {
         self.votes
             .values()
             .flat_map(BTreeMap::values)
-            .map(BTreeSet::len)
+            .map(BTreeMap::len)
             .sum()
     }
 
@@ -274,16 +287,50 @@ impl Finality {
     /// another is never final (LP-31-R9).
     #[must_use]
     pub fn final_root(&self, epoch: u64, trust: u64) -> Option<Root> {
-        let mut tally: BTreeMap<Root, usize> = BTreeMap::new();
+        self.quorum(epoch, trust).map(|(root, _)| root)
+    }
+
+    /// The final root of `epoch` as [`Finality::final_root`] finds it, with
+    /// ⌊2n/3⌋ + 1 records that make it final, in anchor order
+    /// (LP-31-R38).
+    #[must_use]
+    pub fn quorum(&self, epoch: u64, trust: u64) -> Option<(Root, Vec<Vec<u8>>)> {
+        let mut tally: BTreeMap<Root, Vec<&Vec<u8>>> = BTreeMap::new();
         for votes in self.votes.get(&epoch)?.values() {
-            if let [vote] = votes.iter().collect::<Vec<_>>()[..] {
-                *tally.entry(*vote).or_default() += 1;
+            if let [(vote, envelope)] = votes.iter().collect::<Vec<_>>()[..] {
+                tally.entry(*vote).or_default().push(envelope);
             }
         }
         let quorum = self.set.quorum();
         tally
             .into_iter()
-            .find(|(root, n)| root.trust == trust && *n >= quorum)
-            .map(|(root, _)| root)
+            .find(|(root, records)| root.trust == trust && records.len() >= quorum)
+            .map(|(root, records)| {
+                (
+                    root,
+                    records[..quorum].iter().map(|r| (*r).clone()).collect(),
+                )
+            })
+    }
+
+    /// The anchors whose single vote for `epoch` is `root`.
+    #[must_use]
+    pub fn signers(&self, epoch: u64, root: &Root) -> Vec<Digest> {
+        self.votes.get(&epoch).map_or_else(Vec::new, |votes| {
+            votes
+                .iter()
+                .filter(|(_, v)| v.len() == 1 && v.contains_key(root))
+                .map(|(anchor, _)| *anchor)
+                .collect()
+        })
+    }
+
+    /// The records held for `epoch`, at most two per anchor, in anchor
+    /// and root order (LP-31-R36).
+    #[must_use]
+    pub fn records(&self, epoch: u64) -> Vec<Vec<u8>> {
+        self.votes.get(&epoch).map_or_else(Vec::new, |votes| {
+            votes.values().flat_map(BTreeMap::values).cloned().collect()
+        })
     }
 }

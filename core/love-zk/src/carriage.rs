@@ -1,0 +1,762 @@
+//! Carrying registrations and epoch roots between anchors (LP-31-R31 to
+//! R39).
+//!
+//! An [`Anchor`] is the registry side of one anchor, without I/O: it
+//! answers requests ([`Anchor::handle`]), says what to ask other anchors
+//! ([`Anchor::poll`]) and takes their answers ([`Anchor::answer`]). The
+//! caller carries the messages over LP-20 streams and keeps the signing
+//! record ([`Anchor::signed`]) on durable storage.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use love_proto::{
+    Record,
+    records::{Digest, Registration, RegistryRequest, RegistryResponse, Timestamp},
+    schema::Bytes,
+};
+
+use love_crypto::hash::blake3;
+
+use crate::{
+    epoch::{Finality, Root},
+    registry::{Entry, Registry},
+    smt::End,
+};
+
+/// The most bytes in a request message (LP-31-R31).
+pub const MAX_REQUEST: usize = 262_144;
+
+/// The most bytes in a response message (LP-31-R31).
+pub const MAX_RESPONSE: usize = 1_048_576;
+
+/// A range holding at most this many registrations at the other anchor is
+/// fetched whole rather than split (LP-31-R34).
+pub const FETCH_WHOLE: u64 = 256;
+
+/// The most bits of a registration ID a range can fix.
+pub const ID_BITS: u64 = 256;
+
+/// How many anchors a new registration is passed on to (LP-31-R33).
+pub const FORWARD: usize = 3;
+
+const REGISTRATION_TAG: &[u8] = b"love/v1/registration";
+const SUM_TAG: &[u8] = b"love/v1/registry-sum";
+
+/// The most bytes in a registration's encoding an anchor holds, so that
+/// any fits in a submit (LP-31-R32).
+pub const MAX_REGISTRATION: usize = 262_000;
+
+/// How many seconds a catch-up may wait for its fetches before it starts
+/// again (LP-31-R37).
+pub const CATCH_UP_WAIT: u64 = 8;
+
+/// Request operations (LP-31-R31).
+pub mod op {
+    /// Submit a registration.
+    pub const SUBMIT: u64 = 0;
+    /// The count and digest of a range of registration IDs.
+    pub const SUM: u64 = 1;
+    /// The registrations of a range.
+    pub const FETCH: u64 = 2;
+    /// The `epoch-root` records held for an epoch.
+    pub const ROOTS: u64 = 3;
+    /// A signed `epoch-root`.
+    pub const VOTE: u64 = 4;
+    /// A final root and a proof for one key.
+    pub const PROVE: u64 = 5;
+}
+
+/// Response statuses (LP-31-R31).
+pub mod status {
+    /// Served.
+    pub const OK: u64 = 0;
+    /// Refused.
+    pub const REFUSED: u64 = 1;
+    /// Busy: ask again later (LP-31-R39).
+    pub const BUSY: u64 = 2;
+    /// The epoch's root is not final here.
+    pub const NOT_FINAL: u64 = 3;
+}
+
+/// The ID of a registration (LP-31-R32).
+#[must_use]
+pub fn registration_id(reg: &Registration) -> Digest {
+    blake3(&[REGISTRATION_TAG, &reg.encode()].concat())
+}
+
+/// The digest of the registration IDs of a range, given in ascending
+/// order (LP-31-R34).
+#[must_use]
+pub fn sum<'a>(ids: impl IntoIterator<Item = &'a Digest>) -> Digest {
+    let mut bytes = SUM_TAG.to_vec();
+    for id in ids {
+        bytes.extend_from_slice(id);
+    }
+    blake3(&bytes)
+}
+
+/// Whether `id` begins with the first `bits` bits of `prefix`.
+#[must_use]
+pub fn in_range(id: &Digest, prefix: &Digest, bits: u64) -> bool {
+    (0..bits.min(ID_BITS)).all(|i| bit(id, i) == bit(prefix, i))
+}
+
+/// The two halves of a range, one bit longer.
+#[must_use]
+pub fn halves(prefix: &Digest, bits: u64) -> [Digest; 2] {
+    let mut high = *prefix;
+    // A range that can be split has fewer than 256 fixed bits.
+    let i = usize::try_from(bits).unwrap_or(0);
+    high[i / 8] |= 0x80 >> (i % 8);
+    [*prefix, high]
+}
+
+/// Whether a request is valid (LP-31-R31): exactly the fields of its
+/// operation, and a range whose free bits are zero.
+#[must_use]
+pub fn valid_request(r: &RegistryRequest) -> bool {
+    let fields = [
+        r.reg.is_some(),
+        r.epoch.is_some(),
+        r.prefix.is_some(),
+        r.bits.is_some(),
+        r.after.is_some(),
+        r.vote.is_some(),
+        r.key.is_some(),
+    ];
+    let range = match (r.prefix, r.bits) {
+        (Some(p), Some(b)) => b <= ID_BITS && (b..ID_BITS).all(|i| !bit(&p, i)),
+        _ => true,
+    };
+    let shape: &[[bool; 7]] = match r.op {
+        op::SUBMIT => &[[true, false, false, false, false, false, false]],
+        op::SUM => &[[false, true, true, true, false, false, false]],
+        op::FETCH => &[
+            [false, true, true, true, false, false, false],
+            [false, true, true, true, true, false, false],
+        ],
+        op::ROOTS => &[[false, true, false, false, false, false, false]],
+        op::VOTE => &[[false, false, false, false, false, true, false]],
+        _ => &[[false, true, false, false, false, false, true]],
+    };
+    range && shape.contains(&fields)
+}
+
+/// Whether a response to a request of operation `op` is well formed
+/// (LP-31-R31).
+#[must_use]
+pub fn valid_response(op: u64, r: &RegistryResponse) -> bool {
+    let fields = [
+        r.count.is_some(),
+        r.sum.is_some(),
+        r.regs.is_some(),
+        r.more.is_some(),
+        r.votes.is_some(),
+        r.siblings.is_some(),
+    ];
+    let ok = r.status == status::OK;
+    let shape = match op {
+        _ if !ok => [false; 6],
+        op::SUM => [true, true, false, false, false, false],
+        op::FETCH => [false, false, true, true, false, false],
+        op::ROOTS => [false, false, false, false, true, false],
+        op::PROVE => [false, false, false, false, true, true],
+        _ => [false; 6],
+    };
+    let leaf = r.leaf_key.is_some() == r.leaf_value.is_some()
+        && (op == op::PROVE && ok || r.leaf_key.is_none());
+    fields == shape && leaf
+}
+
+/// Checks a registration's proof at time `now` and returns its entry, which
+/// names the registration's epoch, or `None` if it does not verify.
+pub type Verify = Box<dyn Fn(&Registration, Timestamp) -> Option<Entry>>;
+
+/// Signs the root of an epoch as an `epoch-root` record (LP-31-R26).
+pub type Sign = Box<dyn Fn(u64, Root) -> Option<Vec<u8>>>;
+
+/// The sequence number of an epoch's reference trust-list state
+/// (LP-31-R9).
+pub type Trust = Box<dyn Fn(u64) -> u64>;
+
+/// Catching up to a final root (LP-31-R37).
+#[derive(Debug)]
+struct Catch {
+    /// The latest epoch whose final root differs from this anchor's own.
+    epoch: u64,
+    /// That root.
+    root: Digest,
+    /// The epochs still being fetched.
+    waiting: BTreeSet<u64>,
+    /// The registrations fetched so far.
+    batch: Vec<Registration>,
+    /// When it started.
+    since: Timestamp,
+}
+
+/// A request for another anchor, by its node ID.
+pub type Outgoing = (Digest, RegistryRequest);
+
+/// The registry side of one anchor (LP-31-R31 to R39).
+pub struct Anchor {
+    me: Digest,
+    peers: Vec<Digest>,
+    registry: Registry,
+    finality: Finality,
+    regs: BTreeMap<u64, BTreeMap<Digest, Registration>>,
+    signed: BTreeMap<u64, Root>,
+    catching: Option<Catch>,
+    settled: BTreeSet<u64>,
+    verify: Verify,
+    sign: Sign,
+    trust: Trust,
+    turn: usize,
+}
+
+impl core::fmt::Debug for Anchor {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Anchor")
+            .field("me", &self.me)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Anchor {
+    /// The anchor with node ID `me`, among the other anchors `peers` of
+    /// its set, holding `registry` and counting votes with `finality`.
+    /// `signed` is the signing record kept on durable storage
+    /// (LP-31-R35), empty the first time.
+    #[must_use]
+    pub fn new(
+        me: Digest,
+        peers: Vec<Digest>,
+        registry: Registry,
+        finality: Finality,
+        signed: BTreeMap<u64, Root>,
+        (verify, sign, trust): (Verify, Sign, Trust),
+    ) -> Self {
+        Self {
+            me,
+            peers: peers.into_iter().filter(|p| *p != me).collect(),
+            registry,
+            finality,
+            regs: BTreeMap::new(),
+            signed,
+            catching: None,
+            settled: BTreeSet::new(),
+            verify,
+            sign,
+            trust,
+            turn: 0,
+        }
+    }
+
+    /// The registry.
+    #[must_use]
+    pub const fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// The roots this anchor has signed, by epoch: keep them on durable
+    /// storage (LP-31-R35).
+    #[must_use]
+    pub const fn signed(&self) -> &BTreeMap<u64, Root> {
+        &self.signed
+    }
+
+    /// The final root of `epoch` here, if any.
+    #[must_use]
+    pub fn final_root(&self, epoch: u64) -> Option<Root> {
+        self.finality.final_root(epoch, (self.trust)(epoch))
+    }
+
+    /// The registrations held for `epoch`, by ID.
+    #[must_use]
+    pub fn registrations(&self, epoch: u64) -> Option<&BTreeMap<Digest, Registration>> {
+        self.regs.get(&epoch)
+    }
+
+    /// The latest epoch that has started at `now`.
+    fn started(&self, now: Timestamp) -> u64 {
+        now / self.registry.epoch_len()
+    }
+
+    /// The next `n` other anchors, in turn.
+    fn next_peers(&mut self, n: usize) -> Vec<Digest> {
+        let len = self.peers.len();
+        let n = n.min(len);
+        let picked = (0..n).map(|i| self.peers[(self.turn + i) % len]).collect();
+        self.turn = (self.turn + n) % len.max(1);
+        picked
+    }
+
+    /// The registration IDs held for `epoch` in a range.
+    fn ids(&self, epoch: u64, prefix: &Digest, bits: u64) -> Vec<Digest> {
+        self.regs.get(&epoch).map_or_else(Vec::new, |regs| {
+            regs.keys()
+                .filter(|id| in_range(id, prefix, bits))
+                .copied()
+                .collect()
+        })
+    }
+
+    /// Stores a registration whose entry the registry holds.
+    fn keep(&mut self, reg: Registration) {
+        self.regs
+            .entry(reg.epoch)
+            .or_default()
+            .insert(registration_id(&reg), reg);
+    }
+
+    /// Whether a registration is held.
+    fn holds(&self, reg: &Registration) -> bool {
+        self.regs
+            .get(&reg.epoch)
+            .is_some_and(|r| r.contains_key(&registration_id(reg)))
+    }
+
+    /// Answers a request at time `now`, or `None` to reset the stream
+    /// (LP-31-R31), with the requests it makes this anchor send.
+    pub fn handle(
+        &mut self,
+        req: &RegistryRequest,
+        now: Timestamp,
+    ) -> (Option<RegistryResponse>, Vec<Outgoing>) {
+        if !valid_request(req) {
+            return (None, Vec::new());
+        }
+        let mut out = Vec::new();
+        // A valid request carries `reg` exactly when it is a submit.
+        if let Some(reg) = &req.reg {
+            let r = self.submit(reg, req, now, &mut out);
+            return (Some(r), out);
+        }
+        let r = match req.op {
+            op::SUM => self.serve_sum(req),
+            op::FETCH => self.serve_fetch(req),
+            op::ROOTS => Self::votes(self.finality.records(req.epoch.unwrap_or(0))),
+            op::VOTE => self.vote(req, now),
+            _ => self.prove(req),
+        };
+        (Some(r), out)
+    }
+
+    /// LP-31-R33.
+    fn submit(
+        &mut self,
+        reg: &Registration,
+        req: &RegistryRequest,
+        now: Timestamp,
+        out: &mut Vec<Outgoing>,
+    ) -> RegistryResponse {
+        if self.holds(reg) {
+            return Self::status(status::OK);
+        }
+        if reg.encode().len() > MAX_REGISTRATION {
+            return Self::status(status::REFUSED);
+        }
+        let admitted =
+            (self.verify)(reg, now).is_some_and(|e| self.registry.admit(e, now) == Ok(true));
+        if !admitted {
+            return Self::status(status::REFUSED);
+        }
+        for peer in self.next_peers(FORWARD) {
+            out.push((peer, req.clone()));
+        }
+        self.keep(reg.clone());
+        Self::status(status::OK)
+    }
+
+    /// LP-31-R34: a sum.
+    fn serve_sum(&self, req: &RegistryRequest) -> RegistryResponse {
+        let ids = self.ids(
+            req.epoch.unwrap_or(0),
+            &req.prefix.unwrap_or_default(),
+            req.bits.unwrap_or(0),
+        );
+        RegistryResponse {
+            count: Some(ids.len() as u64),
+            sum: Some(sum(&ids)),
+            ..Self::status(status::OK)
+        }
+    }
+
+    /// LP-31-R34: a fetch, as many registrations as fit.
+    fn serve_fetch(&self, req: &RegistryRequest) -> RegistryResponse {
+        let (prefix, bits) = (req.prefix.unwrap_or_default(), req.bits.unwrap_or(0));
+        let rest: Vec<&Registration> = self
+            .regs
+            .get(&req.epoch.unwrap_or(0))
+            .into_iter()
+            .flatten()
+            .filter(|(id, _)| in_range(id, &prefix, bits) && req.after.is_none_or(|a| **id > a))
+            .map(|(_, reg)| reg)
+            .collect();
+        let mut regs = Vec::new();
+        // Room for the map, the status and `more`.
+        let mut room = MAX_RESPONSE - 64;
+        for reg in &rest {
+            let size = reg.encode().len() + 8;
+            // Each registration fits (MAX_REGISTRATION), so the first does.
+            if size > room {
+                break;
+            }
+            room = room.saturating_sub(size);
+            regs.push((*reg).clone());
+        }
+        RegistryResponse {
+            more: Some(regs.len() < rest.len()),
+            regs: Some(regs),
+            ..Self::status(status::OK)
+        }
+    }
+
+    /// LP-31-R36: a vote.
+    fn vote(&mut self, req: &RegistryRequest, now: Timestamp) -> RegistryResponse {
+        let env = req.vote.clone().unwrap_or_default();
+        let started = self.started(now);
+        match self.finality.add(&env.0, started) {
+            Ok(_) => Self::status(status::OK),
+            Err(_) => Self::status(status::REFUSED),
+        }
+    }
+
+    /// LP-31-R38.
+    fn prove(&self, req: &RegistryRequest) -> RegistryResponse {
+        let epoch = req.epoch.unwrap_or(0);
+        let key = req.key.unwrap_or_default();
+        let Some((root, records)) = self.finality.quorum(epoch, (self.trust)(epoch)) else {
+            return Self::status(status::NOT_FINAL);
+        };
+        let tree = match self.registry.tree(epoch) {
+            Ok(t) if t.root() == root.root => t,
+            _ => return Self::status(status::NOT_FINAL),
+        };
+        let proof = tree.prove(&key);
+        let (leaf_key, leaf_value) = match proof.end {
+            End::Empty => (None, None),
+            End::Leaf { key, value } => (Some(key), Some(value)),
+        };
+        RegistryResponse {
+            votes: Some(records.into_iter().map(Bytes).collect()),
+            siblings: Some(proof.siblings),
+            leaf_key,
+            leaf_value,
+            ..Self::status(status::OK)
+        }
+    }
+
+    fn status(status: u64) -> RegistryResponse {
+        RegistryResponse {
+            status,
+            count: None,
+            sum: None,
+            regs: None,
+            more: None,
+            votes: None,
+            siblings: None,
+            leaf_key: None,
+            leaf_value: None,
+        }
+    }
+
+    fn votes(records: Vec<Vec<u8>>) -> RegistryResponse {
+        RegistryResponse {
+            votes: Some(records.into_iter().map(Bytes).collect()),
+            ..Self::status(status::OK)
+        }
+    }
+
+    fn request(op: u64) -> RegistryRequest {
+        RegistryRequest {
+            op,
+            reg: None,
+            epoch: None,
+            prefix: None,
+            bits: None,
+            after: None,
+            vote: None,
+            key: None,
+        }
+    }
+
+    fn range(
+        op: u64,
+        epoch: u64,
+        prefix: Digest,
+        bits: u64,
+        after: Option<Digest>,
+    ) -> RegistryRequest {
+        RegistryRequest {
+            epoch: Some(epoch),
+            prefix: Some(prefix),
+            bits: Some(bits),
+            after,
+            ..Self::request(op)
+        }
+    }
+
+    /// What to ask other anchors at time `now`: reconcile the epochs not
+    /// yet signed, sign an epoch half an epoch after it starts and send the
+    /// vote, ask for roots until final, and catch up to a final root that
+    /// differs from this anchor's own (LP-31-R34 to R37).
+    pub fn poll(&mut self, now: Timestamp) -> Vec<Outgoing> {
+        let started = self.started(now);
+        let mut out = Vec::new();
+        for epoch in [started, started.saturating_add(1)] {
+            if !self.signed.contains_key(&epoch) {
+                for peer in self.next_peers(1) {
+                    out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
+                }
+            }
+        }
+        let half = self.registry.epoch_len() / 2;
+        let due = self
+            .registry
+            .start(started)
+            .is_ok_and(|s| now >= s.saturating_add(half));
+        if due && !self.signed.contains_key(&started) {
+            out.extend(self.sign_epoch(started));
+        }
+        let open: Vec<u64> = self
+            .signed
+            .keys()
+            .copied()
+            .filter(|e| !self.settled.contains(e) && self.final_root(*e).is_none())
+            .collect();
+        for epoch in open {
+            for peer in self.next_peers(1) {
+                out.push((
+                    peer,
+                    RegistryRequest {
+                        epoch: Some(epoch),
+                        ..Self::request(op::ROOTS)
+                    },
+                ));
+            }
+        }
+        out.extend(self.start_catch_up(now));
+        out
+    }
+
+    /// Signs the root of `epoch`, seals it and sends the vote to every
+    /// other anchor (LP-31-R35).
+    fn sign_epoch(&mut self, epoch: u64) -> Vec<Outgoing> {
+        // A started epoch has a start, so its tree can be built.
+        let tree = self.registry.tree(epoch).unwrap_or_default();
+        let root = Root {
+            root: tree.root(),
+            count: tree.len() as u64,
+            trust: (self.trust)(epoch),
+        };
+        let Some(env) = (self.sign)(epoch, root) else {
+            return Vec::new();
+        };
+        self.signed.insert(epoch, root);
+        self.registry.seal(epoch);
+        let _ = self.finality.add(&env, epoch);
+        let vote = RegistryRequest {
+            vote: Some(Bytes(env)),
+            ..Self::request(op::VOTE)
+        };
+        self.peers.iter().map(|p| (*p, vote.clone())).collect()
+    }
+
+    /// Starts catching up to the latest final root that differs from this
+    /// anchor's own, fetching that epoch and every earlier one whose final
+    /// root differs too from an anchor that signed it, unless a catch-up
+    /// started less than [`CATCH_UP_WAIT`] seconds ago (LP-31-R37).
+    fn start_catch_up(&mut self, now: Timestamp) -> Vec<Outgoing> {
+        if self
+            .catching
+            .as_ref()
+            .is_some_and(|c| now < c.since.saturating_add(CATCH_UP_WAIT))
+        {
+            return Vec::new();
+        }
+        self.catching = None;
+        let mut differing = BTreeMap::new();
+        let epochs: Vec<u64> = self
+            .signed
+            .keys()
+            .copied()
+            .filter(|e| !self.settled.contains(e))
+            .collect();
+        for epoch in epochs {
+            let Some(root) = self.final_root(epoch) else {
+                continue;
+            };
+            if self.registry.tree(epoch).map(|t| t.root()) == Ok(root.root) {
+                // Final and this anchor's own: nothing more to do for it.
+                self.settled.insert(epoch);
+            } else {
+                differing.insert(epoch, root);
+            }
+        }
+        let Some((&epoch, root)) = differing.last_key_value() else {
+            return Vec::new();
+        };
+        // Only an anchor that lost its registry has signed the final root
+        // and no longer holds it; with no other signer it cannot catch up.
+        let signers: Vec<Digest> = self
+            .finality
+            .signers(epoch, root)
+            .into_iter()
+            .filter(|s| *s != self.me)
+            .collect();
+        let Some(&peer) = signers.get(self.turn % signers.len().max(1)) else {
+            return Vec::new();
+        };
+        self.turn = self.turn.wrapping_add(1);
+        let waiting: BTreeSet<u64> = differing.keys().copied().collect();
+        let out = waiting
+            .iter()
+            .map(|e| (peer, Self::range(op::FETCH, *e, [0; 32], 0, None)))
+            .collect();
+        self.catching = Some(Catch {
+            epoch,
+            root: root.root,
+            waiting,
+            batch: Vec::new(),
+            since: now,
+        });
+        out
+    }
+
+    /// Takes the answer `resp` of `peer` to the request `req` at time
+    /// `now`, with the requests it leads to (LP-31-R34 to R37).
+    pub fn answer(
+        &mut self,
+        peer: Digest,
+        req: &RegistryRequest,
+        resp: &RegistryResponse,
+        now: Timestamp,
+    ) -> Vec<Outgoing> {
+        if !valid_response(req.op, resp) || resp.status != status::OK {
+            return Vec::new();
+        }
+        let epoch = req.epoch.unwrap_or(0);
+        let prefix = req.prefix.unwrap_or_default();
+        let bits = req.bits.unwrap_or(0);
+        match req.op {
+            op::SUM => self.compare(peer, epoch, prefix, bits, resp),
+            op::FETCH => self.fetched(peer, req, resp, now),
+            op::ROOTS => {
+                let started = self.started(now);
+                for v in resp.votes.iter().flatten() {
+                    let _ = self.finality.add(&v.0, started);
+                }
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Compares another anchor's sum of a range with this anchor's own
+    /// (LP-31-R34).
+    fn compare(
+        &self,
+        peer: Digest,
+        epoch: u64,
+        prefix: Digest,
+        bits: u64,
+        resp: &RegistryResponse,
+    ) -> Vec<Outgoing> {
+        let ids = self.ids(epoch, &prefix, bits);
+        if resp.sum == Some(sum(&ids)) || resp.count == Some(0) {
+            return Vec::new();
+        }
+        if resp.count <= Some(FETCH_WHOLE) || bits >= ID_BITS {
+            return vec![(peer, Self::range(op::FETCH, epoch, prefix, bits, None))];
+        }
+        halves(&prefix, bits)
+            .into_iter()
+            .map(|p| (peer, Self::range(op::SUM, epoch, p, bits + 1, None)))
+            .collect()
+    }
+
+    /// Takes fetched registrations: verifies them and merges those of an
+    /// open epoch, or collects them to catch up (LP-31-R34, R37).
+    fn fetched(
+        &mut self,
+        peer: Digest,
+        req: &RegistryRequest,
+        resp: &RegistryResponse,
+        now: Timestamp,
+    ) -> Vec<Outgoing> {
+        let epoch = req.epoch.unwrap_or(0);
+        let prefix = req.prefix.unwrap_or_default();
+        let bits = req.bits.unwrap_or(0);
+        let regs: Vec<Registration> = resp
+            .regs
+            .iter()
+            .flatten()
+            .filter(|r| {
+                r.epoch == epoch
+                    && in_range(&registration_id(r), &prefix, bits)
+                    && r.encode().len() <= MAX_REGISTRATION
+            })
+            .cloned()
+            .collect();
+        let last = regs.last().map(registration_id);
+        let more = resp.more == Some(true) && last.is_some();
+        if let Some(c) = self
+            .catching
+            .as_mut()
+            .filter(|c| c.waiting.contains(&epoch))
+        {
+            c.batch.extend(regs);
+            if !more {
+                c.waiting.remove(&epoch);
+            }
+            if c.waiting.is_empty() {
+                let (target, root, batch) = (c.epoch, c.root, core::mem::take(&mut c.batch));
+                self.catching = None;
+                self.finish_catch_up(target, &root, batch, now);
+            }
+        } else {
+            for reg in regs {
+                let taken =
+                    (self.verify)(&reg, now).is_some_and(|e| self.registry.merge(e, now).is_ok());
+                if taken {
+                    self.keep(reg);
+                }
+            }
+        }
+        if more {
+            return vec![(peer, Self::range(op::FETCH, epoch, prefix, bits, last))];
+        }
+        Vec::new()
+    }
+
+    /// Ends catching up with the registrations fetched (LP-31-R29, R37):
+    /// on success every epoch up to the one caught up to is settled; on
+    /// failure the next poll starts again.
+    fn finish_catch_up(
+        &mut self,
+        target: u64,
+        root: &Digest,
+        batch: Vec<Registration>,
+        now: Timestamp,
+    ) {
+        let checked: Vec<(Registration, Entry)> = batch
+            .into_iter()
+            .filter_map(|r| (self.verify)(&r, now).map(|e| (r, e)))
+            .collect();
+        let entries: Vec<Entry> = checked.iter().map(|(_, e)| *e).collect();
+        if self.registry.catch_up(&entries, target, root).is_ok() {
+            for (reg, e) in checked {
+                if self.registry.holds(&e) {
+                    self.keep(reg);
+                }
+            }
+            self.settled
+                .extend(self.signed.range(..=target).map(|(e, _)| *e));
+        }
+    }
+}
+
+fn bit(d: &Digest, i: u64) -> bool {
+    let i = usize::try_from(i).unwrap_or(usize::MAX);
+    d.get(i / 8).is_some_and(|b| b & (0x80 >> (i % 8)) != 0)
+}

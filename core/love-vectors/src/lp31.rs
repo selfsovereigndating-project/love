@@ -16,6 +16,15 @@
 //!   set and signed `epoch-root` records in arrival order (records that do
 //!   not check are ignored); output `{"final"}`, `null` or `{"root_hex",
 //!   "count", "trust"}`.
+//! - `registry.id`: input `{"registration_hex"}`, a canonical
+//!   `registration`; output `{"id_hex"}`.
+//! - `registry.sum`: input `{"ids": [id_hex]}`, a set of registration IDs
+//!   in any order; output `{"count", "sum_hex"}`.
+//! - `registry.request`: input `{"request_hex"}`; output `{"op"}` for a
+//!   valid `registry-request`, else the error `invalid-request`.
+//! - `registry.response`: input `{"op", "response_hex"}`; output
+//!   `{"status"}` for a well-formed answer to a request of `op`, else the
+//!   error `invalid-response`.
 //!
 //! Entries may carry `issuer_hex`, and `registry.root` and `registry.prove`
 //! may carry `revoked`: `[{"issuer_hex", "epoch"}]`.
@@ -23,8 +32,12 @@
 //! Errors: the codes of [`RegistryError::code`] and [`ProofError::code`],
 //! and `invalid-input`.
 
-use love_proto::{Record, records::CompositeKey};
+use love_proto::{
+    Record,
+    records::{CompositeKey, Registration, RegistryRequest, RegistryResponse},
+};
 use love_zk::{
+    carriage,
     epoch::{AnchorSet, Finality},
     registry::{Entry, NEVER, Registry, RegistryError},
     smt::{End, Proof, ProofError, Tree},
@@ -42,6 +55,10 @@ pub fn register(registry: &mut Ops) {
     registry.register("registry.first-epoch", first_epoch);
     registry.register("dsc.key-hash", dsc_key_hash);
     registry.register("epoch.final", epoch_final);
+    registry.register("registry.id", registration_id);
+    registry.register("registry.sum", registry_sum);
+    registry.register("registry.request", registry_request);
+    registry.register("registry.response", registry_response);
 }
 
 const INVALID: &str = "invalid-input";
@@ -195,4 +212,41 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
         |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust }),
     );
     Ok(json!({ "final": out }))
+}
+
+fn hex_field(input: &Value, name: &str) -> Result<Vec<u8>, String> {
+    input.get(name).ok_or_else(invalid).and_then(bytes)
+}
+
+fn registration_id(input: &Value) -> Result<Value, String> {
+    let reg =
+        Registration::decode(&hex_field(input, "registration_hex")?).map_err(|_| invalid())?;
+    Ok(json!({ "id_hex": hex::encode(carriage::registration_id(&reg)) }))
+}
+
+fn registry_sum(input: &Value) -> Result<Value, String> {
+    let mut ids = list(input, "ids")?
+        .iter()
+        .map(hex32)
+        .collect::<Result<Vec<_>, _>>()?;
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(json!({ "count": ids.len(), "sum_hex": hex::encode(carriage::sum(&ids)) }))
+}
+
+fn registry_request(input: &Value) -> Result<Value, String> {
+    RegistryRequest::decode(&hex_field(input, "request_hex")?)
+        .ok()
+        .filter(carriage::valid_request)
+        .map(|r| json!({ "op": r.op }))
+        .ok_or_else(|| "invalid-request".to_owned())
+}
+
+fn registry_response(input: &Value) -> Result<Value, String> {
+    let op = uint(input, "op")?;
+    RegistryResponse::decode(&hex_field(input, "response_hex")?)
+        .ok()
+        .filter(|r| carriage::valid_response(op, r))
+        .map(|r| json!({ "status": r.status }))
+        .ok_or_else(|| "invalid-response".to_owned())
 }
