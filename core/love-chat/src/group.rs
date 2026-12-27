@@ -6,18 +6,19 @@ use std::collections::BTreeSet;
 
 use love_proto::{
     Record as _, cose,
-    records::{Aid, MlsDevice, NetworkId},
+    records::{Aid, GroupMove, MlsDevice, NetworkId},
 };
 use openmls::prelude::{
-    BasicCredential, Capabilities, Credential, CredentialWithKey, KeyPackage, LeafNode,
-    LeafNodeIndex, Member as Leaf, MlsGroup, MlsGroupJoinConfig, MlsMessageOut,
-    ProcessedMessageContent, ProtocolMessage, Sender, StagedCommit, StagedWelcome, Welcome,
+    BasicCredential, Capabilities, Credential, CredentialWithKey, Extension, ExtensionType,
+    Extensions, GroupContext, KeyPackage, LeafNode, LeafNodeIndex, Member as Leaf, MlsGroup,
+    MlsGroupJoinConfig, MlsMessageOut, ProcessedMessageContent, Proposal, ProtocolMessage,
+    RequiredCapabilitiesExtension, Sender, StagedCommit, StagedWelcome, UnknownExtension, Welcome,
 };
 use openmls_traits::storage::{CURRENT_VERSION, StorageProvider};
 
 use crate::{
     device::{self, CredentialError, Kels},
-    provider::{Crypto, MlsSigner, Provider},
+    provider::{MlsSigner, Provider},
     suite::{Announced, SUITE},
 };
 
@@ -41,6 +42,8 @@ pub enum GroupError {
     Stale,
     /// A message could not be sent, or a secret exported.
     Message,
+    /// The group has moved, or a move or its Welcome breaks LP-52 §3.
+    Moved,
 }
 
 impl core::fmt::Display for GroupError {
@@ -54,6 +57,7 @@ impl core::fmt::Display for GroupError {
             Self::Commit => f.write_str("could not make or process the commit"),
             Self::Stale => f.write_str("could not send to or accept from a revoked device"),
             Self::Message => f.write_str("could not send the message or export the secret"),
+            Self::Moved => f.write_str("could not act on a moved group or accept the move"),
         }
     }
 }
@@ -64,6 +68,52 @@ impl From<CredentialError> for GroupError {
     fn from(e: CredentialError) -> Self {
         Self::Credential(e)
     }
+}
+
+/// The group context extension that marks a group as moved (LP-52-R11).
+pub const MOVED: u16 = 0xF052;
+
+/// What every Love leaf supports: [`SUITE`] alone, and [`MOVED`]
+/// (LP-52-R2, R11).
+// spec: LP-52-R11
+fn capabilities() -> Capabilities {
+    Capabilities::new(
+        None,
+        Some(&[SUITE]),
+        Some(&[ExtensionType::Unknown(MOVED)]),
+        None,
+        None,
+    )
+}
+
+/// The group a moved group moved to, if it did (LP-52 §3).
+#[must_use]
+pub fn moved(group: &MlsGroup) -> Option<GroupMove> {
+    move_of(group.extensions())
+}
+
+/// The extension every Love group context starts with: every leaf must
+/// support [`MOVED`] (LP-52-R11).
+fn required() -> Extension {
+    let moved = [ExtensionType::Unknown(MOVED)];
+    Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(&moved, &[], &[]))
+}
+
+/// Whether `extensions` is what Love allows in a group context:
+/// [`required`], and after a move `love-moved` (LP-52-R11).
+// spec: LP-52-R11
+fn allowed(extensions: &Extensions<GroupContext>) -> bool {
+    let has_required = extensions.iter().any(|e| *e == required());
+    has_required
+        && extensions
+            .iter()
+            .all(|e| *e == required() || e.extension_type() == ExtensionType::Unknown(MOVED))
+}
+
+fn move_of(extensions: &Extensions<GroupContext>) -> Option<GroupMove> {
+    extensions
+        .unknown(MOVED)
+        .and_then(|data| GroupMove::decode(&data.0).ok())
 }
 
 /// A key package that lets others add this device to a group. It lists
@@ -79,7 +129,7 @@ pub fn key_package<S: StorageProvider<CURRENT_VERSION>>(
     _: &Announced,
 ) -> Result<KeyPackage, GroupError> {
     KeyPackage::builder()
-        .leaf_node_capabilities(Capabilities::for_provider(&Crypto))
+        .leaf_node_capabilities(capabilities())
         .build(SUITE, provider, signer, credential)
         .map(|bundle| bundle.key_package().clone())
         .or(Err(GroupError::KeyPackage))
@@ -154,7 +204,8 @@ pub fn create<S: StorageProvider<CURRENT_VERSION>>(
     )?;
     MlsGroup::builder()
         .ciphersuite(SUITE)
-        .with_capabilities(Capabilities::for_provider(&Crypto))
+        .with_capabilities(capabilities())
+        .with_group_context_extensions(Extensions::single(required()).unwrap_or_default())
         .use_ratchet_tree_extension(true)
         .build(provider, signer, credential)
         .or(Err(GroupError::Create))
@@ -170,20 +221,36 @@ pub fn create<S: StorageProvider<CURRENT_VERSION>>(
 /// not kept then.
 // spec: LP-52-R3
 // spec: LP-52-R8
+// spec: LP-52-R11
 pub fn join<S: StorageProvider<CURRENT_VERSION>>(
     provider: &Provider<S>,
     welcome: Welcome,
     announced: Announced,
     kels: &impl Kels,
 ) -> Result<MlsGroup, GroupError> {
+    let (staged, _) = stage(provider, welcome, announced, kels)?;
+    staged.into_group(provider).or(Err(GroupError::Join))
+}
+
+/// Opens `welcome` and checks its extensions and members, before anything
+/// is kept (LP-52-R8, R11); returns it with the members' people.
+fn stage<S: StorageProvider<CURRENT_VERSION>>(
+    provider: &Provider<S>,
+    welcome: Welcome,
+    announced: Announced,
+    kels: &impl Kels,
+) -> Result<(StagedWelcome, BTreeSet<Aid>), GroupError> {
     let config = MlsGroupJoinConfig::builder()
         .use_ratchet_tree_extension(true)
         .build();
     let staged = StagedWelcome::new_from_welcome(provider, &config, welcome, None)
         .map_err(|_| GroupError::Join)?;
+    if !allowed(staged.group_context().extensions()) {
+        return Err(GroupError::Moved);
+    }
     let members: Vec<Leaf> = staged.members().collect();
-    people(members.iter().map(leaf), &announced.into_net(), kels)?;
-    staged.into_group(provider).or(Err(GroupError::Join))
+    let them = people(members.iter().map(leaf), &announced.into_net(), kels)?;
+    Ok((staged, them))
 }
 
 /// Adds the devices of `packages` to `group` in one commit, once their
@@ -195,6 +262,7 @@ pub fn join<S: StorageProvider<CURRENT_VERSION>>(
 /// LP-52-R6 to R8, [`GroupError::Commit`] if the commit cannot be made.
 // spec: LP-52-R8
 // spec: LP-52-R9
+// spec: LP-52-R13
 pub fn add<S: StorageProvider<CURRENT_VERSION>>(
     group: &mut MlsGroup,
     provider: &Provider<S>,
@@ -202,6 +270,9 @@ pub fn add<S: StorageProvider<CURRENT_VERSION>>(
     packages: &[KeyPackage],
     kels: &impl Kels,
 ) -> Result<(MlsMessageOut, MlsMessageOut), GroupError> {
+    if moved(group).is_some() {
+        return Err(GroupError::Moved);
+    }
     let net = network(group)?;
     let members: Vec<Leaf> = group.members().collect();
     let new = packages.iter().map(|p| node(p.leaf_node()));
@@ -253,9 +324,11 @@ pub fn stale(group: &MlsGroup, kels: &impl Kels) -> Vec<LeafNodeIndex> {
 /// Encrypts `message` to `group`, unless it holds a stale leaf.
 ///
 /// # Errors
+/// [`GroupError::Moved`] if the group has moved (LP-52-R13),
 /// [`GroupError::Stale`] if [`stale`] finds a leaf (LP-52-R9),
 /// [`GroupError::Message`] if the message cannot be made.
 // spec: LP-52-R9
+// spec: LP-52-R13
 pub fn send<S: StorageProvider<CURRENT_VERSION>>(
     group: &mut MlsGroup,
     provider: &Provider<S>,
@@ -263,6 +336,9 @@ pub fn send<S: StorageProvider<CURRENT_VERSION>>(
     kels: &impl Kels,
     message: &[u8],
 ) -> Result<MlsMessageOut, GroupError> {
+    if moved(group).is_some() {
+        return Err(GroupError::Moved);
+    }
     if !stale(group, kels).is_empty() {
         return Err(GroupError::Stale);
     }
@@ -312,10 +388,121 @@ fn check_commit(
         .into_iter()
         .map(Some)
         .collect();
+    for proposal in commit.queued_proposals() {
+        if let Proposal::GroupContextExtensions(p) = proposal.proposal() {
+            check_move(group, p.extensions())?;
+        }
+    }
     if kept.union(&new).count() > 2 {
         return Err(GroupError::Members);
     }
     Ok(())
+}
+
+/// Checks the extensions a commit sets: only `love-moved`, in a group that
+/// has not moved (LP-52-R11, R12).
+// spec: LP-52-R12
+fn check_move(group: &MlsGroup, extensions: &Extensions<GroupContext>) -> Result<(), GroupError> {
+    if !allowed(extensions) || move_of(extensions).is_none() || moved(group).is_some() {
+        return Err(GroupError::Moved);
+    }
+    Ok(())
+}
+
+/// The people the leaves of `group` name, from their credentials as they
+/// were checked when they came in.
+fn people_of(members: impl Iterator<Item = Leaf>) -> BTreeSet<Aid> {
+    members
+        .filter_map(|m| record(&m.credential).map(|r| r.aid))
+        .collect()
+}
+
+/// A conversation's new group, from [`relocate`].
+#[derive(Debug)]
+pub struct Moved {
+    /// The new group, with this device and the devices of the packages.
+    pub group: MlsGroup,
+    /// The Welcome to the new group, for those devices.
+    pub welcome: MlsMessageOut,
+    /// The commit that marks the old group as moved, for its members.
+    pub commit: MlsMessageOut,
+}
+
+/// Moves the conversation of `old` to a new group (LP-52-R12): creates it
+/// with `credential`, adds the devices of `packages`, which must be of the
+/// old group's people, and commits `love-moved` in `old`.
+///
+/// # Errors
+/// [`GroupError::Moved`] if `old` has moved already; [`GroupError::Members`]
+/// if a package names someone else; as [`create`] and [`add`]; or
+/// [`GroupError::Commit`] if the move cannot be committed.
+// spec: LP-52-R12
+pub fn relocate<S: StorageProvider<CURRENT_VERSION>>(
+    old: &mut MlsGroup,
+    provider: &Provider<S>,
+    signer: &MlsSigner,
+    credential: CredentialWithKey,
+    announced: Announced,
+    packages: &[KeyPackage],
+    kels: &impl Kels,
+) -> Result<Moved, GroupError> {
+    if moved(old).is_some() {
+        return Err(GroupError::Moved);
+    }
+    let net = network(old)?;
+    let them = people(packages.iter().map(|p| node(p.leaf_node())), &net, kels)?;
+    if !them.is_subset(&people_of(old.members())) {
+        return Err(GroupError::Members);
+    }
+    let mut group = create(provider, signer, credential, announced, kels)?;
+    let (_, welcome) = add(&mut group, provider, signer, packages, kels)?;
+    let record = GroupMove {
+        group: love_proto::schema::Bytes(group.group_id().as_slice().to_vec()),
+        suite: u64::from(u16::from(group.ciphersuite())),
+    };
+    let extension = Extension::Unknown(MOVED, UnknownExtension(record.encode()));
+    Extensions::from_vec(vec![required(), extension])
+        .ok()
+        .and_then(|e| {
+            old.update_group_context_extensions(provider, e, signer)
+                .ok()
+        })
+        .and_then(|(commit, _, _)| old.merge_pending_commit(provider).ok().map(|()| commit))
+        .map(|commit| Moved {
+            group,
+            welcome,
+            commit,
+        })
+        .ok_or(GroupError::Commit)
+}
+
+/// Joins the new group of the moved conversation `old`, once the Welcome
+/// is the one its `love-moved` names and its members are of the old
+/// group's people (LP-52-R14).
+///
+/// # Errors
+/// [`GroupError::Moved`] if `old` has not moved or the Welcome is for
+/// another group or suite; [`GroupError::Members`] if it names someone
+/// else; otherwise as [`join`].
+// spec: LP-52-R14
+pub fn follow<S: StorageProvider<CURRENT_VERSION>>(
+    old: &MlsGroup,
+    provider: &Provider<S>,
+    welcome: Welcome,
+    announced: Announced,
+    kels: &impl Kels,
+) -> Result<MlsGroup, GroupError> {
+    let target = moved(old).ok_or(GroupError::Moved)?;
+    let (staged, them) = stage(provider, welcome, announced, kels)?;
+    let context = staged.group_context();
+    let suite = u64::from(u16::from(context.ciphersuite()));
+    if context.group_id().as_slice() != target.group.0 || suite != target.suite {
+        return Err(GroupError::Moved);
+    }
+    if !them.is_subset(&people_of(old.members())) {
+        return Err(GroupError::Members);
+    }
+    staged.into_group(provider).or(Err(GroupError::Join))
 }
 
 /// Processes a message received for `group`: decrypts an application

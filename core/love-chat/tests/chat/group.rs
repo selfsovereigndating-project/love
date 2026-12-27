@@ -469,6 +469,7 @@ fn errors_display() {
         GroupError::Commit,
         GroupError::Stale,
         GroupError::Message,
+        GroupError::Moved,
     ]
     .iter()
     .map(ToString::to_string)
@@ -476,7 +477,7 @@ fn errors_display() {
     assert!(texts[3].ends_with("malformed"));
     texts.sort();
     texts.dedup();
-    assert_eq!(texts.len(), 8);
+    assert_eq!(texts.len(), 9);
     assert!(texts.iter().all(|t| t.starts_with("could not")));
 }
 
@@ -512,7 +513,13 @@ fn a_member_refuses_an_external_commit() {
         .unwrap()
         .leaf_node_parameters(
             LeafNodeParameters::builder()
-                .with_capabilities(Capabilities::for_provider(open.crypto()))
+                .with_capabilities(Capabilities::new(
+                    None,
+                    Some(&[SUITE]),
+                    Some(&[ExtensionType::Unknown(group::MOVED)]),
+                    None,
+                    None,
+                ))
                 .build(),
         )
         .load_psks(open.storage())

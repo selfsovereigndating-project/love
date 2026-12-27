@@ -3031,6 +3031,46 @@ impl Record for MlsDevice {
     }
 }
 
+/// The data of the love-moved group context extension. `group-move` (LP-52).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GroupMove {
+    /// The new group's ID.
+    pub group: Bytes,
+    /// The new group's cipher suite code point.
+    pub suite: u64,
+}
+
+impl FromValue for GroupMove {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            group: r.req("group"),
+            suite: r.req("suite"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for GroupMove {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("group", &self.group)
+            .field("suite", &self.suite)
+            .finish()
+    }
+}
+
+impl Record for GroupMove {
+    const NAME: &'static str = "group-move";
+
+    fn sample() -> Self {
+        Self {
+            group: Bytes(vec![1, 2, 3]),
+            suite: 1,
+        }
+    }
+}
+
 /// Carried inside an MLS application message. `attachment` (LP-52).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Attachment {
@@ -3438,6 +3478,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<WriteCapability>(),
         round_trip::<PushRegistration>(),
         round_trip::<MlsDevice>(),
+        round_trip::<GroupMove>(),
         round_trip::<Attachment>(),
         round_trip::<CallSignal>(),
         round_trip::<TurnRequest>(),
@@ -3517,6 +3558,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (WriteCapability::NAME, WriteCapability::sample().encode()),
         (PushRegistration::NAME, PushRegistration::sample().encode()),
         (MlsDevice::NAME, MlsDevice::sample().encode()),
+        (GroupMove::NAME, GroupMove::sample().encode()),
         (Attachment::NAME, Attachment::sample().encode()),
         (CallSignal::NAME, CallSignal::sample().encode()),
         (TurnRequest::NAME, TurnRequest::sample().encode()),
@@ -3593,6 +3635,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         WriteCapability::NAME => Some(re_encode::<WriteCapability>(bytes)),
         PushRegistration::NAME => Some(re_encode::<PushRegistration>(bytes)),
         MlsDevice::NAME => Some(re_encode::<MlsDevice>(bytes)),
+        GroupMove::NAME => Some(re_encode::<GroupMove>(bytes)),
         Attachment::NAME => Some(re_encode::<Attachment>(bytes)),
         CallSignal::NAME => Some(re_encode::<CallSignal>(bytes)),
         TurnRequest::NAME => Some(re_encode::<TurnRequest>(bytes)),
@@ -3667,6 +3710,7 @@ pub const RECORD_NAMES: &[&str] = &[
     WriteCapability::NAME,
     PushRegistration::NAME,
     MlsDevice::NAME,
+    GroupMove::NAME,
     Attachment::NAME,
     CallSignal::NAME,
     TurnRequest::NAME,
