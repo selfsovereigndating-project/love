@@ -475,6 +475,22 @@ fn errors_display() {
     .map(ToString::to_string)
     .collect();
     assert!(texts[3].ends_with("malformed"));
+    let codes: std::collections::BTreeSet<_> = [
+        GroupError::KeyPackage,
+        GroupError::Create,
+        GroupError::Join,
+        GroupError::Credential(CredentialError::Malformed),
+        GroupError::Members,
+        GroupError::Commit,
+        GroupError::Stale,
+        GroupError::Message,
+        GroupError::Moved,
+    ]
+    .iter()
+    .map(GroupError::code)
+    .collect();
+    assert_eq!(codes.len(), 9);
+    assert!(codes.contains("malformed"));
     texts.sort();
     texts.dedup();
     assert_eq!(texts.len(), 9);
@@ -592,4 +608,26 @@ fn a_revoked_device_is_refused_in_a_welcome_and_a_commit() {
     let mut b = b_dev.join(&welcome, &after);
     let (commit, _) = a_dev.add(&mut a, &[&phone], &before);
     assert_eq!(b_dev.receive(&mut b, &commit, &after), refused);
+}
+
+/// Bob, who joined by a Welcome, adds a device of his own: his Welcome
+/// carries the tree, and messages stay private (`PrivateMessage`).
+// spec: LP-52-R9
+// spec: LP-52-R15
+#[test]
+fn a_joined_device_adds_another() {
+    let (alice, mut bob) = (Person::new(1), Person::new(2));
+    let tablet_key = bob.delegate(21);
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let tablet = Device::new(&bob, &tablet_key);
+    let mut a = a_dev.create(&known);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev], &known);
+    let mut b = b_dev.join(&welcome, &known);
+    let (commit, welcome) = b_dev.add(&mut b, &[&tablet], &known);
+    assert_eq!(a_dev.receive(&mut a, &commit, &known), Ok(Received::Commit));
+    let mut t = tablet.join(&welcome, &known);
+    let hello = tablet.send(&mut t, &known, b"from the tablet");
+    assert_eq!(a_dev.read(&mut a, &hello, &known), b"from the tablet");
+    assert_eq!(b_dev.read(&mut b, &hello, &known), b"from the tablet");
 }

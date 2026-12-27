@@ -6,7 +6,7 @@ nightly := "nightly-2026-12-01"
 default: check
 
 # Fast stage: every push.
-check: fmt lint test doc debt quarantine changelog links trace tools-test natlab-test sim-test vectors proto-check
+check: fmt lint test doc debt quarantine changelog links trace tools-test natlab-test sim-test vectors proto-check dev-only
 
 # Full stage: every pull request (Tier 1 matrix runs in CI).
 ci: check coverage mutants deny vet machete semver miri book
@@ -109,6 +109,21 @@ machete:
     cd sim/node && cargo machete
     cd sim/natlab/peer && cargo machete
     cd sim/dht && cargo machete
+
+# Crates approved for tests only (supply-chain/dev-only.md) stay out of every
+# build graph that ships: normal and build edges, on every target.
+dev-only:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for ws in . app/rust sim/node sim/natlab/peer sim/dht; do
+        for crate in mls-rs mls-rs-core mls-rs-codec; do
+            if (cd "$ws" && cargo tree --locked --workspace -e normal,build --target all -i "$crate" 2>/dev/null) | grep -q .; then
+                echo "dev-only: $crate is a normal or build dependency in $ws" >&2
+                exit 1
+            fi
+        done
+    done
+    echo "dev-only: mls-rs stays a dev-dependency"
 
 # Supply-chain audits (supply-chain/): every dependency is audited, covered by
 # an imported audit, or exempted on the record. --locked uses imports.lock.

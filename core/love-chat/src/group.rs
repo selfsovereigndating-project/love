@@ -11,8 +11,9 @@ use love_proto::{
 use openmls::prelude::{
     BasicCredential, Capabilities, Credential, CredentialWithKey, Extension, ExtensionType,
     Extensions, GroupContext, KeyPackage, LeafNode, LeafNodeIndex, Member as Leaf, MlsGroup,
-    MlsGroupJoinConfig, MlsMessageOut, ProcessedMessageContent, Proposal, ProtocolMessage,
-    RequiredCapabilitiesExtension, Sender, StagedCommit, StagedWelcome, UnknownExtension, Welcome,
+    MlsGroupJoinConfig, MlsMessageOut, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY, ProcessedMessageContent,
+    Proposal, ProtocolMessage, RequiredCapabilitiesExtension, Sender, StagedCommit, StagedWelcome,
+    UnknownExtension, Welcome,
 };
 use openmls_traits::storage::{CURRENT_VERSION, StorageProvider};
 
@@ -44,6 +45,24 @@ pub enum GroupError {
     Message,
     /// The group has moved, or a move or its Welcome breaks LP-52 §3.
     Moved,
+}
+
+impl GroupError {
+    /// The error code used in test vectors (LP-2-R5).
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::KeyPackage => "key-package",
+            Self::Create => "create",
+            Self::Join => "join",
+            Self::Credential(e) => e.code(),
+            Self::Members => "members",
+            Self::Commit => "commit",
+            Self::Stale => "stale",
+            Self::Message => "message",
+            Self::Moved => "moved",
+        }
+    }
 }
 
 impl core::fmt::Display for GroupError {
@@ -114,6 +133,15 @@ fn move_of(extensions: &Extensions<GroupContext>) -> Option<GroupMove> {
     extensions
         .unknown(MOVED)
         .and_then(|data| GroupMove::decode(&data.0).ok())
+}
+
+/// How a device joins: with the ratchet tree in the Welcome, and every
+/// message encrypted (LP-52-R15).
+fn join_config() -> MlsGroupJoinConfig {
+    MlsGroupJoinConfig::builder()
+        .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .build()
 }
 
 /// A key package that lets others add this device to a group. It lists
@@ -193,6 +221,7 @@ pub fn network(group: &MlsGroup) -> Result<NetworkId, GroupError> {
 /// fails.
 // spec: LP-52-R3
 // spec: LP-52-R8
+// spec: LP-52-R15
 pub fn create<S: StorageProvider<CURRENT_VERSION>>(
     provider: &Provider<S>,
     signer: &MlsSigner,
@@ -210,6 +239,7 @@ pub fn create<S: StorageProvider<CURRENT_VERSION>>(
         .ciphersuite(SUITE)
         .with_capabilities(capabilities())
         .with_group_context_extensions(Extensions::single(required()).unwrap_or_default())
+        .with_wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .build(provider, signer, credential)
         .or(Err(GroupError::Create))
@@ -244,9 +274,7 @@ fn stage<S: StorageProvider<CURRENT_VERSION>>(
     announced: Announced,
     kels: &impl Kels,
 ) -> Result<(StagedWelcome, BTreeSet<Aid>), GroupError> {
-    let config = MlsGroupJoinConfig::builder()
-        .use_ratchet_tree_extension(true)
-        .build();
+    let config = join_config();
     let staged = StagedWelcome::new_from_welcome(provider, &config, welcome, None)
         .map_err(|_| GroupError::Join)?;
     // A group that has already moved, or holds a `love-moved` that does
