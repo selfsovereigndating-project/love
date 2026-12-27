@@ -558,6 +558,8 @@ fn an_entry_that_no_single_removal_fits_is_not_added() {
 fn errors_display_their_codes() {
     assert_eq!(BootstrapError::WrongNetwork.to_string(), "wrong-network");
     assert_eq!(BootstrapError::Expired.to_string(), "expired");
+    assert_eq!(BootstrapError::WrongKey.to_string(), "wrong-node");
+    assert_eq!(BootstrapError::Signature.to_string(), "signature");
 }
 
 #[test]
@@ -597,4 +599,264 @@ fn a_rejected_entry_leaves_the_book_as_it_was() {
     // Into a full /24, seen earlier than the entries there: likewise.
     assert!(!book.learn(entry(7, "203.0.113.3:443"), 5, &table));
     assert_eq!(book, before);
+}
+
+fn server(n: u8) -> Entry {
+    entry(n, &format!("203.0.113.{n}:443"))
+}
+
+fn rendezvous_key() -> ed25519::SigningKey {
+    ed25519::SigningKey::from_seed(&[0x44; 32])
+}
+
+#[test]
+fn a_seed_holds_one_entry_per_txt_record() {
+    // spec: LP-21-R53
+    let text = seed(&server(1));
+    let body = text.strip_prefix("love-entry=").unwrap();
+    assert_eq!(
+        BootstrapEntry::decode(&URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap(),
+        server(1).record()
+    );
+    let lan = Entry::check(&record(2, &["10.0.0.1:443"], &[]), true).unwrap();
+    let lan_text = format!(
+        "love-entry={}",
+        URL_SAFE_NO_PAD.encode(record(2, &["10.0.0.1:443"], &[]).encode())
+    );
+    let records: Vec<Vec<u8>> = vec![
+        b"v=spf1 -all".to_vec(),
+        text.clone().into_bytes(),
+        // The prefix and base64url are case-sensitive.
+        text.to_uppercase().into_bytes(),
+        b"love-entry=!!".to_vec(),
+        b"love-entry=oA".to_vec(),
+        vec![0xff, 0xfe],
+        lan_text.into_bytes(),
+        format!(
+            "love-entry={}",
+            URL_SAFE_NO_PAD.encode(record(3, &[], &[]).encode())
+        )
+        .into_bytes(),
+    ];
+    assert_eq!(seed_entries(&records, false), vec![server(1)]);
+    assert_eq!(seed_entries(&records, true), vec![server(1), lan]);
+    // At most 16 from one seed, the first ones.
+    let many: Vec<String> = (1..=20).map(|n| seed(&server(n))).collect();
+    let taken = seed_entries(&many, false);
+    assert_eq!(MAX_PER_SEED, 16);
+    assert_eq!(taken.len(), 16);
+    assert_eq!(taken[15], server(16));
+}
+
+#[test]
+fn a_genesis_lists_at_most_eight_seeds_that_are_dns_names() {
+    // spec: LP-21-R53
+    let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert!(seeds(&[]).is_empty());
+    let good = names(&["seed.example.org", "a-b.example.net"]);
+    assert_eq!(seeds(&good), good);
+    let eight: Vec<String> = (0..8).map(|i| format!("s{i}.example.org")).collect();
+    assert_eq!(seeds(&eight), eight);
+    let nine: Vec<String> = (0..9).map(|i| format!("s{i}.example.org")).collect();
+    assert!(seeds(&nine).is_empty());
+    for bad in [
+        "Seed.example.org",
+        "seed",
+        "seed.local",
+        "x.home.arpa",
+        "203.0.113.1",
+        "seed.example.org:53",
+        "seed.example.org:443",
+        "seed.example.org/x",
+        "",
+        "-a.example.org",
+    ] {
+        assert_eq!(
+            seeds(&names(&[bad, "seed.example.org"])),
+            names(&["seed.example.org"]),
+            "{bad}"
+        );
+    }
+}
+
+/// An item over any value, signed as BEP 44 says.
+fn raw_item(seq: u64, v: Vec<u8>) -> Item {
+    let key = rendezvous_key();
+    let sig = key.sign(&mainline::signable(
+        &salt(&NET),
+        seq,
+        &mainline::bencode(&v),
+    ));
+    Item {
+        k: key.public_key(),
+        seq,
+        v,
+        sig,
+    }
+}
+
+fn list_value(exp: Timestamp, anchors: Vec<BootstrapEntry>) -> Vec<u8> {
+    BootstrapList { exp, anchors }.encode()
+}
+
+#[test]
+fn the_rendezvous_item_is_a_bep44_item_under_the_network_salt() {
+    // spec: LP-21-R54
+    let s = salt(&NET);
+    assert_eq!(s.len(), 41);
+    assert_eq!(&s[..9], b"love/boot");
+    assert_eq!(&s[9..], &NET);
+    let k = [5; 32];
+    let mut data = k.to_vec();
+    data.extend_from_slice(&s);
+    assert_eq!(target(&k, &NET), hash::sha1(&data));
+    assert_ne!(target(&k, &NET), mainline::target(&k, &NET));
+    let with_wt = Entry::check(
+        &record(1, &["203.0.113.1:443"], &["203.0.113.1:4433"]),
+        false,
+    )
+    .unwrap();
+    let item = sign_list(&rendezvous_key(), &NET, &[with_wt], 9, NOW + 60).unwrap();
+    assert_eq!(item.k, rendezvous_key().public_key());
+    assert_eq!(item.seq, 9);
+    let list = BootstrapList::decode(&item.v).unwrap();
+    assert_eq!(list.exp, NOW + 60);
+    // No WebTransport address goes to Mainline.
+    assert_eq!(list.anchors, vec![server(1).record()]);
+    assert_eq!(item, raw_item(9, item.v.clone()));
+    // 1 to 16 anchors of distinct nodes, a seq that fits.
+    let key = rendezvous_key();
+    assert_eq!(
+        sign_list(&key, &NET, &[], 1, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    let twice = [server(1), entry(1, "203.0.113.9:443")];
+    assert_eq!(
+        sign_list(&key, &NET, &twice, 1, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    // Ten entries of one IPv4 address fit in 1000 bytes; eleven do not.
+    let ten: Vec<Entry> = (1..=10).map(server).collect();
+    let item = sign_list(&key, &NET, &ten, 1, NOW).unwrap();
+    assert!(mainline::bencode(&item.v).len() <= 1000);
+    let eleven: Vec<Entry> = (1..=11).map(server).collect();
+    assert_eq!(
+        sign_list(&key, &NET, &eleven, 1, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    assert_eq!(
+        sign_list(&key, &NET, &[server(1)], mainline::MAX_SEQ + 1, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    assert!(sign_list(&key, &NET, &[server(1)], mainline::MAX_SEQ, NOW).is_ok());
+}
+
+#[test]
+fn a_node_takes_only_valid_rendezvous_items() {
+    // spec: LP-21-R55
+    let k = rendezvous_key().public_key();
+    let item = sign_list(&rendezvous_key(), &NET, &[server(1)], 3, NOW + 60).unwrap();
+    assert_eq!(
+        check_list(&item, &k, &NET, false, NOW),
+        Ok(List {
+            seq: 3,
+            exp: NOW + 60,
+            anchors: vec![server(1)],
+        })
+    );
+    // Another key, or the item read on another network.
+    assert_eq!(
+        check_list(&item, &[1; 32], &NET, false, NOW),
+        Err(BootstrapError::WrongKey)
+    );
+    assert_eq!(
+        check_list(&item, &k, &[43; 32], false, NOW),
+        Err(BootstrapError::Signature)
+    );
+    let mut forged = item.clone();
+    forged.sig[0] ^= 1;
+    assert_eq!(
+        check_list(&forged, &k, &NET, false, NOW),
+        Err(BootstrapError::Signature)
+    );
+    // Expiry: after now, at most 30 days after it.
+    assert_eq!(LIST_TTL, 2_592_000);
+    assert_eq!(
+        check_list(&item, &k, &NET, false, NOW + 60),
+        Err(BootstrapError::Expired)
+    );
+    assert!(check_list(&item, &k, &NET, false, NOW + 59).is_ok());
+    let far = sign_list(&rendezvous_key(), &NET, &[server(1)], 3, NOW + LIST_TTL).unwrap();
+    assert!(check_list(&far, &k, &NET, false, NOW).is_ok());
+    let too_far = sign_list(&rendezvous_key(), &NET, &[server(1)], 3, NOW + LIST_TTL + 1).unwrap();
+    assert_eq!(
+        check_list(&too_far, &k, &NET, false, NOW),
+        Err(BootstrapError::Expired)
+    );
+    // Values off the schema or against LP-21-R54.
+    let bad = raw_item(1, vec![0xa0]);
+    assert_eq!(
+        check_list(&bad, &k, &NET, false, NOW),
+        Err(BootstrapError::Malformed)
+    );
+    let wt = raw_item(
+        1,
+        list_value(
+            NOW + 60,
+            vec![record(1, &["203.0.113.1:443"], &["203.0.113.1:4433"])],
+        ),
+    );
+    assert_eq!(
+        check_list(&wt, &k, &NET, false, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    let big = raw_item(
+        mainline::MAX_SEQ + 1,
+        list_value(NOW + 60, vec![server(1).record()]),
+    );
+    assert_eq!(
+        check_list(&big, &k, &NET, false, NOW),
+        Err(BootstrapError::Invalid)
+    );
+    // An anchor that breaks LP-21-R47 is left out; a devnet keeps it.
+    let lan = record(2, &["10.0.0.1:443"], &[]);
+    let mixed = raw_item(1, list_value(NOW + 60, vec![server(1).record(), lan]));
+    assert_eq!(
+        check_list(&mixed, &k, &NET, false, NOW).unwrap().anchors,
+        vec![server(1)]
+    );
+    assert_eq!(
+        check_list(&mixed, &k, &NET, true, NOW)
+            .unwrap()
+            .anchors
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn the_valid_item_with_the_highest_seq_wins() {
+    // spec: LP-21-R55
+    let k = rendezvous_key().public_key();
+    let key = rendezvous_key();
+    let old = sign_list(&key, &NET, &[server(1)], 3, NOW + 60).unwrap();
+    let new = sign_list(&key, &NET, &[server(2)], 4, NOW + 60).unwrap();
+    let expired = sign_list(&key, &NET, &[server(3)], 9, NOW).unwrap();
+    let (list, item) = best_list(
+        &[old.clone(), expired.clone(), new.clone()],
+        &k,
+        &NET,
+        false,
+        NOW,
+    )
+    .unwrap();
+    assert_eq!((list.seq, item), (4, new));
+    assert_eq!(best_list(&[expired], &k, &NET, false, NOW), None);
+    assert_eq!(best_list(&[], &k, &NET, false, NOW), None);
+    assert_eq!(
+        best_list(std::slice::from_ref(&old), &k, &NET, false, NOW)
+            .unwrap()
+            .1,
+        old
+    );
 }

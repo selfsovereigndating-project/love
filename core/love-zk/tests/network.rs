@@ -80,6 +80,8 @@ fn genesis(kind: Kind, keys: &[&Signer], th: u64) -> Genesis {
             quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
             wt: Vec::new(),
         }],
+        seeds: Vec::new(),
+        rendezvous: None,
         algs: vec![AlgPolicy {
             alg: cose::sig_alg_id(CompositeAlg::MlDsa87P384),
             sunset: None,

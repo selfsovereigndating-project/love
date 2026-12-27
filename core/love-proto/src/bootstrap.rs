@@ -1,20 +1,27 @@
 //! Bootstrap entries, invites and the address book (LP-21 §6).
 //!
 //! A node that knows no server yet starts from bootstrap entries: its
-//! network's genesis list, its address book and an invite, in that order
-//! (LP-21-R49). This module checks entries and invites and keeps the
-//! address book; `love-net` pings the entries and joins the DHT.
+//! network's genesis list, its address book, an invite, its genesis's DNS
+//! seeds and its rendezvous list on the Mainline DHT, in that order
+//! (LP-21-R49). This module checks entries, invites, seed records and
+//! rendezvous items and keeps the address book; `love-net` pings the
+//! entries and joins the DHT.
 
 use std::net::{IpAddr, SocketAddr};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use love_crypto::{ed25519, hash};
 
 use crate::{
     Record,
     dht::{self, Contact, Groups},
-    endpoint::{self, EndpointError, Reach},
+    endpoint::{
+        self, EndpointError, Host, Reach,
+        mainline::{self, Item},
+    },
     records::{
-        AddressBook as StoredBook, BookEntry, BootstrapEntry, Invite, NetworkId, NodeId, Timestamp,
+        AddressBook as StoredBook, BookEntry, BootstrapEntry, BootstrapList, Invite, NetworkId,
+        NodeId, Timestamp,
     },
     schema::Bytes,
 };
@@ -44,6 +51,19 @@ pub const MAX_PER_ASN: usize = 4;
 /// A book entry not seen for longer than this, in seconds, is dropped
 /// (LP-21-R52).
 pub const MAX_AGE: u64 = 30 * 86_400;
+/// A genesis lists at most this many DNS seeds (LP-21-R53).
+pub const MAX_SEEDS: usize = 8;
+/// What a seed's TXT record holding an entry starts with (LP-21-R53).
+pub const SEED_PREFIX: &str = "love-entry=";
+/// A node takes at most this many entries from one seed (LP-21-R53).
+pub const MAX_PER_SEED: usize = 16;
+/// What the rendezvous item's salt starts with (LP-21-R54).
+pub const SALT_PREFIX: &[u8; 9] = b"love/boot";
+/// The length of the rendezvous salt: the prefix and a network ID.
+pub const SALT_LEN: usize = 41;
+/// A valid rendezvous list expires at most this many seconds after a
+/// node's time (LP-21-R55).
+pub const LIST_TTL: u64 = 30 * 86_400;
 
 /// Why an entry or an invite was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +76,13 @@ pub enum BootstrapError {
     NonGlobal,
     /// An invite for another network (LP-21-R50).
     WrongNetwork,
-    /// An invite whose `exp` has passed (LP-21-R50).
+    /// An invite whose `exp` has passed, or a rendezvous list not valid
+    /// at the node's time (LP-21-R50, R55).
     Expired,
+    /// A rendezvous item under another key (LP-21-R55).
+    WrongKey,
+    /// A rendezvous item whose signature fails (LP-21-R55).
+    Signature,
 }
 
 impl BootstrapError {
@@ -70,6 +95,8 @@ impl BootstrapError {
             Self::NonGlobal => "non-global",
             Self::WrongNetwork => "wrong-network",
             Self::Expired => "expired",
+            Self::WrongKey => "wrong-node",
+            Self::Signature => "signature",
         }
     }
 }
@@ -394,6 +421,193 @@ impl AddressBook {
         }
         room
     }
+}
+
+/// The text of a seed's TXT record holding `entry` (LP-21-R53).
+#[must_use]
+pub fn seed(entry: &Entry) -> String {
+    format!(
+        "{SEED_PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(entry.record().encode())
+    )
+}
+
+/// The entries of a seed's TXT records, each the join of its character
+/// strings, that meet LP-21-R47 (LP-21-R53): records that do not hold an
+/// entry are ignored, and at most [`MAX_PER_SEED`] are taken.
+#[must_use]
+pub fn seed_entries<T: AsRef<[u8]>>(records: &[T], devnet: bool) -> Vec<Entry> {
+    records
+        .iter()
+        .filter_map(|r| {
+            let text = std::str::from_utf8(r.as_ref())
+                .ok()?
+                .strip_prefix(SEED_PREFIX)?;
+            let bytes = URL_SAFE_NO_PAD.decode(text).ok()?;
+            Entry::check(&BootstrapEntry::decode(&bytes).ok()?, devnet).ok()
+        })
+        .take(MAX_PER_SEED)
+        .collect()
+}
+
+/// The seeds of a genesis a node uses (LP-21-R53): none when the genesis
+/// lists more than [`MAX_SEEDS`], and only DNS names written as a relay
+/// host is that are not local.
+#[must_use]
+pub fn seeds(listed: &[String]) -> Vec<String> {
+    if listed.len() > MAX_SEEDS {
+        return Vec::new();
+    }
+    listed
+        .iter()
+        // A bare name: no port, even 443, which a relay URL may carry.
+        .filter(|s| !s.contains(':'))
+        .filter(|s| {
+            matches!(endpoint::relay(&format!("https://{s}/")),
+                Some((host @ Host::Name(_), 443)) if !endpoint::local_host(&host))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The salt of the rendezvous item on `net` (LP-21-R54).
+#[must_use]
+pub fn salt(net: &NetworkId) -> [u8; SALT_LEN] {
+    let mut salt = [0; SALT_LEN];
+    salt[..SALT_PREFIX.len()].copy_from_slice(SALT_PREFIX);
+    salt[SALT_PREFIX.len()..].copy_from_slice(net);
+    salt
+}
+
+/// The Mainline target of the rendezvous item of `key` on `net`: SHA-1
+/// of the key and the salt (BEP 44).
+#[must_use]
+pub fn target(key: &[u8; 32], net: &NetworkId) -> [u8; 20] {
+    let mut data = key.to_vec();
+    data.extend_from_slice(&salt(net));
+    hash::sha1(&data)
+}
+
+/// A valid rendezvous list (LP-21-R55).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct List {
+    /// The item's sequence number.
+    pub seq: u64,
+    /// When the list expires.
+    pub exp: Timestamp,
+    /// Its anchors that meet LP-21-R47.
+    pub anchors: Vec<Entry>,
+}
+
+/// Whether a list of `anchors` and an item of `seq` holding `v` keep to
+/// the forms and sizes of LP-21-R54.
+fn list_fits(anchors: &[BootstrapEntry], seq: u64, v: &[u8]) -> bool {
+    let distinct = anchors
+        .iter()
+        .enumerate()
+        .all(|(i, a)| anchors[..i].iter().all(|b| b.node != a.node));
+    !anchors.is_empty()
+        && distinct
+        && anchors.iter().all(|a| a.wt.is_empty())
+        && seq <= mainline::MAX_SEQ
+        && mainline::bencode(v).len() <= mainline::MAX_VALUE
+}
+
+/// Signs, with the rendezvous key `key`, the item on `net` listing
+/// `anchors` with sequence number `seq` and expiry `exp` (LP-21-R54); the
+/// anchors' `WebTransport` addresses are left out. The caller keeps `seq`
+/// increasing and `exp` within [`LIST_TTL`] of every reader's time.
+///
+/// # Errors
+/// [`BootstrapError::Invalid`] for a list or item that breaks LP-21-R54.
+pub fn sign_list(
+    key: &ed25519::SigningKey,
+    net: &NetworkId,
+    anchors: &[Entry],
+    seq: u64,
+    exp: Timestamp,
+) -> Result<Item, BootstrapError> {
+    let list = BootstrapList {
+        exp,
+        anchors: anchors
+            .iter()
+            .map(|a| BootstrapEntry {
+                wt: Vec::new(),
+                ..a.record()
+            })
+            .collect(),
+    };
+    let v = list.encode();
+    if !list_fits(&list.anchors, seq, &v) {
+        return Err(BootstrapError::Invalid);
+    }
+    let sig = key.sign(&mainline::signable(&salt(net), seq, &mainline::bencode(&v)));
+    Ok(Item {
+        k: key.public_key(),
+        seq,
+        v,
+        sig,
+    })
+}
+
+/// Checks an item found under the target of rendezvous key `key` on `net`
+/// at time `now` (LP-21-R54, R55); `devnet` as for [`Entry::check`]. The
+/// cheap checks run before the signature.
+///
+/// # Errors
+/// [`BootstrapError::WrongKey`] for an item of another key,
+/// [`BootstrapError::Malformed`] for a value that is not a canonical
+/// `bootstrap-list`, [`BootstrapError::Invalid`] for one that breaks
+/// LP-21-R54, [`BootstrapError::Expired`] for an `exp` not after `now` or
+/// more than [`LIST_TTL`] after it, and [`BootstrapError::Signature`].
+pub fn check_list(
+    item: &Item,
+    key: &[u8; 32],
+    net: &NetworkId,
+    devnet: bool,
+    now: Timestamp,
+) -> Result<List, BootstrapError> {
+    if item.k != *key {
+        return Err(BootstrapError::WrongKey);
+    }
+    let list = BootstrapList::decode(&item.v).or(Err(BootstrapError::Malformed))?;
+    if !list_fits(&list.anchors, item.seq, &item.v) {
+        return Err(BootstrapError::Invalid);
+    }
+    if list.exp <= now || list.exp - now > LIST_TTL {
+        return Err(BootstrapError::Expired);
+    }
+    ed25519::verify(
+        key,
+        &mainline::signable(&salt(net), item.seq, &mainline::bencode(&item.v)),
+        &item.sig,
+    )
+    .or(Err(BootstrapError::Signature))?;
+    Ok(List {
+        seq: item.seq,
+        exp: list.exp,
+        anchors: entries(&list.anchors, devnet),
+    })
+}
+
+/// The list a node takes from the items a lookup returned (LP-21-R55):
+/// the valid one with the highest `seq`, with its item for putting again.
+#[must_use]
+pub fn best_list(
+    items: &[Item],
+    key: &[u8; 32],
+    net: &NetworkId,
+    devnet: bool,
+    now: Timestamp,
+) -> Option<(List, Item)> {
+    items
+        .iter()
+        .filter_map(|i| {
+            check_list(i, key, net, devnet, now)
+                .ok()
+                .map(|l| (l, i.clone()))
+        })
+        .max_by_key(|(l, _)| l.seq)
 }
 
 #[cfg(test)]

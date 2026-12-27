@@ -26,6 +26,10 @@ exclude_re = [
   "replace \\| with \\^ in varint",
   # Equivalent: huffman shifts the code left by 1 before ORing in a bit.
   "replace \\| with \\^ in huffman",
+  # Equivalent: NoDns and NoMainline stand for no source, so they already
+  # return nothing; an empty Vec is the same function.
+  "replace <impl Txt for NoDns>::txt -> Vec<Vec<u8>> with vec!\\[\\]",
+  "replace <impl Rendezvous for NoMainline>::items -> Vec<Item> with vec!\\[\\]",
 ]
 # love-net's unit tests and helpers (transport, DHT and endpoint records), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
