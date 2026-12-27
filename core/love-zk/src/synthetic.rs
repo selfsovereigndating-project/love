@@ -754,7 +754,8 @@ struct LdsSecurityObject {
     hashes: Vec<DgHash>,
 }
 
-/// The uncompressed P-256 point of a certificate's key, if it has one.
+/// The P-256 point of a certificate's key, if it has one. A DSC's must be
+/// uncompressed, which [`dsc_key_hash`] checks.
 fn p256_point(cert: &Certificate) -> Option<Vec<u8>> {
     let spki = cert.tbs_certificate().subject_public_key_info();
     spki.algorithm
@@ -764,7 +765,6 @@ fn p256_point(cert: &Certificate) -> Option<Vec<u8>> {
         .filter(|p| *p == PRIME256V1)
         .filter(|_| spki.algorithm.oid == EC_PUBLIC_KEY)
         .map(|_| spki.subject_public_key.raw_bytes().to_vec())
-        .filter(|point| point.len() == 65 && point[0] == 4)
 }
 
 /// Whether `cert`'s ECDSA P-256 SHA-256 signature verifies under `point`.
