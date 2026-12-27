@@ -144,6 +144,26 @@ fn later_registrations_never_change_an_earlier_epoch() {
 }
 
 #[test]
+fn a_registration_changes_only_its_own_epoch_and_later() {
+    // spec: LP-31-R19
+    // A registration naming an epoch before the holder's displaces the
+    // holder from its own epoch on, without waiting for the cooldown; only
+    // epochs before it keep their trees. LP-31-R9 refuses such records at
+    // ingest, and final roots settle each epoch (#387).
+    let holder = entry(1, 1, 10);
+    let before = registry(15, &[holder]);
+    let mut after = before.clone();
+    let backdated = entry(1, 2, 5);
+    after.insert(backdated).unwrap();
+    for epoch in 0..5 {
+        assert_eq!(after.tree(epoch).unwrap(), before.tree(epoch).unwrap());
+    }
+    assert_eq!(after.active(&d(1), 5), Some(backdated));
+    assert_eq!(after.active(&d(1), 10), Some(backdated));
+    assert_eq!(before.active(&d(1), 10), Some(holder));
+}
+
+#[test]
 fn expired_documents_leave_the_tree_but_hold_the_cooldown() {
     // spec: LP-31-R20
     let len = 15;
