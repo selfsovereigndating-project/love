@@ -322,7 +322,44 @@ fn a_public_commit_is_refused() {
     let epoch = a.epoch();
     assert_eq!(
         take(&a_dev, &mut a, &output.commit_message, &known),
-        Err(group::GroupError::Commit)
+        Err(group::GroupError::Public)
+    );
+    assert_eq!(a.epoch(), epoch);
+}
+
+/// As above, to a device that joined by a Welcome from mls-rs.
+// spec: LP-52-R15
+#[test]
+fn a_public_commit_to_a_joined_device_is_refused() {
+    let (alice, bob) = (Person::new(1), Person::new(2));
+    let known = kels(&[&alice, &bob]);
+    let a_dev = alice.primary();
+    let bob_client = mlsrs_device(&bob, &bob.key, false);
+    let mut b = bob_client
+        .group_builder()
+        .unwrap()
+        .with_group_context_extensions(love_context())
+        .build()
+        .unwrap();
+    let output = b
+        .commit_builder()
+        .add_member(package_of(&a_dev))
+        .unwrap()
+        .build()
+        .unwrap();
+    b.apply_pending_commit().unwrap();
+    let mut a = group::join(
+        &a_dev.provider,
+        welcome_in(&output.welcome_messages[0]),
+        announced(),
+        &known,
+    )
+    .unwrap();
+    let output = b.commit_builder().build().unwrap();
+    let epoch = a.epoch();
+    assert_eq!(
+        take(&a_dev, &mut a, &output.commit_message, &known),
+        Err(group::GroupError::Public)
     );
     assert_eq!(a.epoch(), epoch);
 }

@@ -45,6 +45,8 @@ pub enum GroupError {
     Message,
     /// The group has moved, or a move or its Welcome breaks LP-52 §3.
     Moved,
+    /// A message came as a `PublicMessage`, in the clear (LP-52-R15).
+    Public,
 }
 
 impl GroupError {
@@ -61,6 +63,7 @@ impl GroupError {
             Self::Stale => "stale",
             Self::Message => "message",
             Self::Moved => "moved",
+            Self::Public => "public-message",
         }
     }
 }
@@ -77,6 +80,7 @@ impl core::fmt::Display for GroupError {
             Self::Stale => f.write_str("could not send to or accept from a revoked device"),
             Self::Message => f.write_str("could not send the message or export the secret"),
             Self::Moved => f.write_str("could not act on a moved group or accept the move"),
+            Self::Public => f.write_str("could not accept a message sent in the clear"),
         }
     }
 }
@@ -607,6 +611,10 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     kels: &impl Kels,
 ) -> Result<Received, GroupError> {
     let net = network(group)?;
+    // Whatever policy a stored group carries, nothing is taken in the clear.
+    if let ProtocolMessage::PublicMessage(_) = &message {
+        return Err(GroupError::Public);
+    }
     // The conversation has moved on: the old group takes no more messages
     // or commits (LP-52-R13).
     if moved(group).is_some() {
@@ -617,12 +625,12 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
         .map_err(|_| GroupError::Commit)?;
     // Only members may speak in a Love group, and only from leaves whose
     // devices still stand.
-    let fresh = match processed.sender() {
-        Sender::Member(leaf) => group
-            .member_at(*leaf)
-            .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok()),
-        _ => false,
-    };
+    // Non-members send only PublicMessages, refused above; the sender is
+    // the member at the leaf the message authenticates.
+    let fresh = group
+        .members()
+        .find(|m| *processed.sender() == Sender::Member(m.index))
+        .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok());
     if !fresh {
         return Err(GroupError::Stale);
     }
