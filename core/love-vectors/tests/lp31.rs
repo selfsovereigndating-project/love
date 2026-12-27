@@ -1,0 +1,513 @@
+//! LP-31 registry vectors: every vector in `spec/vectors/LP-31` passes, and
+//! malformed inputs are rejected. `LOVE_WRITE_VECTORS=1` regenerates
+//! `registry.json` from the inputs below.
+
+use std::path::PathBuf;
+
+use love_crypto::hash::blake3;
+use love_vectors::{Registry, Verdict, load_dir, lp31, run_vector};
+use serde_json::{Value, json};
+
+const R18: &[&str] = &["LP-31-R18"];
+const R19: &[&str] = &["LP-31-R19"];
+const R20: &[&str] = &["LP-31-R20"];
+const R21: &[&str] = &["LP-31-R21"];
+const R22: &[&str] = &["LP-31-R22"];
+
+/// The 90-day cooldown in seconds.
+const COOLDOWN: u64 = 7_776_000;
+
+#[cfg(test)]
+fn dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors/LP-31")
+}
+
+#[cfg(test)]
+fn registry() -> Registry {
+    let mut r = Registry::new();
+    lp31::register(&mut r);
+    r
+}
+
+#[cfg(test)]
+fn d(seed: u8) -> String {
+    hex::encode(blake3(&[seed]))
+}
+
+/// An entry for document `n` with commitment `c` in `epoch`, without expiry.
+#[cfg(test)]
+fn e(n: u8, c: u8, epoch: u64) -> Value {
+    json!({"n_doc_hex": d(n), "c_hex": d(c), "epoch": epoch})
+}
+
+#[cfg(test)]
+fn exp(mut entry: Value, t: u64) -> Value {
+    entry["exp"] = json!(t);
+    entry
+}
+
+#[cfg(test)]
+fn input(epoch_len: u64, epoch: u64, entries: &[Value]) -> Value {
+    json!({"epoch_len": epoch_len, "epoch": epoch, "entries": entries})
+}
+
+/// A vector whose expected result is what the reference gives today.
+#[cfg(test)]
+fn vector(id: &str, description: &str, spec: &[&str], op: &str, input: &Value) -> Value {
+    let expected = match registry().get(op).unwrap()(input) {
+        Ok(output) => json!({"outcome": "accept", "output": output}),
+        Err(error) => json!({"outcome": "reject", "error": error}),
+    };
+    json!({
+        "id": format!("LP-31/{id}"),
+        "description": description,
+        "spec": spec,
+        "operation": op,
+        "input": input,
+        "expected": expected,
+    })
+}
+
+/// The smaller and the larger of the commitments `d(1)` and `d(2)`.
+#[cfg(test)]
+fn ordered_commitments() -> (u8, u8) {
+    if d(1) < d(2) { (1, 2) } else { (2, 1) }
+}
+
+/// A `registry.root` vector.
+#[cfg(test)]
+type RootCase<'a> = (&'a str, &'a str, &'a [&'a str], u64, u64, Vec<Value>);
+
+#[cfg(test)]
+fn root_vector((id, description, spec, len, epoch, entries): RootCase<'_>) -> Value {
+    vector(
+        id,
+        description,
+        spec,
+        "registry.root",
+        &input(len, epoch, &entries),
+    )
+}
+
+#[cfg(test)]
+fn root_vectors() -> Vec<Value> {
+    let small = vec![
+        e(1, 11, 0),
+        e(2, 12, 0),
+        e(3, 13, 1),
+        e(4, 14, 2),
+        e(5, 15, 2),
+    ];
+    let reversed = small.iter().rev().cloned().collect::<Vec<_>>();
+    let (lo, hi) = ordered_commitments();
+    let cases: Vec<RootCase<'_>> = vec![
+        (
+            "root-empty",
+            "An empty tree has the zero root",
+            R21,
+            15,
+            0,
+            vec![],
+        ),
+        (
+            "root-one-leaf",
+            "One leaf: the root is its leaf hash",
+            R21,
+            15,
+            0,
+            vec![e(1, 2, 0)],
+        ),
+        (
+            "root-small",
+            "Five documents registered over three epochs",
+            R21,
+            15,
+            2,
+            small.clone(),
+        ),
+        (
+            "root-small-reversed",
+            "The same registrations in reverse order",
+            &["LP-31-R19", "LP-31-R21"],
+            15,
+            2,
+            reversed,
+        ),
+        (
+            "root-before-later-epochs",
+            "Later registrations are not in an earlier tree",
+            R19,
+            15,
+            1,
+            small,
+        ),
+        (
+            "tie-smaller-commitment",
+            "Two registrations in one epoch: the smaller c wins",
+            R19,
+            15,
+            3,
+            vec![e(7, hi, 3), e(7, lo, 3)],
+        ),
+        (
+            "tie-smaller-commitment-alone",
+            "Only the smaller c, for comparison",
+            R19,
+            15,
+            3,
+            vec![e(7, lo, 3)],
+        ),
+    ];
+    let mut vs = cases.into_iter().map(root_vector).collect::<Vec<_>>();
+    vs.extend(edge_vectors());
+    vs.extend(cooldown_vectors());
+    vs
+}
+
+#[cfg(test)]
+/// Epochs at the end of the range, and expiry at an epoch's start.
+fn edge_vectors() -> Vec<Value> {
+    let start = 4 * 15;
+    let last = u64::MAX / 15;
+    let cases: Vec<RootCase<'_>> = vec![
+        (
+            "epoch-length-zero",
+            "A zero epoch length is refused",
+            R18,
+            0,
+            0,
+            vec![],
+        ),
+        (
+            "entry-epoch-range",
+            "An entry naming an epoch whose start overflows",
+            R18,
+            15,
+            0,
+            vec![e(1, 1, last + 1)],
+        ),
+        (
+            "epoch-range",
+            "A tree for an epoch whose start overflows",
+            R18,
+            15,
+            last + 1,
+            vec![],
+        ),
+        (
+            "epoch-last",
+            "The last epoch that has a start time",
+            R18,
+            15,
+            last,
+            vec![e(1, 1, last)],
+        ),
+        (
+            "expiry-at-start",
+            "A document expiring at the epoch's start leaves the tree",
+            R20,
+            15,
+            4,
+            vec![exp(e(1, 1, 0), start)],
+        ),
+        (
+            "expiry-after-start",
+            "A document expiring a second after the start stays",
+            R20,
+            15,
+            4,
+            vec![exp(e(1, 1, 0), start + 1)],
+        ),
+        (
+            "expired-holds-cooldown",
+            "An expired registration still holds the cooldown",
+            R20,
+            15,
+            4,
+            vec![exp(e(1, 1, 0), start), e(1, 2, 3)],
+        ),
+    ];
+    cases.into_iter().map(root_vector).collect()
+}
+
+#[cfg(test)]
+fn cooldown_vectors() -> Vec<Value> {
+    let mut vs = Vec::new();
+    for len in [1, 15, 3600] {
+        let due = COOLDOWN / len;
+        let entries = vec![e(1, 1, 10), e(1, 2, 10 + due - 1), e(1, 3, 10 + due)];
+        for (id, description, epoch, entries) in [
+            (
+                "short",
+                "a replacement one epoch short of 90 days is ignored",
+                10 + due - 1,
+                entries.clone(),
+            ),
+            (
+                "due",
+                "a replacement exactly 90 days later wins",
+                10 + due,
+                entries,
+            ),
+            (
+                "due-alone",
+                "only the replacement, for comparison",
+                10 + due,
+                vec![e(1, 3, 10 + due)],
+            ),
+        ] {
+            let id = format!("cooldown-{len}-{id}");
+            let description = format!("Epochs of {len} s: {description}");
+            vs.push(root_vector((&id, &description, R19, len, epoch, entries)));
+        }
+    }
+    vs
+}
+
+/// A `registry.prove` input for `key` over `entries` in epoch 0.
+#[cfg(test)]
+fn prove_input(entries: &[Value], key: &str) -> Value {
+    let mut i = input(15, 0, entries);
+    i["key_hex"] = json!(key);
+    i
+}
+
+#[cfg(test)]
+fn prove(input: &Value) -> Value {
+    registry().get("registry.prove").unwrap()(input).unwrap()
+}
+
+/// The `smt.verify` input that checks the proof `registry.prove` gives for
+/// `input`.
+#[cfg(test)]
+fn check_of(input: &Value) -> Value {
+    let out = prove(input);
+    json!({
+        "root_hex": out["root_hex"],
+        "key_hex": input["key_hex"],
+        "siblings": out["siblings"],
+        "end": out["end"],
+    })
+}
+
+/// The proofs to check: a member, non-members ending in a leaf and in an
+/// empty subtree, and a member 256 levels deep.
+#[cfg(test)]
+fn proof_inputs() -> Vec<(&'static str, &'static str, Value)> {
+    let entries = (0..20).map(|i| e(i, 100 + i, 0)).collect::<Vec<_>>();
+    let a = "00".repeat(32);
+    let b = format!("{}01", "00".repeat(31));
+    let pair = [
+        json!({"n_doc_hex": a, "c_hex": d(1), "epoch": 0}),
+        json!({"n_doc_hex": b, "c_hex": d(2), "epoch": 0}),
+    ];
+    let non_members = (20..60)
+        .map(|i| prove_input(&entries, &d(i)))
+        .collect::<Vec<_>>();
+    let ends_empty = |p: &&Value| prove(p)["end"].is_null();
+    let leaf_end = non_members.iter().find(|p| !ends_empty(p)).unwrap().clone();
+    let empty_end = non_members.iter().find(ends_empty).unwrap().clone();
+    vec![
+        ("member", "a member", prove_input(&entries, &d(3))),
+        (
+            "non-member-leaf",
+            "a non-member whose path ends in another leaf",
+            leaf_end,
+        ),
+        (
+            "non-member-empty",
+            "a non-member whose path ends in an empty subtree",
+            empty_end,
+        ),
+        (
+            "deep",
+            "two keys that differ only in their last bit (256 hashes)",
+            prove_input(&pair, &b),
+        ),
+    ]
+}
+
+#[cfg(test)]
+fn proof_vectors() -> Vec<Value> {
+    let mut vs = Vec::new();
+    for (id, what, p) in proof_inputs() {
+        vs.push(vector(
+            &format!("prove-{id}"),
+            &format!("A proof for {what}"),
+            R22,
+            "registry.prove",
+            &p,
+        ));
+        let check = check_of(&p);
+        vs.push(vector(
+            &format!("verify-{id}"),
+            &format!("The proof for {what} verifies"),
+            R22,
+            "smt.verify",
+            &check,
+        ));
+        let mut changed = check.clone();
+        let first = changed["siblings"][0].as_str().unwrap().to_owned();
+        let flipped = if first.starts_with('0') { "1" } else { "0" };
+        changed["siblings"][0] = json!(format!("{flipped}{}", &first[1..]));
+        let mut long = check.clone();
+        long["siblings"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("00".repeat(32)));
+        let mut short = check;
+        short["siblings"].as_array_mut().unwrap().pop();
+        for (bad, description, input) in [
+            ("changed-hash", "A changed hash fails", changed),
+            ("extra-hash", "A hash too many fails", long),
+            ("missing-hash", "A hash too few fails", short),
+        ] {
+            vs.push(vector(
+                &format!("verify-{id}-{bad}"),
+                description,
+                R22,
+                "smt.verify",
+                &input,
+            ));
+        }
+    }
+    vs.extend(forged_vectors());
+    vs
+}
+
+/// Proofs for a member, altered.
+#[cfg(test)]
+fn forged_vectors() -> Vec<Value> {
+    let entries = (0..20).map(|i| e(i, 100 + i, 0)).collect::<Vec<_>>();
+    let base = check_of(&prove_input(&entries, &d(3)));
+    let mut other_key = base.clone();
+    other_key["key_hex"] = json!(d(4));
+    let mut off_path = base.clone();
+    off_path["end"] = json!({"key_hex": d(4), "value_hex": d(104)});
+    let mut value = base.clone();
+    value["end"]["value_hex"] = json!(d(99));
+    let mut too_many = base;
+    too_many["siblings"] = json!(vec!["00".repeat(32); 257]);
+    let empty = json!({"root_hex": "00".repeat(32), "key_hex": d(1), "siblings": [], "end": null});
+    [
+        (
+            "verify-other-key",
+            "A member's proof checked against another key fails",
+            other_key,
+        ),
+        (
+            "verify-off-path",
+            "A proof ending in a leaf off the key's path fails",
+            off_path,
+        ),
+        (
+            "verify-changed-value",
+            "A proof with a changed value fails",
+            value,
+        ),
+        ("verify-too-many", "A proof of 257 hashes fails", too_many),
+        ("verify-empty-tree", "Nothing is in the empty tree", empty),
+    ]
+    .iter()
+    .map(|(id, description, input)| vector(id, description, R22, "smt.verify", input))
+    .collect()
+}
+
+#[test]
+fn every_lp31_vector_passes() {
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22
+    let mut all = root_vectors();
+    all.extend(proof_vectors());
+    let file = json!({"format": "love-vector/1", "lp": 31, "vectors": all});
+    let mut text = serde_json::to_string_pretty(&file).unwrap();
+    text.push('\n');
+    if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
+        std::fs::create_dir_all(dir()).unwrap();
+        std::fs::write(dir().join("registry.json"), &text).unwrap();
+    }
+    // The file holds exactly what the inputs give today.
+    assert_eq!(
+        std::fs::read_to_string(dir().join("registry.json")).unwrap(),
+        text
+    );
+    let (vectors, problems) = load_dir(&dir());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(vectors.len() >= 40);
+    let reg = Registry::reference();
+    for v in &vectors {
+        assert_eq!(run_vector(&reg, v), Verdict::Passed, "{}", v.id);
+    }
+}
+
+#[test]
+fn malformed_inputs_are_invalid() {
+    let r = registry();
+    let z = "00".repeat(32);
+    let ok_root = json!({"epoch_len": 15, "epoch": 0, "entries": [{"n_doc_hex": z, "c_hex": z, "epoch": 0, "exp": 9}]});
+    assert!(r.get("registry.root").unwrap()(&ok_root).is_ok());
+    let mut bad_roots = Vec::new();
+    for field in ["epoch_len", "epoch", "entries"] {
+        let mut v = ok_root.clone();
+        v.as_object_mut().unwrap().remove(field);
+        bad_roots.push(v);
+    }
+    for (field, value) in [
+        ("n_doc_hex", json!("00")),
+        ("c_hex", json!(5)),
+        ("epoch", json!("x")),
+        ("exp", json!(-1)),
+        ("n_doc_hex", json!("zz".repeat(32))),
+    ] {
+        let mut v = ok_root.clone();
+        v["entries"][0][field] = value;
+        bad_roots.push(v);
+    }
+    for v in &bad_roots {
+        assert_eq!(
+            r.get("registry.root").unwrap()(v),
+            Err("invalid-input".to_owned()),
+            "{v}"
+        );
+    }
+    let mut prove = ok_root.clone();
+    assert_eq!(
+        r.get("registry.prove").unwrap()(&prove),
+        Err("invalid-input".to_owned())
+    );
+    prove["key_hex"] = json!(z);
+    assert!(r.get("registry.prove").unwrap()(&prove).is_ok());
+    let mut no_entries = prove.clone();
+    no_entries["entries"] = json!({});
+    assert_eq!(
+        r.get("registry.prove").unwrap()(&no_entries),
+        Err("invalid-input".to_owned())
+    );
+    let ok_verify = json!({"root_hex": z, "key_hex": z, "siblings": [], "end": null});
+    assert_eq!(
+        r.get("smt.verify").unwrap()(&ok_verify),
+        Ok(json!({"member": false}))
+    );
+    let mut bad_verifies = Vec::new();
+    for field in ["root_hex", "key_hex", "siblings", "end"] {
+        let mut v = ok_verify.clone();
+        v.as_object_mut().unwrap().remove(field);
+        bad_verifies.push(v);
+    }
+    for (field, value) in [
+        ("siblings", json!(["00"])),
+        ("siblings", json!("00")),
+        ("end", json!({"key_hex": z})),
+        ("end", json!({"value_hex": z})),
+    ] {
+        let mut v = ok_verify.clone();
+        v[field] = value;
+        bad_verifies.push(v);
+    }
+    for v in &bad_verifies {
+        assert_eq!(
+            r.get("smt.verify").unwrap()(v),
+            Err("invalid-input".to_owned()),
+            "{v}"
+        );
+    }
+}

@@ -1,0 +1,3212 @@
+{
+  "format": "love-vector/1",
+  "lp": 31,
+  "vectors": [
+    {
+      "description": "An empty tree has the zero root",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "id": "LP-31/root-empty",
+      "input": {
+        "entries": [],
+        "epoch": 0,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R21"
+      ]
+    },
+    {
+      "description": "One leaf: the root is its leaf hash",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "7f75dcdaaac7eaf932013f67bf37907877ad8a9949ac56bed74a0b0c0e23dc56"
+        }
+      },
+      "id": "LP-31/root-one-leaf",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R21"
+      ]
+    },
+    {
+      "description": "Five documents registered over three epochs",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 5,
+          "root_hex": "81735f17111b88dbde9a343757a377d26f92e20a5f97fe3b80ce7531272f7094"
+        }
+      },
+      "id": "LP-31/root-small",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d",
+            "epoch": 1,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c",
+            "epoch": 2,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d",
+            "epoch": 2,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          }
+        ],
+        "epoch": 2,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R21"
+      ]
+    },
+    {
+      "description": "The same registrations in reverse order",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 5,
+          "root_hex": "81735f17111b88dbde9a343757a377d26f92e20a5f97fe3b80ce7531272f7094"
+        }
+      },
+      "id": "LP-31/root-small-reversed",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d",
+            "epoch": 2,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          },
+          {
+            "c_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c",
+            "epoch": 2,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d",
+            "epoch": 1,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 2,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19",
+        "LP-31-R21"
+      ]
+    },
+    {
+      "description": "Later registrations are not in an earlier tree",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 3,
+          "root_hex": "68f2dd82faf485a07963f543f9d3b985ddd562019b463b332c2c035ce99edd6e"
+        }
+      },
+      "id": "LP-31/root-before-later-epochs",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d",
+            "epoch": 1,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c",
+            "epoch": 2,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d",
+            "epoch": 2,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          }
+        ],
+        "epoch": 1,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Two registrations in one epoch: the smaller c wins",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "33eea0372f67aedd93abfbfeaaac9f81f033fd0b9551816d3daf4d43bea97308"
+        }
+      },
+      "id": "LP-31/tie-smaller-commitment",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 3,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          },
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 3,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          }
+        ],
+        "epoch": 3,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Only the smaller c, for comparison",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "33eea0372f67aedd93abfbfeaaac9f81f033fd0b9551816d3daf4d43bea97308"
+        }
+      },
+      "id": "LP-31/tie-smaller-commitment-alone",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 3,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          }
+        ],
+        "epoch": 3,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "A zero epoch length is refused",
+      "expected": {
+        "error": "epoch-length",
+        "outcome": "reject"
+      },
+      "id": "LP-31/epoch-length-zero",
+      "input": {
+        "entries": [],
+        "epoch": 0,
+        "epoch_len": 0
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R18"
+      ]
+    },
+    {
+      "description": "An entry naming an epoch whose start overflows",
+      "expected": {
+        "error": "epoch-range",
+        "outcome": "reject"
+      },
+      "id": "LP-31/entry-epoch-range",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 1229782938247303442,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R18"
+      ]
+    },
+    {
+      "description": "A tree for an epoch whose start overflows",
+      "expected": {
+        "error": "epoch-range",
+        "outcome": "reject"
+      },
+      "id": "LP-31/epoch-range",
+      "input": {
+        "entries": [],
+        "epoch": 1229782938247303442,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R18"
+      ]
+    },
+    {
+      "description": "The last epoch that has a start time",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "id": "LP-31/epoch-last",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 1229782938247303441,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 1229782938247303441,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R18"
+      ]
+    },
+    {
+      "description": "A document expiring at the epoch's start leaves the tree",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "id": "LP-31/expiry-at-start",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "exp": 60,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 4,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R20"
+      ]
+    },
+    {
+      "description": "A document expiring a second after the start stays",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ecbde6fa7c9ff9305c1708fe23fea72aa261cd0a98c5e7c153fbc7fb185b8c76"
+        }
+      },
+      "id": "LP-31/expiry-after-start",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "exp": 61,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 4,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R20"
+      ]
+    },
+    {
+      "description": "An expired registration still holds the cooldown",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "id": "LP-31/expired-holds-cooldown",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "exp": 60,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 3,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 4,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R20"
+      ]
+    },
+    {
+      "description": "Epochs of 1 s: a replacement one epoch short of 90 days is ignored",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ecbde6fa7c9ff9305c1708fe23fea72aa261cd0a98c5e7c153fbc7fb185b8c76"
+        }
+      },
+      "id": "LP-31/cooldown-1-short",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 7776009,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 7776010,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 7776009,
+        "epoch_len": 1
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 1 s: a replacement exactly 90 days later wins",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-1-due",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 7776009,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 7776010,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 7776010,
+        "epoch_len": 1
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 1 s: only the replacement, for comparison",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-1-due-alone",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 7776010,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 7776010,
+        "epoch_len": 1
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 15 s: a replacement one epoch short of 90 days is ignored",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ecbde6fa7c9ff9305c1708fe23fea72aa261cd0a98c5e7c153fbc7fb185b8c76"
+        }
+      },
+      "id": "LP-31/cooldown-15-short",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 518409,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 518410,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 518409,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 15 s: a replacement exactly 90 days later wins",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-15-due",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 518409,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 518410,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 518410,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 15 s: only the replacement, for comparison",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-15-due-alone",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 518410,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 518410,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 3600 s: a replacement one epoch short of 90 days is ignored",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ecbde6fa7c9ff9305c1708fe23fea72aa261cd0a98c5e7c153fbc7fb185b8c76"
+        }
+      },
+      "id": "LP-31/cooldown-3600-short",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 2169,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 2170,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 2169,
+        "epoch_len": 3600
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 3600 s: a replacement exactly 90 days later wins",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-3600-due",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 10,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 2169,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 2170,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 2170,
+        "epoch_len": 3600
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "Epochs of 3600 s: only the replacement, for comparison",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "root_hex": "ce6c21ad1e5c359ff5731902f550f4f92aa5be35b91a5028f6614d0f3732ebec"
+        }
+      },
+      "id": "LP-31/cooldown-3600-due-alone",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 2170,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 2170,
+        "epoch_len": 3600
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R19"
+      ]
+    },
+    {
+      "description": "A proof for a member",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": {
+            "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+          },
+          "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+          "siblings": [
+            "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+            "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+            "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+          ]
+        }
+      },
+      "id": "LP-31/prove-member",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "d5ede538f628f687e5e0422c7755b503653de2dcd7053ca8791afa5d4787d843",
+            "epoch": 0,
+            "n_doc_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213"
+          },
+          {
+            "c_hex": "27bb492e108bf5e9c724176d7ae75d4cedc422fe4065020bd6140c3fcad3a9e7",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "9ab388bedc43eaf44150107d17ad090f6b1c34610f5740778ddb95d9f06576ee",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d",
+            "epoch": 0,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "c3af7b114121534b19203c45ca316c944a90c067bba3dcf1e5625d1273030874",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "e9c0ba08015769a0c4354594b96ce0dfbf27c9eb534a2f8378508985f732ff6d",
+            "epoch": 0,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          },
+          {
+            "c_hex": "d87738d9f3067f278fb1635d87bfaac0f0c0d091d3b3f7fe8407b378a3c19ae3",
+            "epoch": 0,
+            "n_doc_hex": "1c310b6bdadd69991cd4e5dbef96c2638536c32b534e3ed64785846bfcebd206"
+          },
+          {
+            "c_hex": "5cbcb0cee824b91866cd67f57a6643ddcb7cd4382029039043513953c759246b",
+            "epoch": 0,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          },
+          {
+            "c_hex": "b9f63c83975dadee9b4dc3faeeb669ddef34bbe12e3a0626183166982681d81c",
+            "epoch": 0,
+            "n_doc_hex": "2ef3e0dda5293bda965d0adcedfc7d387244ac736a6014a720c1d63fa0ede02f"
+          },
+          {
+            "c_hex": "83d9dab06011479163c7c4d5fa735f911bac86729f56aaa115b7eed2eb66e022",
+            "epoch": 0,
+            "n_doc_hex": "7219aa1099ced7445c5bf949990ff7d9f6b71a94b8ec02b3eb61fb175a66ba25"
+          },
+          {
+            "c_hex": "a74e0b1433b54b7a33bfe58e60093239cbcfca8c4bebcbf11b706970b8da2fbb",
+            "epoch": 0,
+            "n_doc_hex": "295192ea1ec8566d563b1a7587e5f0198580cdbd043842f5090a4c197c20c67a"
+          },
+          {
+            "c_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213",
+            "epoch": 0,
+            "n_doc_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91"
+          },
+          {
+            "c_hex": "73f291693e31fe77be7bfb78ebc9042b2e2c437c87eca0c122e0e8a0bbfbe625",
+            "epoch": 0,
+            "n_doc_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796"
+          },
+          {
+            "c_hex": "f003db3c8fddc3611cd75cdcb05108606923e0bc137e99f53a83bfdd5c8fd6d6",
+            "epoch": 0,
+            "n_doc_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d"
+          },
+          {
+            "c_hex": "b2dea48d667b2821a9bcf69eded39a2458a1d8165ca7fcac64c3557b69a7ea08",
+            "epoch": 0,
+            "n_doc_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c"
+          },
+          {
+            "c_hex": "3d1d92230feb6db469532f26d9e2d7ab2b9a7982924c2706ac5a89679756e6bf",
+            "epoch": 0,
+            "n_doc_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d"
+          },
+          {
+            "c_hex": "0538661423236a5d8df6286a8633369e2a03c5f90d48eded333222dbee8cdbdd",
+            "epoch": 0,
+            "n_doc_hex": "b35d4ab392fb952c8d7625efbfaff8af2c8cebf20d1ff9784a8ffe08dc667e12"
+          },
+          {
+            "c_hex": "135e48e7e8a6c46c54b691dc13e3ce20b8426755ed52ad5f93ebb4b66215b318",
+            "epoch": 0,
+            "n_doc_hex": "e281fae0c58a026a457139c08ca66f97be31528ec6db5dbf76b8b0e5ce99788d"
+          },
+          {
+            "c_hex": "fbf7129093429293d558b3993ca13988daba893f4a191bc2b1c1e5b52a0d0172",
+            "epoch": 0,
+            "n_doc_hex": "66fe99629b9688c2cc062b7b3dbd987ff13bde20adeb0d19f5ce9bd7b2b60396"
+          },
+          {
+            "c_hex": "f2f21520bebe5d07c6813b972de3617a0a0d50a36be3784e9fece54cff8d8032",
+            "epoch": 0,
+            "n_doc_hex": "0485473d79ccb771ea6b664036f506341d684ddf8a11bcddbb232dc7870db26b"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15,
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+      },
+      "operation": "registry.prove",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "The proof for a member verifies",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "member": true,
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        }
+      },
+      "id": "LP-31/verify-member",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A changed hash fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-member-changed-hash",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "0da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too many fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-member-extra-hash",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too few fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-member-missing-hash",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof for a non-member whose path ends in another leaf",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": {
+            "key_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+            "value_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213"
+          },
+          "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+          "siblings": [
+            "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+            "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+            "e1a8f2cb7a167e481391f8071623582438d7f07eeaa674d87e94764d9e451c58"
+          ]
+        }
+      },
+      "id": "LP-31/prove-non-member-leaf",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "d5ede538f628f687e5e0422c7755b503653de2dcd7053ca8791afa5d4787d843",
+            "epoch": 0,
+            "n_doc_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213"
+          },
+          {
+            "c_hex": "27bb492e108bf5e9c724176d7ae75d4cedc422fe4065020bd6140c3fcad3a9e7",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "9ab388bedc43eaf44150107d17ad090f6b1c34610f5740778ddb95d9f06576ee",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d",
+            "epoch": 0,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "c3af7b114121534b19203c45ca316c944a90c067bba3dcf1e5625d1273030874",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "e9c0ba08015769a0c4354594b96ce0dfbf27c9eb534a2f8378508985f732ff6d",
+            "epoch": 0,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          },
+          {
+            "c_hex": "d87738d9f3067f278fb1635d87bfaac0f0c0d091d3b3f7fe8407b378a3c19ae3",
+            "epoch": 0,
+            "n_doc_hex": "1c310b6bdadd69991cd4e5dbef96c2638536c32b534e3ed64785846bfcebd206"
+          },
+          {
+            "c_hex": "5cbcb0cee824b91866cd67f57a6643ddcb7cd4382029039043513953c759246b",
+            "epoch": 0,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          },
+          {
+            "c_hex": "b9f63c83975dadee9b4dc3faeeb669ddef34bbe12e3a0626183166982681d81c",
+            "epoch": 0,
+            "n_doc_hex": "2ef3e0dda5293bda965d0adcedfc7d387244ac736a6014a720c1d63fa0ede02f"
+          },
+          {
+            "c_hex": "83d9dab06011479163c7c4d5fa735f911bac86729f56aaa115b7eed2eb66e022",
+            "epoch": 0,
+            "n_doc_hex": "7219aa1099ced7445c5bf949990ff7d9f6b71a94b8ec02b3eb61fb175a66ba25"
+          },
+          {
+            "c_hex": "a74e0b1433b54b7a33bfe58e60093239cbcfca8c4bebcbf11b706970b8da2fbb",
+            "epoch": 0,
+            "n_doc_hex": "295192ea1ec8566d563b1a7587e5f0198580cdbd043842f5090a4c197c20c67a"
+          },
+          {
+            "c_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213",
+            "epoch": 0,
+            "n_doc_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91"
+          },
+          {
+            "c_hex": "73f291693e31fe77be7bfb78ebc9042b2e2c437c87eca0c122e0e8a0bbfbe625",
+            "epoch": 0,
+            "n_doc_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796"
+          },
+          {
+            "c_hex": "f003db3c8fddc3611cd75cdcb05108606923e0bc137e99f53a83bfdd5c8fd6d6",
+            "epoch": 0,
+            "n_doc_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d"
+          },
+          {
+            "c_hex": "b2dea48d667b2821a9bcf69eded39a2458a1d8165ca7fcac64c3557b69a7ea08",
+            "epoch": 0,
+            "n_doc_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c"
+          },
+          {
+            "c_hex": "3d1d92230feb6db469532f26d9e2d7ab2b9a7982924c2706ac5a89679756e6bf",
+            "epoch": 0,
+            "n_doc_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d"
+          },
+          {
+            "c_hex": "0538661423236a5d8df6286a8633369e2a03c5f90d48eded333222dbee8cdbdd",
+            "epoch": 0,
+            "n_doc_hex": "b35d4ab392fb952c8d7625efbfaff8af2c8cebf20d1ff9784a8ffe08dc667e12"
+          },
+          {
+            "c_hex": "135e48e7e8a6c46c54b691dc13e3ce20b8426755ed52ad5f93ebb4b66215b318",
+            "epoch": 0,
+            "n_doc_hex": "e281fae0c58a026a457139c08ca66f97be31528ec6db5dbf76b8b0e5ce99788d"
+          },
+          {
+            "c_hex": "fbf7129093429293d558b3993ca13988daba893f4a191bc2b1c1e5b52a0d0172",
+            "epoch": 0,
+            "n_doc_hex": "66fe99629b9688c2cc062b7b3dbd987ff13bde20adeb0d19f5ce9bd7b2b60396"
+          },
+          {
+            "c_hex": "f2f21520bebe5d07c6813b972de3617a0a0d50a36be3784e9fece54cff8d8032",
+            "epoch": 0,
+            "n_doc_hex": "0485473d79ccb771ea6b664036f506341d684ddf8a11bcddbb232dc7870db26b"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15,
+        "key_hex": "ca9fba296cab1ffbd9597311a1d79a06dfaf0909995a00a98a7e361fb67158e9"
+      },
+      "operation": "registry.prove",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "The proof for a non-member whose path ends in another leaf verifies",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "member": false
+        }
+      },
+      "id": "LP-31/verify-non-member-leaf",
+      "input": {
+        "end": {
+          "key_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+          "value_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213"
+        },
+        "key_hex": "ca9fba296cab1ffbd9597311a1d79a06dfaf0909995a00a98a7e361fb67158e9",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "e1a8f2cb7a167e481391f8071623582438d7f07eeaa674d87e94764d9e451c58"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A changed hash fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-leaf-changed-hash",
+      "input": {
+        "end": {
+          "key_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+          "value_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213"
+        },
+        "key_hex": "ca9fba296cab1ffbd9597311a1d79a06dfaf0909995a00a98a7e361fb67158e9",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "0da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "e1a8f2cb7a167e481391f8071623582438d7f07eeaa674d87e94764d9e451c58"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too many fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-leaf-extra-hash",
+      "input": {
+        "end": {
+          "key_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+          "value_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213"
+        },
+        "key_hex": "ca9fba296cab1ffbd9597311a1d79a06dfaf0909995a00a98a7e361fb67158e9",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "e1a8f2cb7a167e481391f8071623582438d7f07eeaa674d87e94764d9e451c58",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too few fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-leaf-missing-hash",
+      "input": {
+        "end": {
+          "key_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91",
+          "value_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213"
+        },
+        "key_hex": "ca9fba296cab1ffbd9597311a1d79a06dfaf0909995a00a98a7e361fb67158e9",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof for a non-member whose path ends in an empty subtree",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": null,
+          "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+          "siblings": [
+            "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+            "75587b28b5cebefa166d84474ab2eec57c53b40b094ae429513c5273a7684823",
+            "01087e66b5874e4db57f3cda17922f86087e512295498e31953a0f716568ce27",
+            "c02483e8141883b72664380ad641a248bc961628309e4607117fbbe77c7cdb23"
+          ]
+        }
+      },
+      "id": "LP-31/prove-non-member-empty",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "d5ede538f628f687e5e0422c7755b503653de2dcd7053ca8791afa5d4787d843",
+            "epoch": 0,
+            "n_doc_hex": "2d3adedff11b61f14c886e35afa036736dcd87a74d27b5c1510225d0f592e213"
+          },
+          {
+            "c_hex": "27bb492e108bf5e9c724176d7ae75d4cedc422fe4065020bd6140c3fcad3a9e7",
+            "epoch": 0,
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "9ab388bedc43eaf44150107d17ad090f6b1c34610f5740778ddb95d9f06576ee",
+            "epoch": 0,
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d",
+            "epoch": 0,
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "c3af7b114121534b19203c45ca316c944a90c067bba3dcf1e5625d1273030874",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          },
+          {
+            "c_hex": "e9c0ba08015769a0c4354594b96ce0dfbf27c9eb534a2f8378508985f732ff6d",
+            "epoch": 0,
+            "n_doc_hex": "84cb40e74f0e856bb4bb91233e3cb74113533dca78a74f36f59edaa41895c946"
+          },
+          {
+            "c_hex": "d87738d9f3067f278fb1635d87bfaac0f0c0d091d3b3f7fe8407b378a3c19ae3",
+            "epoch": 0,
+            "n_doc_hex": "1c310b6bdadd69991cd4e5dbef96c2638536c32b534e3ed64785846bfcebd206"
+          },
+          {
+            "c_hex": "5cbcb0cee824b91866cd67f57a6643ddcb7cd4382029039043513953c759246b",
+            "epoch": 0,
+            "n_doc_hex": "448bd8dd9624154a690f8e84dc52d6f633ba7cd545c4d3c9b4e0f6a2f6fa71f4"
+          },
+          {
+            "c_hex": "b9f63c83975dadee9b4dc3faeeb669ddef34bbe12e3a0626183166982681d81c",
+            "epoch": 0,
+            "n_doc_hex": "2ef3e0dda5293bda965d0adcedfc7d387244ac736a6014a720c1d63fa0ede02f"
+          },
+          {
+            "c_hex": "83d9dab06011479163c7c4d5fa735f911bac86729f56aaa115b7eed2eb66e022",
+            "epoch": 0,
+            "n_doc_hex": "7219aa1099ced7445c5bf949990ff7d9f6b71a94b8ec02b3eb61fb175a66ba25"
+          },
+          {
+            "c_hex": "a74e0b1433b54b7a33bfe58e60093239cbcfca8c4bebcbf11b706970b8da2fbb",
+            "epoch": 0,
+            "n_doc_hex": "295192ea1ec8566d563b1a7587e5f0198580cdbd043842f5090a4c197c20c67a"
+          },
+          {
+            "c_hex": "94aa73e5d53ded06f0dcc593d9fe8a33664d3695be88d9fba0b872938059f213",
+            "epoch": 0,
+            "n_doc_hex": "caebfd3859f5380eff54715148444178be18edefa3d1ceae275982f1a2824a91"
+          },
+          {
+            "c_hex": "73f291693e31fe77be7bfb78ebc9042b2e2c437c87eca0c122e0e8a0bbfbe625",
+            "epoch": 0,
+            "n_doc_hex": "b76ffa778026e1884a6b1d105d37a8722b9310227094886f86f8c983e6614796"
+          },
+          {
+            "c_hex": "f003db3c8fddc3611cd75cdcb05108606923e0bc137e99f53a83bfdd5c8fd6d6",
+            "epoch": 0,
+            "n_doc_hex": "8e3221f59407cb4520ca562fda22dde22edfed2c102c536f11b7464cd8a0c65d"
+          },
+          {
+            "c_hex": "b2dea48d667b2821a9bcf69eded39a2458a1d8165ca7fcac64c3557b69a7ea08",
+            "epoch": 0,
+            "n_doc_hex": "31625cf68816aa547a0e7551c02d4fc9e6f22af769cb76b6d775f0521541460c"
+          },
+          {
+            "c_hex": "3d1d92230feb6db469532f26d9e2d7ab2b9a7982924c2706ac5a89679756e6bf",
+            "epoch": 0,
+            "n_doc_hex": "0bf6b955abb4968191ebf8869d03ae5f74aa0538ffdbddeafc970c507da7d71d"
+          },
+          {
+            "c_hex": "0538661423236a5d8df6286a8633369e2a03c5f90d48eded333222dbee8cdbdd",
+            "epoch": 0,
+            "n_doc_hex": "b35d4ab392fb952c8d7625efbfaff8af2c8cebf20d1ff9784a8ffe08dc667e12"
+          },
+          {
+            "c_hex": "135e48e7e8a6c46c54b691dc13e3ce20b8426755ed52ad5f93ebb4b66215b318",
+            "epoch": 0,
+            "n_doc_hex": "e281fae0c58a026a457139c08ca66f97be31528ec6db5dbf76b8b0e5ce99788d"
+          },
+          {
+            "c_hex": "fbf7129093429293d558b3993ca13988daba893f4a191bc2b1c1e5b52a0d0172",
+            "epoch": 0,
+            "n_doc_hex": "66fe99629b9688c2cc062b7b3dbd987ff13bde20adeb0d19f5ce9bd7b2b60396"
+          },
+          {
+            "c_hex": "f2f21520bebe5d07c6813b972de3617a0a0d50a36be3784e9fece54cff8d8032",
+            "epoch": 0,
+            "n_doc_hex": "0485473d79ccb771ea6b664036f506341d684ddf8a11bcddbb232dc7870db26b"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15,
+        "key_hex": "94f216d8f6c99a5fda4a9a7be9d735f5aec34dc7f08883190d5dcc5963f1d726"
+      },
+      "operation": "registry.prove",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "The proof for a non-member whose path ends in an empty subtree verifies",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "member": false
+        }
+      },
+      "id": "LP-31/verify-non-member-empty",
+      "input": {
+        "end": null,
+        "key_hex": "94f216d8f6c99a5fda4a9a7be9d735f5aec34dc7f08883190d5dcc5963f1d726",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "75587b28b5cebefa166d84474ab2eec57c53b40b094ae429513c5273a7684823",
+          "01087e66b5874e4db57f3cda17922f86087e512295498e31953a0f716568ce27",
+          "c02483e8141883b72664380ad641a248bc961628309e4607117fbbe77c7cdb23"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A changed hash fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-empty-changed-hash",
+      "input": {
+        "end": null,
+        "key_hex": "94f216d8f6c99a5fda4a9a7be9d735f5aec34dc7f08883190d5dcc5963f1d726",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "0da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "75587b28b5cebefa166d84474ab2eec57c53b40b094ae429513c5273a7684823",
+          "01087e66b5874e4db57f3cda17922f86087e512295498e31953a0f716568ce27",
+          "c02483e8141883b72664380ad641a248bc961628309e4607117fbbe77c7cdb23"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too many fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-empty-extra-hash",
+      "input": {
+        "end": null,
+        "key_hex": "94f216d8f6c99a5fda4a9a7be9d735f5aec34dc7f08883190d5dcc5963f1d726",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "75587b28b5cebefa166d84474ab2eec57c53b40b094ae429513c5273a7684823",
+          "01087e66b5874e4db57f3cda17922f86087e512295498e31953a0f716568ce27",
+          "c02483e8141883b72664380ad641a248bc961628309e4607117fbbe77c7cdb23",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too few fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-non-member-empty-missing-hash",
+      "input": {
+        "end": null,
+        "key_hex": "94f216d8f6c99a5fda4a9a7be9d735f5aec34dc7f08883190d5dcc5963f1d726",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "75587b28b5cebefa166d84474ab2eec57c53b40b094ae429513c5273a7684823",
+          "01087e66b5874e4db57f3cda17922f86087e512295498e31953a0f716568ce27"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof for two keys that differ only in their last bit (256 hashes)",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": {
+            "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+            "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          "root_hex": "cfd4ada0b219a6733f481b2a6861842009226f8c7ef39d9fd70e4a74ef717418",
+          "siblings": [
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "20dfd4472bb01d520043dbd1b23eaa92cc9259e6e5312317495bee9ae1bcab29"
+          ]
+        }
+      },
+      "id": "LP-31/prove-deep",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "n_doc_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "n_doc_hex": "0000000000000000000000000000000000000000000000000000000000000001"
+          }
+        ],
+        "epoch": 0,
+        "epoch_len": 15,
+        "key_hex": "0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "operation": "registry.prove",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "The proof for two keys that differ only in their last bit (256 hashes) verifies",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "member": true,
+          "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        }
+      },
+      "id": "LP-31/verify-deep",
+      "input": {
+        "end": {
+          "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+          "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        },
+        "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "root_hex": "cfd4ada0b219a6733f481b2a6861842009226f8c7ef39d9fd70e4a74ef717418",
+        "siblings": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "20dfd4472bb01d520043dbd1b23eaa92cc9259e6e5312317495bee9ae1bcab29"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A changed hash fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-deep-changed-hash",
+      "input": {
+        "end": {
+          "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+          "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        },
+        "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "root_hex": "cfd4ada0b219a6733f481b2a6861842009226f8c7ef39d9fd70e4a74ef717418",
+        "siblings": [
+          "1000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "20dfd4472bb01d520043dbd1b23eaa92cc9259e6e5312317495bee9ae1bcab29"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too many fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-deep-extra-hash",
+      "input": {
+        "end": {
+          "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+          "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        },
+        "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "root_hex": "cfd4ada0b219a6733f481b2a6861842009226f8c7ef39d9fd70e4a74ef717418",
+        "siblings": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "20dfd4472bb01d520043dbd1b23eaa92cc9259e6e5312317495bee9ae1bcab29",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A hash too few fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-deep-missing-hash",
+      "input": {
+        "end": {
+          "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+          "value_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        },
+        "key_hex": "0000000000000000000000000000000000000000000000000000000000000001",
+        "root_hex": "cfd4ada0b219a6733f481b2a6861842009226f8c7ef39d9fd70e4a74ef717418",
+        "siblings": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A member's proof checked against another key fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-other-key",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof ending in a leaf off the key's path fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-off-path",
+      "input": {
+        "end": {
+          "key_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+          "value_hex": "c3af7b114121534b19203c45ca316c944a90c067bba3dcf1e5625d1273030874"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof with a changed value fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-changed-value",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "ea7aa1fc9efdbe106dbb70369a75e9671fa29d52bd55536711bf197477b8f021"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "2da518a868f3931fa512b06a5d541321998ae1deeb138a9c57506a59e01fb70d",
+          "d97fda5dcc711dfc95588ca4cc3bba43f39a0ec320faaf28fac3ecda62eac7fd",
+          "5eb7d9218405467f7942ef2b1f9bd79c90f084a29470447331ee3f42eee58256",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "f5e77273f7e2fd14cb43360edb63993e92d410e9a5aa37f34bd1f49460689970"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "A proof of 257 hashes fails",
+      "expected": {
+        "error": "invalid-proof",
+        "outcome": "reject"
+      },
+      "id": "LP-31/verify-too-many",
+      "input": {
+        "end": {
+          "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "value_hex": "805a31dee1a2a0d3fbe08c612de4fe6be78166a3c4d3a4db7805ad839ed47d4d"
+        },
+        "key_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+        "root_hex": "66047ab833c3a2cde9c00b0a123bab8962c82ca3d637b6a7a0655bbf0aac0113",
+        "siblings": [
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000",
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    },
+    {
+      "description": "Nothing is in the empty tree",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "member": false
+        }
+      },
+      "id": "LP-31/verify-empty-tree",
+      "input": {
+        "end": null,
+        "key_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+        "root_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "siblings": []
+      },
+      "operation": "smt.verify",
+      "spec": [
+        "LP-31-R22"
+      ]
+    }
+  ]
+}

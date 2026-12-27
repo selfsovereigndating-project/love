@@ -213,7 +213,7 @@ Goal: become someone else on the network. (Not listed in PLAN §11.1; added by t
 - **KEY.1** Steal an unlocked device → **mitigated:** revoke it from another device (PLAN §8.2).
 - **KEY.2** Brute-force an encrypted backup → **mitigated** for passkey-derived keys. **Residual** for passphrases: a weak passphrase falls to offline guessing by the storage provider. The key-derivation function and its cost parameters are **open (O6)**.
 - **KEY.3** Photograph the printed recovery card → **residual:** it holds the pre-rotation key, so whoever has it can rotate the identity; the app should say to store it like a passport.
-- **KEY.4** Re-verify with the victim's document to replace their registration → **residual:** needs the physical document (NFC read of the chip); the 90-day cooldown and a notice to the old identity's devices limit it. The notice is **open (O4)**.
+- **KEY.4** Re-verify with the victim's document to replace their registration → **residual:** needs the physical document (NFC read of the chip); the 90-day cooldown and a notice to the old identity's devices limit it. The notice is **open (O4)**. Two registrations for one document in the same epoch keep the smaller commitment (LP-31-R19), so someone holding the document who registers in the holder's own epoch can win by choosing their commitment; that still needs the document, and the cooldown counts in seconds, so fast test-network epochs do not shorten it.
 
 ### LAB: moderation abuse
 

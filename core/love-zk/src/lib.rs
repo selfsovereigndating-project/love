@@ -6,11 +6,15 @@
 //!   suspensions.
 //! - [`network`] and [`mainnet`] open genesis bundles and apply the policy
 //!   of each network kind.
+//! - [`registry`] keeps the personhood registry, a CRDT set of
+//!   registrations, and [`smt`] builds its sparse Merkle tree.
 //! - [`synthetic`] issues synthetic documents and checks mock registrations
 //!   on test networks.
 
 pub mod csca;
 pub mod mainnet;
 pub mod network;
+pub mod registry;
+pub mod smt;
 pub mod synthetic;
 pub mod trust;

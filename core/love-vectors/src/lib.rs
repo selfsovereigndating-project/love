@@ -10,6 +10,7 @@ pub mod lp10;
 pub mod lp20;
 pub mod lp21;
 pub mod lp30;
+pub mod lp31;
 pub mod lp33;
 pub mod lp40;
 pub mod lp60;
@@ -50,7 +51,7 @@ impl Registry {
     }
 
     /// The reference registry: the built-ins and every operation this
-    /// repository implements (LP-10, LP-20, LP-21, LP-30, LP-33, LP-40, LP-60).
+    /// repository implements (LP-10, LP-20, LP-21, LP-30, LP-31, LP-33, LP-40, LP-60).
     #[must_use]
     pub fn reference() -> Self {
         let mut registry = Self::with_builtins();
@@ -58,6 +59,7 @@ impl Registry {
         lp20::register(&mut registry);
         lp21::register(&mut registry);
         lp30::register(&mut registry);
+        lp31::register(&mut registry);
         lp33::register(&mut registry);
         lp40::register(&mut registry);
         lp60::register(&mut registry);
