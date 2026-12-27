@@ -11,16 +11,19 @@
 //! the genesis meets the policy of its kind ([`check_policy`]): mainnet
 //! refuses test trust anchors, development proving keys, mock registration,
 //! registry epochs shorter than an hour, a reset date and devnet anchor
-//! rules; test networks refuse real trust anchors. A mainnet genesis other
+//! rules; test networks refuse real trust anchors. Every genesis lists its
+//! initial anchor set, the node keys that sign registry roots. A mainnet genesis other
 //! than the one compiled into the release is refused outright.
+
+use std::collections::BTreeSet;
 
 use love_crypto::{
     hash::blake3,
-    sig::{ClassicalSigner, CompositeSigningKey},
+    sig::{ClassicalSigner, CompositeAlg, CompositePublicKey, CompositeSigningKey},
 };
 use love_proto::{
     Record, cose,
-    records::{Genesis, GenesisBundle, NetworkId},
+    records::{CompositeKey, Genesis, GenesisBundle, NetworkId},
     schema::Bytes,
 };
 
@@ -29,6 +32,18 @@ use crate::trust::{check_signers, public_key};
 /// The most signer keys a genesis may name (LP-33-R18), which bounds the
 /// signatures [`open`] verifies.
 pub const MAX_SIGNERS: usize = 16;
+
+/// The most anchor keys a genesis may list (LP-33-R26).
+pub const MAX_ANCHORS: usize = 128;
+
+/// The public key of an anchor, if `k` is in the node-key profile
+/// (ML-DSA-65 + P-384, LP-21-R30).
+#[must_use]
+pub fn anchor_key(k: &CompositeKey) -> Option<CompositePublicKey> {
+    cose::sig_alg_from_id(k.alg)
+        .filter(|alg| *alg == CompositeAlg::MlDsa65P384)
+        .and_then(|alg| CompositePublicKey::from_bytes(alg, &k.pk.0).ok())
+}
 
 /// The shortest registry epoch mainnet accepts, in seconds (LP-33-R20).
 pub const MIN_MAINNET_EPOCH: u64 = 3600;
@@ -88,6 +103,9 @@ pub enum PolicyError {
     BrowserSignup,
     /// Test network: browser sign-up without mock registration (LP-33-R24).
     SignupWithoutMock,
+    /// The anchor set is empty, longer than [`MAX_ANCHORS`], repeats a key
+    /// or holds a key outside the node-key profile (LP-33-R26).
+    Anchors,
 }
 
 impl PolicyError {
@@ -106,6 +124,7 @@ impl PolicyError {
             Self::RealTrustAnchor => "real-trust-anchor",
             Self::BrowserSignup => "browser-signup",
             Self::SignupWithoutMock => "signup-without-mock",
+            Self::Anchors => "bad-anchors",
         }
     }
 }
@@ -197,6 +216,15 @@ pub fn bundle(genesis: &[u8], approvals: Vec<Vec<u8>>) -> Vec<u8> {
 pub fn check_policy(g: &Genesis, kind: Kind) -> Result<(), PolicyError> {
     if g.epoch == 0 {
         return Err(PolicyError::ZeroEpoch);
+    }
+    let keys = &g.anchors.keys;
+    let distinct = keys.iter().map(|k| &k.pk.0).collect::<BTreeSet<_>>().len();
+    if keys.is_empty()
+        || keys.len() > MAX_ANCHORS
+        || distinct != keys.len()
+        || !keys.iter().all(|k| anchor_key(k).is_some())
+    {
+        return Err(PolicyError::Anchors);
     }
     match kind {
         Kind::Mainnet => {

@@ -46,6 +46,13 @@ pub enum RegistryError {
     EpochLength,
     /// The epoch starts after the last time a timestamp can hold.
     EpochRange,
+    /// A client record does not name the next epoch to start (LP-31-R9).
+    WrongEpoch,
+    /// An entry names an epoch whose root this anchor signed or that is
+    /// final (LP-31-R29).
+    Sealed,
+    /// The entries do not give the final root they were meant to reach.
+    RootMismatch,
 }
 
 impl RegistryError {
@@ -55,6 +62,9 @@ impl RegistryError {
         match self {
             Self::EpochLength => "epoch-length",
             Self::EpochRange => "epoch-range",
+            Self::WrongEpoch => "wrong-epoch",
+            Self::Sealed => "sealed-epoch",
+            Self::RootMismatch => "root-mismatch",
         }
     }
 }
@@ -77,6 +87,9 @@ pub struct Registry {
     epoch_len: u64,
     entries: BTreeMap<Digest, BTreeSet<Version>>,
     revoked: BTreeMap<Digest, u64>,
+    /// Entries naming this epoch or an earlier one come from other anchors
+    /// only to reach a final root (LP-31-R29).
+    sealed: Option<u64>,
 }
 
 impl Registry {
@@ -93,6 +106,7 @@ impl Registry {
             epoch_len,
             entries: BTreeMap::new(),
             revoked: BTreeMap::new(),
+            sealed: None,
         })
     }
 
@@ -128,6 +142,100 @@ impl Registry {
             .insert((e.epoch, e.c, e.exp, e.issuer)))
     }
 
+    /// The next epoch to start at time `now`, the only one a client record
+    /// may name (LP-31-R9).
+    ///
+    /// # Errors
+    /// [`RegistryError::EpochRange`] if it has no start time.
+    pub fn next_epoch(&self, now: Timestamp) -> Result<u64, RegistryError> {
+        let next = (now / self.epoch_len)
+            .checked_add(1)
+            .ok_or(RegistryError::EpochRange)?;
+        self.start(next).map(|_| next)
+    }
+
+    /// Takes a verified client registration at time `now`: it must name the
+    /// next epoch to start (LP-31-R9). Returns whether it was new.
+    ///
+    /// # Errors
+    /// [`RegistryError::WrongEpoch`] if it names another epoch, and as
+    /// [`Registry::next_epoch`].
+    pub fn admit(&mut self, e: Entry, now: Timestamp) -> Result<bool, RegistryError> {
+        if e.epoch != self.next_epoch(now)? {
+            return Err(RegistryError::WrongEpoch);
+        }
+        self.insert(e)
+    }
+
+    /// Takes an entry from another anchor (LP-31-R29). Returns whether it
+    /// was new.
+    ///
+    /// # Errors
+    /// [`RegistryError::Sealed`] if it names a sealed epoch, and as
+    /// [`Registry::insert`].
+    pub fn merge(&mut self, e: Entry) -> Result<bool, RegistryError> {
+        if self.sealed.is_some_and(|s| e.epoch <= s) {
+            return Err(RegistryError::Sealed);
+        }
+        self.insert(e)
+    }
+
+    /// Seals `epoch` and every earlier one, once this anchor has signed its
+    /// root or it is final (LP-31-R29).
+    pub fn seal(&mut self, epoch: u64) {
+        self.sealed = Some(self.sealed.map_or(epoch, |s| s.max(epoch)));
+    }
+
+    /// The latest sealed epoch.
+    #[must_use]
+    pub const fn sealed(&self) -> Option<u64> {
+        self.sealed
+    }
+
+    /// Adds `entries` from other anchors, sealed epochs included, only if
+    /// with them the tree of `epoch` has the final root `root`
+    /// (LP-31-R29). Nothing is added otherwise.
+    ///
+    /// # Errors
+    /// [`RegistryError::RootMismatch`] if the root differs, and as
+    /// [`Registry::insert`] and [`Registry::tree`].
+    pub fn catch_up(
+        &mut self,
+        entries: &[Entry],
+        epoch: u64,
+        root: &Digest,
+    ) -> Result<(), RegistryError> {
+        let mut next = self.clone();
+        for e in entries {
+            next.insert(*e)?;
+        }
+        if next.tree(epoch)?.root() != *root {
+            return Err(RegistryError::RootMismatch);
+        }
+        *self = next;
+        Ok(())
+    }
+
+    /// Once `root` is final for `epoch` and this registry's own root,
+    /// drops for each document nullifier the entries of `epoch` or earlier
+    /// other than the one active in `epoch` (LP-31-R30). Returns how many
+    /// were dropped.
+    ///
+    /// # Errors
+    /// [`RegistryError::RootMismatch`] if `root` is not this registry's
+    /// root of `epoch`, and as [`Registry::tree`].
+    pub fn prune(&mut self, epoch: u64, root: &Digest) -> Result<usize, RegistryError> {
+        if self.tree(epoch)?.root() != *root {
+            return Err(RegistryError::RootMismatch);
+        }
+        let before = self.len();
+        for versions in self.entries.values_mut() {
+            let keep = active_version(self.epoch_len, versions, epoch).copied();
+            versions.retain(|v| v.0 > epoch || Some(*v) == keep);
+        }
+        Ok(before - self.len())
+    }
+
     /// The number of registrations held, active or not.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -160,15 +268,7 @@ impl Registry {
     /// replaced by each later one whose epoch starts at least
     /// [`COOLDOWN`] after the epoch of the one it replaces.
     fn walk<'a>(&self, versions: &'a BTreeSet<Version>, epoch: u64) -> Option<&'a Version> {
-        versions
-            .iter()
-            .take_while(|v| v.0 <= epoch)
-            .fold(None, |active: Option<&Version>, v| match active {
-                // Both epochs have start times, so the product cannot
-                // exceed the later one's.
-                Some(a) if (v.0 - a.0) * self.epoch_len < COOLDOWN => Some(a),
-                _ => Some(v),
-            })
+        active_version(self.epoch_len, versions, epoch)
     }
 
     /// Records that the document signer with key hash `issuer` is revoked
@@ -229,4 +329,20 @@ impl Registry {
         }
         Ok(tree)
     }
+}
+
+/// The active version among `versions`, for epochs of `epoch_len`
+/// seconds, in `epoch`: the first in order, replaced by each later one
+/// whose epoch starts at least [`COOLDOWN`] after the epoch of the one it
+/// replaces.
+fn active_version(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> Option<&Version> {
+    versions
+        .iter()
+        .take_while(|v| v.0 <= epoch)
+        .fold(None, |active: Option<&Version>, v| match active {
+            // Both epochs have start times, so the product cannot exceed
+            // the later one's.
+            Some(a) if (v.0 - a.0) * epoch_len < COOLDOWN => Some(a),
+            _ => Some(v),
+        })
 }

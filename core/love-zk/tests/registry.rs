@@ -251,6 +251,119 @@ fn a_state_binds_from_the_first_epoch_it_can_be_reference_for() {
 }
 
 #[test]
+fn clients_register_only_for_the_next_epoch() {
+    // spec: LP-31-R9
+    let mut r = Registry::new(15).unwrap();
+    // At 44 s epoch 2 has started; epoch 3 is next.
+    assert_eq!(r.next_epoch(44), Ok(3));
+    assert_eq!(r.next_epoch(45), Ok(4));
+    assert_eq!(r.next_epoch(0), Ok(1));
+    for epoch in [2, 4] {
+        assert_eq!(
+            r.admit(entry(1, 1, epoch), 44),
+            Err(RegistryError::WrongEpoch)
+        );
+    }
+    assert_eq!(r.admit(entry(1, 1, 3), 44), Ok(true));
+    assert_eq!(r.admit(entry(1, 1, 3), 44), Ok(false));
+    assert_eq!(r.next_epoch(u64::MAX), Err(RegistryError::EpochRange));
+    assert_eq!(
+        r.admit(entry(1, 1, 3), u64::MAX),
+        Err(RegistryError::EpochRange)
+    );
+    let one = Registry::new(1).unwrap();
+    assert_eq!(one.next_epoch(u64::MAX - 1), Ok(u64::MAX));
+    assert_eq!(one.next_epoch(u64::MAX), Err(RegistryError::EpochRange));
+    assert_eq!(RegistryError::WrongEpoch.to_string(), "wrong-epoch");
+}
+
+#[test]
+fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
+    // spec: LP-31-R29
+    let holder = entry(1, 1, 10);
+    let mut r = registry(15, &[holder]);
+    assert_eq!(r.sealed(), None);
+    assert_eq!(r.merge(entry(2, 2, 10)), Ok(true));
+    r.seal(10);
+    r.seal(4);
+    assert_eq!(r.sealed(), Some(10));
+    // A backdated entry cannot displace the holder after the fact.
+    for e in [entry(1, 9, 5), entry(3, 3, 10)] {
+        assert_eq!(r.merge(e), Err(RegistryError::Sealed));
+    }
+    assert_eq!(r.merge(entry(3, 3, 11)), Ok(true));
+    assert_eq!(r.active(&d(1), 10), Some(holder));
+    // Catching up to a final root: only entries that give that root.
+    let mut other = registry(15, &[holder, entry(2, 2, 10), entry(4, 4, 10)]);
+    let final_root = other.tree(10).unwrap().root();
+    let before = r.clone();
+    assert_eq!(
+        r.catch_up(&[entry(5, 5, 10)], 10, &final_root),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(r, before);
+    assert_eq!(
+        r.catch_up(&[entry(5, 5, u64::MAX)], 10, &final_root),
+        Err(RegistryError::EpochRange)
+    );
+    assert_eq!(
+        r.catch_up(&[], u64::MAX, &final_root),
+        Err(RegistryError::EpochRange)
+    );
+    assert_eq!(r.catch_up(&[entry(4, 4, 10)], 10, &final_root), Ok(()));
+    assert_eq!(r.tree(10).unwrap().root(), final_root);
+    other.seal(3);
+    assert_eq!(other.sealed(), Some(3));
+    assert_eq!(RegistryError::Sealed.to_string(), "sealed-epoch");
+    assert_eq!(RegistryError::RootMismatch.to_string(), "root-mismatch");
+}
+
+#[test]
+fn a_final_epoch_drops_entries_that_can_never_become_active() {
+    // spec: LP-31-R30
+    let len = 3600;
+    let due = COOLDOWN / len;
+    let first = entry(1, 1, 0);
+    let ignored = entry(1, 2, 1);
+    let later = entry(1, 3, due);
+    let expired = Entry {
+        exp: 1,
+        ..entry(2, 4, 0)
+    };
+    // Document 3 has two registrations in the final epoch itself; the
+    // larger commitment loses (LP-31-R19) and goes.
+    let edge = [entry(3, 6, 5), entry(3, 7, 5)];
+    let mut r = registry(
+        len,
+        &[
+            first,
+            ignored,
+            later,
+            expired,
+            entry(2, 5, 2),
+            edge[0],
+            edge[1],
+        ],
+    );
+    let root = r.tree(5).unwrap().root();
+    assert_eq!(r.prune(5, &[9; 32]), Err(RegistryError::RootMismatch));
+    assert_eq!(r.prune(u64::MAX, &root), Err(RegistryError::EpochRange));
+    let trees = [5, due - 1, due, due + 1].map(|e| r.tree(e).unwrap());
+    // The ignored entry of document 1 and the one blocked by the expired
+    // entry of document 2 go, and so does the losing entry of document 3;
+    // the expired active entry stays.
+    assert_eq!(r.prune(5, &root), Ok(3));
+    assert_eq!(r.len(), 4);
+    assert_eq!(r.active(&d(3), 5), Some(edge[0]));
+    assert_eq!(r.active(&d(2), 5), Some(expired));
+    assert_eq!(
+        trees,
+        [5, due - 1, due, due + 1].map(|e| r.tree(e).unwrap())
+    );
+    assert_eq!(r.prune(5, &root), Ok(0));
+}
+
+#[test]
 fn small_trees_have_fixed_roots() {
     // spec: LP-31-R21
     let mut t = Tree::new();

@@ -1,0 +1,255 @@
+//! Signed epoch roots and finality at two thirds of the anchor set
+//! (LP-31-R26 to R28).
+
+use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
+use love_proto::{
+    cose,
+    dht::node_id,
+    records::{CompositeKey, EpochRoot, Header},
+    schema::Bytes,
+};
+use love_zk::epoch::{self, AnchorSet, EpochError, Finality, Root};
+
+type Key = CompositeSigningKey<SoftwareEcdsa>;
+
+const NET: [u8; 32] = [5; 32];
+
+#[cfg(test)]
+fn signer(alg: CompositeAlg, seed: u8) -> Key {
+    let mut scalar = [seed; 48];
+    scalar[0] = 1;
+    CompositeSigningKey::new(
+        alg,
+        MlDsaSigningKey::from_seed(alg.level(), &[seed; 32]),
+        SoftwareEcdsa::from_scalar(alg.curve(), &scalar).unwrap(),
+    )
+    .unwrap()
+}
+
+#[cfg(test)]
+fn anchor(seed: u8) -> Key {
+    signer(CompositeAlg::MlDsa65P384, seed)
+}
+
+#[cfg(test)]
+fn key(k: &Key) -> CompositeKey {
+    CompositeKey {
+        alg: cose::sig_alg_id(k.alg()),
+        pk: Bytes(k.public_key().as_bytes().to_vec()),
+    }
+}
+
+#[cfg(test)]
+fn set(anchors: &[Key]) -> AnchorSet {
+    AnchorSet::new(&anchors.iter().map(key).collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+fn root(b: u8) -> Root {
+    Root {
+        root: [b; 32],
+        count: u64::from(b),
+        trust: 3,
+    }
+}
+
+#[cfg(test)]
+fn vote(k: &Key, epoch: u64, r: Root) -> Vec<u8> {
+    epoch::sign(k, &NET, epoch, r).unwrap()
+}
+
+#[test]
+fn an_anchor_signs_its_root_with_its_node_key() {
+    // spec: LP-31-R26
+    let a = anchor(1);
+    let s = set(std::slice::from_ref(&a));
+    let env = vote(&a, 7, root(1));
+    assert_eq!(
+        epoch::check(&s, &NET, &env),
+        Ok((7, node_id(&key(&a)), root(1)))
+    );
+    let r: EpochRoot = cose::verify(&a.public_key(), &NET, &env).unwrap();
+    assert_eq!((r.hdr.v, r.hdr.seq, r.hdr.exp), (epoch::VERSION, 0, None));
+    assert_eq!(r.anchor, node_id(&key(&a)));
+    // A key outside the node-key profile cannot sign.
+    let wrong = signer(CompositeAlg::MlDsa87P384, 1);
+    assert_eq!(epoch::sign(&wrong, &NET, 7, root(1)), Err(EpochError::Key));
+}
+
+/// A record signed by `k` with the fields `f` changes.
+#[cfg(test)]
+fn crafted(k: &Key, f: impl FnOnce(&mut EpochRoot)) -> Vec<u8> {
+    let mut r = EpochRoot {
+        hdr: Header {
+            v: epoch::VERSION,
+            net: NET,
+            seq: 0,
+            exp: None,
+        },
+        epoch: 7,
+        root: [1; 32],
+        count: 1,
+        trust: 3,
+        anchor: node_id(&key(k)),
+    };
+    f(&mut r);
+    cose::sign(k, &NET, &r).unwrap()
+}
+
+#[test]
+fn malformed_and_foreign_records_are_refused() {
+    // spec: LP-31-R26, LP-31-R28
+    let (a, b, c) = (anchor(1), anchor(2), anchor(3));
+    let s = set(&[anchor(1), anchor(2)]);
+    assert!(epoch::check(&s, &NET, &crafted(&a, |_| ())).is_ok());
+    for (env, err) in [
+        (vec![0xa0], EpochError::Malformed),
+        (
+            cose::sign(
+                &a,
+                &NET,
+                &Header {
+                    v: 1,
+                    net: NET,
+                    seq: 0,
+                    exp: None,
+                },
+            )
+            .unwrap(),
+            EpochError::Malformed,
+        ),
+        (crafted(&a, |r| r.hdr.v = 2), EpochError::Header),
+        (crafted(&a, |r| r.hdr.net = [6; 32]), EpochError::Header),
+        (crafted(&a, |r| r.hdr.seq = 1), EpochError::Header),
+        (crafted(&a, |r| r.hdr.exp = Some(1)), EpochError::Header),
+        (crafted(&c, |_| ()), EpochError::Stranger),
+        // Signed by a, naming b: the signature does not verify under b.
+        (
+            crafted(&a, |r| r.anchor = node_id(&key(&b))),
+            EpochError::Signature,
+        ),
+        // Signed for another network, with this network in the header.
+        (
+            cose::sign(
+                &a,
+                &[6; 32],
+                &EpochRoot {
+                    hdr: Header {
+                        v: epoch::VERSION,
+                        net: NET,
+                        seq: 0,
+                        exp: None,
+                    },
+                    epoch: 7,
+                    root: [1; 32],
+                    count: 1,
+                    trust: 3,
+                    anchor: node_id(&key(&a)),
+                },
+            )
+            .unwrap(),
+            EpochError::Signature,
+        ),
+    ] {
+        assert_eq!(epoch::check(&s, &NET, &env), Err(err));
+    }
+    for (e, code) in [
+        (EpochError::Malformed, "malformed"),
+        (EpochError::Header, "bad-header"),
+        (EpochError::Stranger, "stranger"),
+        (EpochError::Signature, "bad-signature"),
+        (EpochError::Key, "bad-key"),
+    ] {
+        assert_eq!(e.to_string(), code);
+    }
+}
+
+#[test]
+fn quorum_is_two_thirds_rounded_up() {
+    // spec: LP-31-R27, LP-31-R28
+    let keys = (1..=6).map(anchor).collect::<Vec<_>>();
+    for (n, q) in [(1, 1), (2, 2), (3, 2), (4, 3), (5, 4), (6, 4)] {
+        let s = set(&keys[..n]);
+        assert_eq!((s.len(), s.quorum()), (n, q));
+        let mut f = Finality::new(s, NET);
+        for (i, k) in keys[..q].iter().enumerate() {
+            assert_eq!(f.final_root(9), None, "n {n}, {i} votes");
+            assert_eq!(f.add(&vote(k, 9, root(1))), Ok(9));
+        }
+        assert_eq!(f.final_root(9), Some(root(1)), "n {n}");
+    }
+    let empty = AnchorSet::new(&[]);
+    assert!(empty.is_empty());
+    assert_eq!(empty.quorum(), 1);
+    // Keys outside the profile are left out of a set.
+    let wrong = signer(CompositeAlg::MlDsa87P384, 1);
+    assert_eq!(AnchorSet::new(&[key(&wrong), key(&keys[0])]).len(), 1);
+    assert!(set(&keys[..1]).contains(&node_id(&key(&keys[0]))));
+    assert!(!set(&keys[..1]).contains(&node_id(&key(&keys[1]))));
+}
+
+#[test]
+fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
+    // spec: LP-31-R28
+    let keys = (1..=4).map(anchor).collect::<Vec<_>>();
+    let mut f = Finality::new(set(&keys), NET);
+    assert_eq!(f.set().quorum(), 3);
+    // One anchor sending its vote twice counts once.
+    f.add(&vote(&keys[0], 9, root(1))).unwrap();
+    f.add(&vote(&keys[0], 9, root(1))).unwrap();
+    f.add(&vote(&keys[1], 9, root(1))).unwrap();
+    assert_eq!(f.final_root(9), None);
+    // An anchor that signs two roots counts for neither.
+    f.add(&vote(&keys[2], 9, root(1))).unwrap();
+    f.add(&vote(&keys[2], 9, root(2))).unwrap();
+    assert_eq!(f.final_root(9), None);
+    f.add(&vote(&keys[3], 9, root(1))).unwrap();
+    assert_eq!(f.final_root(9), Some(root(1)));
+    // Votes must agree on the count and the trust-list state too.
+    let mut g = Finality::new(set(&keys), NET);
+    g.add(&vote(&keys[0], 9, root(1))).unwrap();
+    g.add(&vote(
+        &keys[1],
+        9,
+        Root {
+            count: 9,
+            ..root(1)
+        },
+    ))
+    .unwrap();
+    g.add(&vote(
+        &keys[2],
+        9,
+        Root {
+            trust: 4,
+            ..root(1)
+        },
+    ))
+    .unwrap();
+    assert_eq!(g.final_root(9), None);
+    // A stranger's vote does not count.
+    let stranger = anchor(9);
+    assert_eq!(
+        g.add(&vote(&stranger, 9, root(1))),
+        Err(EpochError::Stranger)
+    );
+    assert_eq!(g.final_root(9), None);
+    // Epochs are separate, and the latest final one is found.
+    assert_eq!(f.latest_final(), Some((9, root(1))));
+    for k in &keys[..3] {
+        f.add(&vote(k, 12, root(5))).unwrap();
+    }
+    f.add(&vote(&keys[0], 15, root(6))).unwrap();
+    assert_eq!(f.final_root(10), None);
+    assert_eq!(f.latest_final(), Some((12, root(5))));
+    assert_eq!(Finality::new(set(&keys), NET).latest_final(), None);
+}
+
+#[test]
+fn the_genesis_keys_are_the_anchor_set() {
+    // spec: LP-33-R26, LP-31-R27
+    let g = love_zk::mainnet::genesis().unwrap();
+    let set = AnchorSet::of(&g);
+    assert_eq!(set.len(), g.anchors.keys.len());
+    assert!(!set.is_empty());
+}
