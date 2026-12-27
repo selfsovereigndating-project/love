@@ -6,3 +6,5 @@ mod common;
 mod device;
 #[cfg(test)]
 mod group;
+#[cfg(test)]
+mod moves;
