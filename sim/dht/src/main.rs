@@ -310,7 +310,11 @@ async fn anchor_node(args: &AnchorArgs) -> Res<()> {
     dht.set_caps(Some(Caps {
         storage: u64::MAX,
         rate: 1 << 30,
-        monthly: if args.monthly > 0 { args.monthly } else { u64::MAX },
+        monthly: if args.monthly > 0 {
+            args.monthly
+        } else {
+            u64::MAX
+        },
     }));
     let mains = args.role != "phone";
     let start = Instant::now();

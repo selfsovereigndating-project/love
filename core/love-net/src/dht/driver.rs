@@ -186,6 +186,7 @@ impl Health {
     /// that now runs on the direct path `path`, if any. Only the path it
     /// arrived on counts as evidence: a path found later may have been
     /// opened by this node's own packets. The node answers on both.
+    #[cfg(not(target_arch = "wasm32"))]
     fn inbound(
         &self,
         first: Option<SocketAddr>,
@@ -440,12 +441,14 @@ impl<W: Wire> Driver<W> {
     /// Note an authenticated connection accepted that arrived from `first`
     /// over a direct path or, for `None`, over a relay, and now runs on
     /// the direct path `path`, if any (LP-21-R63, R64).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn inbound(&self, first: Option<SocketAddr>, path: Option<SocketAddr>) -> bool {
         self.health.inbound(first, path, &*self.asn, (self.clock)())
     }
 
     /// Note that this node wrote to the direct address `at`, if any
     /// (LP-21-R64).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wrote(&self, at: Option<SocketAddr>) {
         self.health.wrote(at, (self.clock)());
     }

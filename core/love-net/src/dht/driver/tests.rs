@@ -1037,6 +1037,7 @@ async fn seeds_and_the_rendezvous_list_wait_for_fewer_than_three_answers()
     let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
     assert_eq!((joined.answered, none.1, joined.list), (1, 1, None));
     Ok(())
+}
 
 // spec: LP-21-R17, LP-21-R67
 #[test]
@@ -1144,6 +1145,11 @@ async fn requests_and_connections_feed_the_evidence() {
     };
     assert_eq!(down.request(&nowhere, &Request::Ping).await, Err(Error::Io));
     assert_eq!(down.last_exchange(), None);
+    // A request that got no answer was still sent to the address asked.
+    let silent = server(3);
+    assert_eq!(down.request(&silent, &Request::Ping).await, Err(Error::Io));
+    assert!(!down.accepted(silent.addrs[0].ip(), true));
+    assert!(down.accepted(IpAddr::from([198, 51, 100, 1]), true));
 }
 
 // spec: LP-21-R68

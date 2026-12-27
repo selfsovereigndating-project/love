@@ -1,4 +1,6 @@
-//! The anchor role on a driver over an in-memory wire.
+//! The anchor role on a driver over an in-memory wire, on native targets
+//! only, as the driver's own tests are.
+#![cfg(not(target_arch = "wasm32"))]
 
 use std::{
     net::{IpAddr, SocketAddr},
