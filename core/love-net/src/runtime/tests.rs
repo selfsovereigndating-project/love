@@ -692,7 +692,7 @@ async fn the_source_towards_a_probe_is_read_without_sending() -> Test {
     assert_eq!(source_v6(probe), Some(Ipv6Addr::LOCALHOST));
     // Loopback is never a temporary global address.
     assert_eq!(temporary_v6(source_v6(probe), None), None);
-    // A probe an IPv6 socket cannot reach gives none.
+    // An IPv4 probe gives none, whether the host refuses it or maps it.
     assert_eq!(
         source_v6(SocketAddr::from((IpAddr::from([127, 0, 0, 1]), 1))),
         None

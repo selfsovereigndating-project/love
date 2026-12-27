@@ -427,13 +427,15 @@ pub fn choose_v6(source: Ipv6Addr, host: Option<&[HostV6]>) -> Option<Ipv6Addr> 
 }
 
 /// The address the host would send from to `probe`, learned by
-/// connecting a UDP socket, which sends nothing.
+/// connecting a UDP socket, which sends nothing. An IPv4-mapped address,
+/// which some hosts give for an IPv4 probe, is not an IPv6 source.
 #[must_use]
 pub fn source_v6(probe: SocketAddr) -> Option<Ipv6Addr> {
     std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0))
         .and_then(|socket| socket.connect(probe).and_then(|()| socket.local_addr()))
         .ok()
         .and_then(v6_of)
+        .filter(|a| a.to_ipv4_mapped().is_none())
 }
 
 /// The IPv6 address of `addr`, if it has one.
