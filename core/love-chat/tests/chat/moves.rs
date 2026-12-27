@@ -24,7 +24,15 @@ struct Chat<'a> {
     history: Vec<Vec<u8>>,
 }
 
-impl Chat<'_> {
+impl<'a> Chat<'a> {
+    fn new(device: &'a Device, group: MlsGroup) -> Self {
+        Self {
+            device,
+            group,
+            history: vec![],
+        }
+    }
+
     fn say(&mut self, text: &[u8], others: &mut [&mut Chat<'_>], known: &Kels) {
         let message = self.device.send(&mut self.group, known, text);
         self.history.push(text.to_vec());
@@ -64,6 +72,36 @@ fn other_extension() -> Extension {
     Extension::RequiredCapabilities(RequiredCapabilitiesExtension::new(&[], &[], &[]))
 }
 
+/// After the move, a client that is not Love's keeps writing, and adding,
+/// in the old group: the reader's client takes none of it (LP-52-R13).
+fn the_old_group_is_closed(writer: &mut Chat<'_>, reader: &mut Chat<'_>, known: &Kels) {
+    let late = writer
+        .group
+        .create_message(
+            &writer.device.provider,
+            &writer.device.signer,
+            b"still here",
+        )
+        .unwrap();
+    assert_eq!(
+        reader.device.receive(&mut reader.group, &late, known),
+        Err(GroupError::Moved)
+    );
+    let newcomer = Person::new(5).primary();
+    let (added, _, _) = writer
+        .group
+        .add_members(
+            &writer.device.provider,
+            &writer.device.signer,
+            &[newcomer.key_package()],
+        )
+        .unwrap();
+    assert_eq!(
+        reader.device.receive(&mut reader.group, &added, known),
+        Err(GroupError::Moved)
+    );
+}
+
 /// Alice (computer and phone) and Bob chat, then Alice's computer moves the
 /// conversation. Everyone follows; the old group stops, the history stays.
 // spec: LP-52-R11
@@ -88,21 +126,9 @@ fn a_conversation_moves_and_keeps_its_history() {
     let (_, welcome) = a_dev.add(&mut a_group, &[&b_dev, &p_dev], &known);
     let joined = |d: &Device| d.join(&welcome, &known);
     let (mut a, mut b, mut p) = (
-        Chat {
-            device: &a_dev,
-            group: a_group,
-            history: vec![],
-        },
-        Chat {
-            device: &b_dev,
-            group: joined(&b_dev),
-            history: vec![],
-        },
-        Chat {
-            device: &p_dev,
-            group: joined(&p_dev),
-            history: vec![],
-        },
+        Chat::new(&a_dev, a_group),
+        Chat::new(&b_dev, joined(&b_dev)),
+        Chat::new(&p_dev, joined(&p_dev)),
     );
     a.say(b"hi", &mut [&mut b, &mut p], &known);
     b.say(b"hello", &mut [&mut a, &mut p], &known);
@@ -153,6 +179,7 @@ fn a_conversation_moves_and_keeps_its_history() {
         &known,
     );
     assert_eq!(again.err(), Some(GroupError::Moved));
+    the_old_group_is_closed(&mut a, &mut b, &known);
 
     // Everyone follows, and the conversation goes on in the new group.
     let follow = |chat: &Chat<'_>| {
@@ -219,6 +246,11 @@ fn only_the_old_groups_people_come_along() {
     assert_eq!(
         relocate(&mut a, &a_dev, &bobs, &alone),
         Some(GroupError::Credential(CredentialError::UnknownMember))
+    );
+    // A new group made by Carol's device, who was never in the old one.
+    assert_eq!(
+        relocate(&mut a, &c_dev, &bobs, &known),
+        Some(GroupError::Members)
     );
     // A credential for the new group of a device nobody knows.
     let stranger = Person::new(4).primary();
@@ -371,4 +403,43 @@ fn a_welcome_with_another_extension_is_refused() {
         .unwrap();
     let joined = group::join(&b_dev.provider, welcome_of(&welcome), announced(), &known);
     assert_eq!(joined.err(), Some(GroupError::Moved));
+}
+
+/// A group whose leaves do not list `love-moved`, as one made before
+/// LP-52-R11 would be, cannot take the move commit. The new group made for
+/// it is dropped again.
+// spec: LP-52-R12
+#[test]
+fn a_failed_move_leaves_no_group_behind() {
+    let (alice, bob) = (Person::new(1), Person::new(2));
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let mut a = MlsGroup::builder()
+        .ciphersuite(love_chat::suite::SUITE)
+        .with_capabilities(Capabilities::new(
+            None,
+            Some(&[love_chat::suite::SUITE]),
+            None,
+            None,
+            None,
+        ))
+        .build(&a_dev.provider, &a_dev.signer, a_dev.credential.clone())
+        .unwrap();
+    a.add_members(&a_dev.provider, &a_dev.signer, &[b_dev.key_package()])
+        .unwrap();
+    a.merge_pending_commit(&a_dev.provider).unwrap();
+    let stored = || a_dev.provider.storage().values.read().unwrap().len();
+    let before = stored();
+    let moved = group::relocate(
+        &mut a,
+        &a_dev.provider,
+        &a_dev.signer,
+        a_dev.credential.clone(),
+        announced(),
+        &[b_dev.key_package()],
+        &known,
+    );
+    assert_eq!(moved.err(), Some(GroupError::Commit));
+    assert_eq!(stored(), before);
+    assert_eq!(group::moved(&a), None);
 }
