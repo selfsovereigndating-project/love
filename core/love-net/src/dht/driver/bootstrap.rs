@@ -45,7 +45,9 @@ impl<W: Wire> Driver<W> {
 
     /// Put every server in the routing table, each of which answered this
     /// node at a direct address, into `book`, each with the time it last
-    /// answered (LP-21-R51). Returns how many it added.
+    /// answered (LP-21-R51). Returns how many it added. The driver does not
+    /// hold the book: [`Self::join`] calls this, and whoever holds the book
+    /// MUST also call it after every other lookup (LP-21-R51).
     pub fn learn(&self, book: &mut AddressBook) -> usize {
         let contacts = {
             let dht = self.dht();

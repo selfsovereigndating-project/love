@@ -728,24 +728,61 @@ async fn the_book_takes_when_each_server_last_answered() {
 #[tokio::test]
 async fn the_driver_forgets_answers_of_servers_not_in_its_table() {
     let mut net = Net::default();
-    for i in 1..=2 {
-        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
-    }
+    net.honest(&server(1), Mode::Server, Some(server(1).addrs[0]));
     let mut d = driver(net, Mode::Client);
     d.max_answered = 2;
-    // An answer of a node the table does not hold: at `max_answered`
-    // entries the record is kept whole.
+    // With one server in the table, the record is pruned past two entries,
+    // `max_answered` and twice the table's size: at two it is kept whole.
     lock(&d.answered_at).insert([9; 32], NOW);
     assert!(d.ping(&server(1)).await);
     assert_eq!(lock(&d.answered_at).len(), 2);
-    // One more answer takes it past: it keeps only the table's nodes.
-    assert!(d.ping(&server(2)).await);
-    let mut kept: Vec<_> = lock(&d.answered_at).keys().copied().collect();
-    kept.sort_unstable();
-    assert_eq!(kept, [server(1).node, server(2).node]);
-    // Learning prunes it too, and adds only the table's servers.
+    // One more entry takes it past: it keeps only the table's nodes.
     lock(&d.answered_at).insert([8; 32], NOW);
+    assert!(d.ping(&server(1)).await);
+    let kept: Vec<_> = lock(&d.answered_at).keys().copied().collect();
+    assert_eq!(kept, [server(1).node]);
+    // Learning prunes it too, and adds only the table's servers.
+    lock(&d.answered_at).insert([7; 32], NOW);
     let mut book = AddressBook::new(NET_ID, false);
-    assert_eq!(d.learn(&mut book), 2);
-    assert!(!lock(&d.answered_at).contains_key(&[8; 32]));
+    assert_eq!(d.learn(&mut book), 1);
+    assert!(!lock(&d.answered_at).contains_key(&[7; 32]));
+    // A bigger table raises the threshold to twice its size.
+    let d = unjoined(30);
+    let mut d = d;
+    d.max_answered = 1;
+    d.join(&mut AddressBook::new(NET_ID, false), &entries(&[1]), &[])
+        .await;
+    let table = d.len();
+    let before = lock(&d.answered_at).len();
+    for n in 0..(2 * table - before) {
+        let mut node = [0xee; 32];
+        node[0] = u8::try_from(n).unwrap_or(0);
+        lock(&d.answered_at).insert(node, NOW);
+    }
+    assert_eq!(lock(&d.answered_at).len(), 2 * table);
+    assert!(d.ping(&server(1)).await);
+    assert_eq!(lock(&d.answered_at).len(), 2 * table);
+}
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn a_relayed_answer_to_an_eviction_ping_does_not_count_for_the_book() {
+    let relayed = Server::Honest(
+        Box::new(Mutex::new(Dht::new(server(1).node, Mode::Server))),
+        None,
+    );
+    let (d, newcomer) = full_bucket(Some(relayed));
+    lock(&d.answered_at).clear();
+    assert!(d.ping(&newcomer).await);
+    // The oldest stays, as LP-21-R5 says, but its answer came over a relay.
+    assert!(d.dht().table().bucket(0).contains(&server(1)));
+    assert!(!lock(&d.answered_at).contains_key(&server(1).node));
+    let direct = Server::Honest(
+        Box::new(Mutex::new(Dht::new(server(1).node, Mode::Server))),
+        Some(server(1).addrs[0]),
+    );
+    let (d, newcomer) = full_bucket(Some(direct));
+    lock(&d.answered_at).clear();
+    assert!(d.ping(&newcomer).await);
+    assert!(lock(&d.answered_at).contains_key(&server(1).node));
 }

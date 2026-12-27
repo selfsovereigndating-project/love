@@ -288,15 +288,18 @@ impl<W: Wire> Driver<W> {
 
     /// Note that `node` has just answered at a direct address. The record
     /// keeps only nodes in the routing table once it grows past
-    /// `max_answered`, [`MAX_ANSWERED`] unless a test sets it.
+    /// `max_answered` ([`MAX_ANSWERED`] unless a test sets it) and twice
+    /// the table's size.
     fn answered(&self, node: NodeId) {
         let now = (self.clock)();
         let mut at = lock(&self.answered_at);
         at.insert(node, now);
-        if at.len() > self.max_answered {
-            let dht = self.dht();
+        let dht = self.dht();
+        // Past twice the table's size, so that pruning, linear in both,
+        // runs at most once per as many answers as it removes.
+        if at.len() > self.max_answered.max(2 * dht.table().len()) {
             let own = dht.table().own();
-            let table: Vec<NodeId> = dht
+            let table: std::collections::HashSet<NodeId> = dht
                 .table()
                 .closest(&own, usize::MAX)
                 .iter()
@@ -317,13 +320,21 @@ impl<W: Wire> Driver<W> {
             return;
         };
         let ping = self.wire.send(&oldest, &Request::Ping.encode()).await;
-        let alive = ping.is_ok_and(|a| Response::decode(Op::Ping, &a.response).is_ok());
+        let (alive, direct) = ping.map_or((false, false), |a| {
+            (
+                Response::decode(Op::Ping, &a.response).is_ok(),
+                a.from.is_some(),
+            )
+        });
         let mut dht = self.dht();
         if alive {
             // Seen again: it becomes the bucket's most recent.
             admit(&mut dht, &oldest, oldest.addrs[0]);
             drop(dht);
-            self.answered(oldest.node);
+            // Only an answer at a direct address counts for the book.
+            if direct {
+                self.answered(oldest.node);
+            }
         } else {
             dht.table_mut().remove(&oldest.node);
             admit(&mut dht, contact, from);
