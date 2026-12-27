@@ -559,6 +559,10 @@ fn a_refused_signature_signs_nothing() -> Test {
     )?;
     let mut publisher = Publisher::with_sequence(Mode::Server, Sequence::with_clock(clock));
     assert_eq!(
+        publisher.sign(&refusing, CELL, NOW),
+        Err(ProviderError::Invalid)
+    );
+    assert_eq!(
         publisher.sign(&refusing, SHARD, NOW),
         Err(ProviderError::Signature)
     );

@@ -274,10 +274,7 @@ impl Publisher {
         shard: u64,
         now: u64,
     ) -> Result<Vec<u8>, ProviderError> {
-        if self.mode == Mode::Client || !is_shard(shard) {
-            return Err(ProviderError::Invalid);
-        }
-        let seq = self.seq.peek(now);
+        let seq = self.next(shard, now)?;
         let record = ShardProvider {
             hdr: Header {
                 v: VERSION,
@@ -288,7 +285,27 @@ impl Publisher {
             shard,
             key: node.key(),
         };
-        let signed = node.sign(&record)?;
+        self.signed(seq, node.sign(&record))
+    }
+
+    /// The `seq` of a record for `shard` signed at `now`, if this node may
+    /// publish one (LP-40-R7, R9).
+    fn next(&self, shard: u64, now: u64) -> Result<u64, ProviderError> {
+        if self.mode == Mode::Client || !is_shard(shard) {
+            return Err(ProviderError::Invalid);
+        }
+        Ok(self.seq.peek(now))
+    }
+
+    /// The outcome of signing a record with `seq`, which counts as used only
+    /// if signing succeeded. Not generic over the signer, so every path is
+    /// one piece of code.
+    fn signed(
+        &mut self,
+        seq: u64,
+        signed: Result<Vec<u8>, CoseError>,
+    ) -> Result<Vec<u8>, ProviderError> {
+        let signed = signed?;
         self.seq.take(seq);
         Ok(signed)
     }
