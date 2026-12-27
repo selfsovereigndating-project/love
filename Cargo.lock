@@ -1739,6 +1739,10 @@ name = "love-discovery"
 version = "0.0.0"
 dependencies = [
  "h3o",
+ "love-crypto",
+ "love-net",
+ "love-proto",
+ "tokio",
 ]
 
 [[package]]
@@ -1792,6 +1796,7 @@ dependencies = [
 name = "love-proto"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "love-crypto",
  "proptest",
  "x509-cert",
@@ -1811,6 +1816,7 @@ dependencies = [
 name = "love-vectors"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "hex",
  "love-crypto",
  "love-discovery",

@@ -1,6 +1,6 @@
 [package]
 name = "love-discovery"
-description = "Love discovery (LP-40): H3 cells, shards and distance buckets."
+description = "Love discovery (LP-40): H3 cells, shards, distance buckets and shard providers."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,12 @@ publish.workspace = true
 
 [dependencies]
 h3o = { version = "0.11", default-features = false }
+love-crypto = { path = "../love-crypto" }
+love-net = { path = "../love-net" }
+love-proto = { path = "../love-proto" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true

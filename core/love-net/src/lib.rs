@@ -37,7 +37,7 @@ pub use iroh_base::{EndpointId, SecretKey};
 use love_crypto::sig::{ClassicalSigner, CompositeAlg, CompositePublicKey, CompositeSigningKey};
 pub use love_proto::transport::Network;
 use love_proto::{
-    Value, cose,
+    Record, Value, cose,
     records::{CompositeKey, NetworkId, NodeId},
     schema::{Bytes, FromValue, ToValue},
 };
@@ -186,6 +186,20 @@ fn parse_body(body: &[u8]) -> Option<(CompositeKey, CompositePublicKey, Vec<u8>)
     Some((key, public, proof))
 }
 
+mod sealed {
+    /// Keeps [`super::NodeRecord`] to the types listed here.
+    pub trait Sealed {}
+
+    impl Sealed for love_proto::records::ShardProvider {}
+}
+
+/// A record type a node signs about itself with its node key through
+/// [`Node::sign`]: shard provider records (LP-40 §3). Sealed, so no other
+/// crate can add a type, such as one named like the transport binding.
+pub trait NodeRecord: Record + sealed::Sealed {}
+
+impl NodeRecord for love_proto::records::ShardProvider {}
+
 /// Per-device transport key, node signer and network-specific protocol ID.
 pub struct Node<C: ClassicalSigner> {
     secret: SecretKey,
@@ -261,6 +275,31 @@ impl<C: ClassicalSigner> Node<C> {
     #[must_use]
     pub fn id(&self) -> NodeId {
         love_proto::dht::node_id(&composite_key(&self.signing.public_key()))
+    }
+
+    /// The ID of this node's network (LP-33).
+    #[must_use]
+    pub const fn net(&self) -> &NetworkId {
+        &self.net
+    }
+
+    /// This node's key in the form records carry it, a `composite-key`
+    /// (LP-30); its digest is [`Node::id`].
+    #[must_use]
+    pub fn key(&self) -> CompositeKey {
+        composite_key(&self.signing.public_key())
+    }
+
+    /// `record` signed with the node key for this node's network, as
+    /// LP-10-R10 describes. Only the record types a node publishes about
+    /// itself with its node key ([`NodeRecord`]) can be signed this way, so
+    /// it cannot sign a transport binding (LP-20-R4) or an endpoint record
+    /// outside [`endpoint::Publisher`].
+    ///
+    /// # Errors
+    /// As [`cose::sign`].
+    pub fn sign<R: NodeRecord>(&self, record: &R) -> Result<Vec<u8>, cose::CoseError> {
+        cose::sign(&self.signing, &self.net, record)
     }
 
     /// The ID of protocol `name`, major version `major`, on this node's

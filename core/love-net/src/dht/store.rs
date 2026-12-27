@@ -36,6 +36,17 @@ impl Rules for NoRules {
     }
 }
 
+/// The rules of two sets of record types together, for a server that
+/// carries both: a value is stored as the first rules that accept it say.
+/// Pairs nest for more types.
+impl<A: Rules, B: Rules> Rules for (A, B) {
+    fn check(&self, key: &Id, value: &[u8], now: u64) -> Option<Accepted> {
+        self.0
+            .check(key, value, now)
+            .or_else(|| self.1.check(key, value, now))
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Item {
     slot: [u8; 32],

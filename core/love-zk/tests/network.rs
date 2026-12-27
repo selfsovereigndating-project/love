@@ -75,7 +75,10 @@ fn genesis(kind: Kind, keys: &[&Signer], th: u64) -> Genesis {
         reset: (kind == Kind::Testnet).then_some(1_805_587_200),
         bootstrap: vec![BootstrapEntry {
             node: [1; 32],
-            addrs: vec![Bytes(b"/dns/anchor.invalid/udp/443/quic-v1".to_vec())],
+            ep: [2; 32],
+            // 203.0.113.1:443, a documentation address.
+            quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
+            wt: Vec::new(),
         }],
         algs: vec![AlgPolicy {
             alg: cose::sig_alg_id(CompositeAlg::MlDsa87P384),

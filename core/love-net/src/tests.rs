@@ -1545,3 +1545,21 @@ async fn stream_frames_have_exact_lengths_and_limits() -> Test {
     assert_eq!(read(&[0, 0], 3).await, Err(Error::Io));
     Ok(())
 }
+
+// spec: LP-10-R10
+#[test]
+fn a_node_signs_records_for_its_network() -> Test {
+    let a = node(1)?;
+    assert_eq!(a.net(), &Network::Other([42; 32]).id());
+    assert_eq!(a.key(), composite_key(&a.signing.public_key()));
+    let record = love_proto::records::ShardProvider {
+        key: a.key(),
+        ..love_proto::records::ShardProvider::sample()
+    };
+    let signed = a.sign(&record)?;
+    let back: love_proto::records::ShardProvider =
+        cose::verify(&a.signing.public_key(), a.net(), &signed)?;
+    assert_eq!(back, record);
+
+    Ok(())
+}

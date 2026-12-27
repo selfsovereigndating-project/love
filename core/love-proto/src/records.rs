@@ -463,16 +463,17 @@ impl Record for MainlineEndpoint {
     }
 }
 
-/// Binary multiaddr. `multiaddr` (LP-21).
-pub type Multiaddr = Bytes;
-
-/// The `bootstrap-entry` rule. `bootstrap-entry` (LP-21).
+/// How to reach a server first. `bootstrap-entry` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BootstrapEntry {
     /// The `node` field.
     pub node: NodeId,
-    /// The `addrs` field.
-    pub addrs: Vec<Multiaddr>,
+    /// LP-20 Ed25519 endpoint key.
+    pub ep: [u8; 32],
+    /// Direct QUIC addresses, at most 4.
+    pub quic: Vec<SockAddr>,
+    /// `WebTransport` addresses (LP-20-R22), at most 4.
+    pub wt: Vec<SockAddr>,
 }
 
 impl FromValue for BootstrapEntry {
@@ -480,7 +481,9 @@ impl FromValue for BootstrapEntry {
         let mut r = MapReader::new(v);
         let s = Self {
             node: r.req("node"),
-            addrs: r.non_empty("addrs"),
+            ep: r.req("ep"),
+            quic: r.req("quic"),
+            wt: r.req("wt"),
         };
         r.finish(s)
     }
@@ -490,7 +493,9 @@ impl ToValue for BootstrapEntry {
     fn to_value(&self) -> Value {
         MapWriter::new()
             .field("node", &self.node)
-            .field("addrs", &self.addrs)
+            .field("ep", &self.ep)
+            .field("quic", &self.quic)
+            .field("wt", &self.wt)
             .finish()
     }
 }
@@ -501,7 +506,9 @@ impl Record for BootstrapEntry {
     fn sample() -> Self {
         Self {
             node: [7; 32],
-            addrs: vec![Bytes(vec![1, 2, 3])],
+            ep: [7; 32],
+            quic: vec![Bytes(vec![1, 2, 3])],
+            wt: vec![Bytes(vec![1, 2, 3])],
         }
     }
 }
@@ -511,7 +518,7 @@ impl Record for BootstrapEntry {
 pub struct Invite {
     /// The `net` field.
     pub net: NetworkId,
-    /// The `anchors` field.
+    /// At most 8, of distinct nodes.
     pub anchors: Vec<BootstrapEntry>,
     /// The `exp` field.
     pub exp: Option<Timestamp>,
@@ -547,6 +554,91 @@ impl Record for Invite {
             net: [7; 32],
             anchors: vec![BootstrapEntry::sample()],
             exp: Some(1),
+        }
+    }
+}
+
+/// A node's stored servers, kept across restarts. `address-book` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AddressBook {
+    /// The `v` field.
+    pub v: u64,
+    /// The `net` field.
+    pub net: NetworkId,
+    /// At most 64.
+    pub entries: Vec<BookEntry>,
+}
+
+impl FromValue for AddressBook {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            v: r.req("v"),
+            net: r.req("net"),
+            entries: r.req("entries"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for AddressBook {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("v", &self.v)
+            .field("net", &self.net)
+            .field("entries", &self.entries)
+            .finish()
+    }
+}
+
+impl Record for AddressBook {
+    const NAME: &'static str = "address-book";
+
+    fn sample() -> Self {
+        Self {
+            v: 1,
+            net: [7; 32],
+            entries: vec![BookEntry::sample()],
+        }
+    }
+}
+
+/// The `book-entry` rule. `book-entry` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookEntry {
+    /// The `entry` field.
+    pub entry: BootstrapEntry,
+    /// When the server last answered this node.
+    pub seen: Timestamp,
+}
+
+impl FromValue for BookEntry {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            entry: r.req("entry"),
+            seen: r.req("seen"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for BookEntry {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("entry", &self.entry)
+            .field("seen", &self.seen)
+            .finish()
+    }
+}
+
+impl Record for BookEntry {
+    const NAME: &'static str = "book-entry";
+
+    fn sample() -> Self {
+        Self {
+            entry: BootstrapEntry::sample(),
+            seen: 1,
         }
     }
 }
@@ -2166,6 +2258,51 @@ impl Record for TrustBundle {
     }
 }
 
+/// An anchor serving a shard (LP-40 §3). `shard-provider` (LP-40).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShardProvider {
+    /// Version 1, exp at most 1 h ahead.
+    pub hdr: Header,
+    /// H3 index of the shard cell, resolution 4.
+    pub shard: u64,
+    /// The anchor's node key; its node ID is the digest (LP-21-R1).
+    pub key: CompositeKey,
+}
+
+impl FromValue for ShardProvider {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            shard: r.req("shard"),
+            key: r.req("key"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for ShardProvider {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("shard", &self.shard)
+            .field("key", &self.key)
+            .finish()
+    }
+}
+
+impl Record for ShardProvider {
+    const NAME: &'static str = "shard-provider";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            shard: 1,
+            key: CompositeKey::sample(),
+        }
+    }
+}
+
 /// Synced openly within a shard; exp at most 7 days ahead. `card-stub` (LP-40).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardStub {
@@ -2277,51 +2414,6 @@ impl Record for CardStub {
             pressure: 1,
             block_filter: Bytes(vec![1, 2, 3]),
             bind: PersonhoodBinding::sample(),
-        }
-    }
-}
-
-/// An anchor serving a shard. `shard-provider` (LP-40).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ShardProvider {
-    /// The `hdr` field.
-    pub hdr: Header,
-    /// H3 index of the shard cell.
-    pub shard: u64,
-    /// The `node` field.
-    pub node: NodeId,
-}
-
-impl FromValue for ShardProvider {
-    fn from_value(v: &Value) -> Result<Self, SchemaError> {
-        let mut r = MapReader::new(v);
-        let s = Self {
-            hdr: r.req("hdr"),
-            shard: r.req("shard"),
-            node: r.req("node"),
-        };
-        r.finish(s)
-    }
-}
-
-impl ToValue for ShardProvider {
-    fn to_value(&self) -> Value {
-        MapWriter::new()
-            .field("hdr", &self.hdr)
-            .field("shard", &self.shard)
-            .field("node", &self.node)
-            .finish()
-    }
-}
-
-impl Record for ShardProvider {
-    const NAME: &'static str = "shard-provider";
-
-    fn sample() -> Self {
-        Self {
-            hdr: Header::sample(),
-            shard: 1,
-            node: [7; 32],
         }
     }
 }
@@ -3142,6 +3234,8 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<MainlineEndpoint>(),
         round_trip::<BootstrapEntry>(),
         round_trip::<Invite>(),
+        round_trip::<AddressBook>(),
+        round_trip::<BookEntry>(),
         round_trip::<AnchorAdvert>(),
         round_trip::<AnchorCaps>(),
         round_trip::<CompositeKey>(),
@@ -3174,8 +3268,8 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<TrustListUpdate>(),
         round_trip::<TrustApproval>(),
         round_trip::<TrustBundle>(),
-        round_trip::<CardStub>(),
         round_trip::<ShardProvider>(),
+        round_trip::<CardStub>(),
         round_trip::<MediaItem>(),
         round_trip::<MediaManifest>(),
         round_trip::<KeyShare>(),
@@ -3213,6 +3307,8 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (MainlineEndpoint::NAME, MainlineEndpoint::sample().encode()),
         (BootstrapEntry::NAME, BootstrapEntry::sample().encode()),
         (Invite::NAME, Invite::sample().encode()),
+        (AddressBook::NAME, AddressBook::sample().encode()),
+        (BookEntry::NAME, BookEntry::sample().encode()),
         (AnchorAdvert::NAME, AnchorAdvert::sample().encode()),
         (AnchorCaps::NAME, AnchorCaps::sample().encode()),
         (CompositeKey::NAME, CompositeKey::sample().encode()),
@@ -3248,8 +3344,8 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (TrustListUpdate::NAME, TrustListUpdate::sample().encode()),
         (TrustApproval::NAME, TrustApproval::sample().encode()),
         (TrustBundle::NAME, TrustBundle::sample().encode()),
-        (CardStub::NAME, CardStub::sample().encode()),
         (ShardProvider::NAME, ShardProvider::sample().encode()),
+        (CardStub::NAME, CardStub::sample().encode()),
         (MediaItem::NAME, MediaItem::sample().encode()),
         (MediaManifest::NAME, MediaManifest::sample().encode()),
         (KeyShare::NAME, KeyShare::sample().encode()),
@@ -3287,6 +3383,8 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         MainlineEndpoint::NAME => Some(re_encode::<MainlineEndpoint>(bytes)),
         BootstrapEntry::NAME => Some(re_encode::<BootstrapEntry>(bytes)),
         Invite::NAME => Some(re_encode::<Invite>(bytes)),
+        AddressBook::NAME => Some(re_encode::<AddressBook>(bytes)),
+        BookEntry::NAME => Some(re_encode::<BookEntry>(bytes)),
         AnchorAdvert::NAME => Some(re_encode::<AnchorAdvert>(bytes)),
         AnchorCaps::NAME => Some(re_encode::<AnchorCaps>(bytes)),
         CompositeKey::NAME => Some(re_encode::<CompositeKey>(bytes)),
@@ -3319,8 +3417,8 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         TrustListUpdate::NAME => Some(re_encode::<TrustListUpdate>(bytes)),
         TrustApproval::NAME => Some(re_encode::<TrustApproval>(bytes)),
         TrustBundle::NAME => Some(re_encode::<TrustBundle>(bytes)),
-        CardStub::NAME => Some(re_encode::<CardStub>(bytes)),
         ShardProvider::NAME => Some(re_encode::<ShardProvider>(bytes)),
+        CardStub::NAME => Some(re_encode::<CardStub>(bytes)),
         MediaItem::NAME => Some(re_encode::<MediaItem>(bytes)),
         MediaManifest::NAME => Some(re_encode::<MediaManifest>(bytes)),
         KeyShare::NAME => Some(re_encode::<KeyShare>(bytes)),
@@ -3356,6 +3454,8 @@ pub const RECORD_NAMES: &[&str] = &[
     MainlineEndpoint::NAME,
     BootstrapEntry::NAME,
     Invite::NAME,
+    AddressBook::NAME,
+    BookEntry::NAME,
     AnchorAdvert::NAME,
     AnchorCaps::NAME,
     CompositeKey::NAME,
@@ -3388,8 +3488,8 @@ pub const RECORD_NAMES: &[&str] = &[
     TrustListUpdate::NAME,
     TrustApproval::NAME,
     TrustBundle::NAME,
-    CardStub::NAME,
     ShardProvider::NAME,
+    CardStub::NAME,
     MediaItem::NAME,
     MediaManifest::NAME,
     KeyShare::NAME,

@@ -73,12 +73,13 @@ pub(crate) fn millis() -> u64 {
     ms.unwrap_or(0)
 }
 
-/// Signs and publishes one node's endpoint records, keeping their `seq`
-/// increasing (LP-21-R35, R36). Keep one per node key for as long as the
-/// node runs; it is neither `Copy` nor `Clone`, so its state cannot fork.
+/// The `seq` of the records one node signs under one node key, kept
+/// increasing (LP-21-R35, R36; LP-40-R9). Keep one per node key and record
+/// type for as long as the node runs; it is neither `Copy` nor `Clone`, so
+/// its state cannot fork.
 ///
 /// A `seq` is a time in milliseconds times [`SEQ_PER_MS`], or the last one
-/// plus one when that is higher (LP-21-R36). A publisher that has signed
+/// plus one when that is higher (LP-21-R36). A sequence that has given
 /// nothing knows nothing of the records signed before it, so its first
 /// `seq` reads the system clock to the millisecond (or `now`, if the clock
 /// cannot be read): started again at least a millisecond later, it lands
@@ -89,15 +90,82 @@ pub(crate) fn millis() -> u64 {
 /// record shows the clock to the millisecond, a weak fingerprint (LP-21
 /// §6).
 ///
-/// A node that keeps [`Publisher::last`] across restarts and hands it to
-/// [`Publisher::resume`] stays above it whatever the clock does, and shows
+/// A node that keeps [`Sequence::last`] across restarts and hands it to
+/// [`Sequence::resume`] stays above it whatever the clock does, and shows
 /// no millisecond clock at all.
+#[derive(Debug)]
+pub struct Sequence {
+    last: Option<u64>,
+    clock: fn() -> u64,
+}
+
+impl Default for Sequence {
+    fn default() -> Self {
+        Self::with_clock(millis)
+    }
+}
+
+impl Sequence {
+    /// A sequence with `clock` giving milliseconds since the Unix epoch in
+    /// place of the system clock.
+    #[must_use]
+    pub const fn with_clock(clock: fn() -> u64) -> Self {
+        Self { last: None, clock }
+    }
+
+    /// This sequence, continuing above `last`, the highest `seq` the node
+    /// signed before it restarted. `last` must be the `seq` of the last
+    /// record signed, so the node stores [`Sequence::last`] after each
+    /// record it signs and before it puts the record anywhere.
+    ///
+    /// A `last` of `i64::MAX` or more can only be corrupt: no sequence
+    /// gives one, and the next `seq` would not fit in a Mainline copy
+    /// (LP-21-R40). It is ignored, and the sequence stays a new one.
+    #[must_use]
+    pub const fn resume(mut self, last: u64) -> Self {
+        if last < u64::MAX >> 1 {
+            self.last = Some(last);
+        }
+        self
+    }
+
+    /// The highest `seq` this sequence has given (or resumed from), for
+    /// the node to keep across restarts (see [`Sequence::resume`]).
+    #[must_use]
+    pub const fn last(&self) -> Option<u64> {
+        self.last
+    }
+
+    /// The `seq` of a record signed at `now`, in seconds since the Unix
+    /// epoch. It counts as given only once [`Sequence::take`] takes it.
+    #[must_use]
+    pub fn peek(&self, now: u64) -> u64 {
+        let (clock, seconds) = ((self.clock)(), now.saturating_mul(1000));
+        let ms = match (self.last, clock) {
+            (Some(_), _) => seconds.min(clock),
+            // The clock cannot be read.
+            (None, 0) => seconds,
+            (None, _) => clock,
+        };
+        endpoint::next_seq(self.last, ms.saturating_mul(SEQ_PER_MS))
+    }
+
+    /// Record that `seq`, from [`Sequence::peek`], went into a signed
+    /// record. A `seq` below the last one given leaves the sequence where
+    /// it is, so it never goes back.
+    pub fn take(&mut self, seq: u64) {
+        self.last = Some(self.last.map_or(seq, |last| last.max(seq)));
+    }
+}
+
+/// Signs and publishes one node's endpoint records, keeping their `seq`
+/// increasing (LP-21-R35, R36) as [`Sequence`] describes. Keep one per
+/// node key for as long as the node runs.
 #[derive(Debug)]
 pub struct Publisher {
     mode: Mode,
     devnet: bool,
-    last: Option<u64>,
-    clock: fn() -> u64,
+    seq: Sequence,
 }
 
 impl Publisher {
@@ -115,43 +183,22 @@ impl Publisher {
         Self {
             mode,
             devnet,
-            last: None,
-            clock,
+            seq: Sequence::with_clock(clock),
         }
     }
 
-    /// This publisher, signing above `last`, the highest `seq` the node
-    /// signed before it restarted (LP-21-R35). `last` must be the `seq` of the last record signed, so
-    /// the node stores [`Publisher::last`] after each [`Publisher::sign`]
-    /// and before it puts the record anywhere.
-    ///
-    /// A `last` of `i64::MAX` or more can only be corrupt: no publisher
-    /// signs one, and the next `seq` would not fit in a Mainline copy
-    /// (LP-21-R40). It is ignored, and the publisher stays a new one.
+    /// This publisher, signing above `last`, as [`Sequence::resume`].
     #[must_use]
     pub const fn resume(mut self, last: u64) -> Self {
-        if last < u64::MAX >> 1 {
-            self.last = Some(last);
-        }
+        self.seq = self.seq.resume(last);
         self
     }
 
     /// The highest `seq` this publisher has signed (or resumed from), for
-    /// the node to keep across restarts (see [`Publisher::resume`]).
+    /// the node to keep across restarts (see [`Sequence::resume`]).
     #[must_use]
     pub const fn last(&self) -> Option<u64> {
-        self.last
-    }
-
-    fn next_seq(&self, now: u64) -> u64 {
-        let (clock, seconds) = ((self.clock)(), now.saturating_mul(1000));
-        let ms = match (self.last, clock) {
-            (Some(_), _) => seconds.min(clock),
-            // The clock cannot be read.
-            (None, 0) => seconds,
-            (None, _) => clock,
-        };
-        endpoint::next_seq(self.last, ms.saturating_mul(SEQ_PER_MS))
+        self.seq.last()
     }
 
     /// The record of `node` listing `reach`, signed at `now` and expiring
@@ -170,7 +217,7 @@ impl Publisher {
         if self.mode == Mode::Client && reach.direct() {
             return Err(EndpointError::Invalid);
         }
-        let seq = self.next_seq(now);
+        let seq = self.seq.peek(now);
         let record = endpoint::sign(
             &node.signing,
             &node.net,
@@ -179,7 +226,7 @@ impl Publisher {
             seq,
             now.saturating_add(TTL),
         )?;
-        self.last = Some(seq);
+        self.seq.take(seq);
         Ok(record)
     }
 
@@ -217,7 +264,7 @@ impl Publisher {
         if self.mode == Mode::Client {
             return Err(EndpointError::Invalid);
         }
-        let seq = self.next_seq(now);
+        let seq = self.seq.peek(now);
         let key = ed25519::SigningKey::from_seed(&Zeroizing::new(node.secret.to_bytes()));
         let item = mainline::sign(
             &key,
@@ -227,7 +274,7 @@ impl Publisher {
             seq,
             now.saturating_add(TTL),
         )?;
-        self.last = Some(seq);
+        self.seq.take(seq);
         Ok(dht.put(&node.net, &item).await)
     }
 }

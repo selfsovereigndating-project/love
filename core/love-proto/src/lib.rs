@@ -7,6 +7,8 @@
 //!   every non-canonical input (LP-10 §1), so one record has one byte form.
 //! - [`cose`] holds the `COSE_Sign1` and `COSE_Encrypt0` envelopes that sign
 //!   and seal records, with the record type bound in (LP-10 §2, §3).
+//! - [`bootstrap`] checks bootstrap entries and invites and keeps the
+//!   address book (LP-21 §6).
 //! - [`dht`] holds the LP-21 DHT wire rules: node IDs, keys, distance,
 //!   address groups and the request and response messages.
 //! - [`endpoint`] checks and signs endpoint records (LP-21 §5).
@@ -17,6 +19,7 @@
 //! - [`records`] holds the Rust types generated from the CDDL in the LPs by
 //!   `tools/cddl_gen.py`; do not edit it by hand.
 
+pub mod bootstrap;
 pub mod codec;
 pub mod cose;
 pub mod dht;

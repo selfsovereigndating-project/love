@@ -19,6 +19,13 @@ love-proto = { path = ".." }
 [workspace]
 
 [[bin]]
+name = "bootstrap"
+path = "fuzz_targets/bootstrap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "decode"
 path = "fuzz_targets/decode.rs"
 test = false

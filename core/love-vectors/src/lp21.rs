@@ -29,19 +29,31 @@
 //!   for a copy valid for that key (LP-21 §5.4), `signed_hex` being the
 //!   buffer BEP 44 signs.
 //!
+//! - `bootstrap.entry`: input `{"devnet", "entry_hex"}`, a
+//!   `bootstrap-entry`; output `{"node_hex", "ep_hex", "quic", "wt"}` for an
+//!   entry that meets LP-21-R47, addresses written as for `dht.response`.
+//! - `bootstrap.invite`: input `{"net_hex", "devnet", "now", "link"}`;
+//!   output `{"anchors"}`, the entries of a valid invite (LP-21-R50) that
+//!   meet LP-21-R47, each as `bootstrap.entry` outputs it.
+//! - `bootstrap.book`: input `{"net_hex", "devnet", "now", "book_hex"}`, a
+//!   stored `address-book`; output `{"entries"}`, those LP-21-R52 keeps,
+//!   latest first, each as `bootstrap.entry` outputs it with its `"seen"`.
+//!
 //! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
-//! [`EndpointError::code`] (LP-21 §5), or `invalid-input`.
+//! [`EndpointError::code`] (LP-21 §5) and [`BootstrapError::code`]
+//! (LP-21 §6), or `invalid-input`.
 
 use std::net::{IpAddr, SocketAddr};
 
 use love_proto::{
     Record,
+    bootstrap::{self, AddressBook, BootstrapError, Entry},
     dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
     endpoint::{
         self, EndpointError, Host,
         mainline::{self, Item},
     },
-    records::CompositeKey,
+    records::{BootstrapEntry, CompositeKey},
 };
 use serde_json::{Value, json};
 
@@ -59,6 +71,9 @@ pub fn register(registry: &mut Registry) {
     registry.register("endpoint.relay", endpoint_relay);
     registry.register("endpoint.local", endpoint_local);
     registry.register("mainline.check", mainline_check);
+    registry.register("bootstrap.entry", bootstrap_entry);
+    registry.register("bootstrap.invite", bootstrap_invite);
+    registry.register("bootstrap.book", bootstrap_book);
 }
 
 const INVALID: &str = "invalid-input";
@@ -253,4 +268,60 @@ fn mainline_check(input: &Value) -> Result<Value, String> {
         "relays": copy.reach.relays,
         "quic": written(&copy.reach.quic),
     }))
+}
+
+fn bootstrap_code(e: BootstrapError) -> String {
+    e.code().to_owned()
+}
+
+fn flag(input: &Value, name: &str) -> Result<bool, String> {
+    input.get(name).and_then(Value::as_bool).ok_or_else(invalid)
+}
+
+fn number(input: &Value, name: &str) -> Result<u64, String> {
+    input.get(name).and_then(Value::as_u64).ok_or_else(invalid)
+}
+
+fn entry(e: &Entry) -> Value {
+    json!({
+        "node_hex": hex::encode(e.node),
+        "ep_hex": hex::encode(e.ep),
+        "quic": written(&e.quic),
+        "wt": written(&e.wt),
+    })
+}
+
+fn bootstrap_entry(input: &Value) -> Result<Value, String> {
+    let devnet = flag(input, "devnet")?;
+    let record = BootstrapEntry::decode(&bytes(input, "entry_hex")?)
+        .map_err(|_| bootstrap_code(BootstrapError::Malformed))?;
+    let e = Entry::check(&record, devnet).map_err(bootstrap_code)?;
+    Ok(entry(&e))
+}
+
+fn bootstrap_invite(input: &Value) -> Result<Value, String> {
+    let anchors = bootstrap::parse_invite(
+        text(input, "link")?,
+        &id(input, "net_hex")?,
+        flag(input, "devnet")?,
+        number(input, "now")?,
+    )
+    .map_err(bootstrap_code)?;
+    Ok(json!({ "anchors": anchors.iter().map(entry).collect::<Vec<_>>() }))
+}
+
+fn bootstrap_book(input: &Value) -> Result<Value, String> {
+    let book = AddressBook::load(
+        &bytes(input, "book_hex")?,
+        id(input, "net_hex")?,
+        flag(input, "devnet")?,
+        number(input, "now")?,
+        &|_| None,
+    );
+    let entries = book.entries().iter().map(|(e, seen)| {
+        let mut v = entry(e);
+        v["seen"] = json!(seen);
+        v
+    });
+    Ok(json!({ "entries": entries.collect::<Vec<_>>() }))
 }
