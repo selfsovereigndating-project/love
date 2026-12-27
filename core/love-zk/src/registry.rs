@@ -20,6 +20,9 @@ use crate::smt::Tree;
 /// not depend on the epoch length.
 pub const COOLDOWN: u64 = 90 * 24 * 3600;
 
+/// The most entries one catch-up batch may hold (LP-31-R29).
+pub const MAX_CATCH_UP: usize = 1024;
+
 /// The expiry of an entry whose document never expires (LP-31-R20).
 pub const NEVER: Timestamp = u64::MAX;
 
@@ -53,6 +56,8 @@ pub enum RegistryError {
     Sealed,
     /// The entries do not give the final root they were meant to reach.
     RootMismatch,
+    /// A catch-up batch holds more than [`MAX_CATCH_UP`] entries.
+    Batch,
 }
 
 impl RegistryError {
@@ -65,6 +70,7 @@ impl RegistryError {
             Self::WrongEpoch => "wrong-epoch",
             Self::Sealed => "sealed-epoch",
             Self::RootMismatch => "root-mismatch",
+            Self::Batch => "batch-size",
         }
     }
 }
@@ -200,10 +206,11 @@ impl Registry {
     /// are entries already held. Returns how many were added; nothing is
     /// added on an error.
     ///
-    /// This rebuilds the tree for each entry sent, and suits the small
-    /// batches of an anchor catching up.
+    /// This rebuilds the tree once for each entry sent, so batches hold
+    /// at most [`MAX_CATCH_UP`] entries.
     ///
     /// # Errors
+    /// [`RegistryError::Batch`] for more than [`MAX_CATCH_UP`] entries;
     /// [`RegistryError::WrongEpoch`] if an entry names an epoch after
     /// `epoch`, which the root check could not cover;
     /// [`RegistryError::RootMismatch`] if the root differs; and as
@@ -217,7 +224,10 @@ impl Registry {
         if entries.iter().any(|e| e.epoch > epoch) {
             return Err(RegistryError::WrongEpoch);
         }
-        let mut keep: BTreeSet<Entry> = entries.iter().copied().collect();
+        if entries.len() > MAX_CATCH_UP {
+            return Err(RegistryError::Batch);
+        }
+        let all: BTreeSet<Entry> = entries.iter().copied().collect();
         let with = |set: &BTreeSet<Entry>| {
             let mut next = self.clone();
             // The whole batch inserted first, so no subset of it fails.
@@ -227,21 +237,29 @@ impl Registry {
             next
         };
         let mut full = self.clone();
-        for e in &keep {
+        for e in &all {
             full.insert(*e)?;
         }
         if full.tree(epoch)?.root() != *root {
             return Err(RegistryError::RootMismatch);
         }
-        // Drop entries the root does not need, until every one left is.
-        while let Some(e) = keep.iter().copied().find(|e| {
-            let mut without = keep.clone();
-            without.remove(e);
-            with(&without).tree(epoch).is_ok_and(|t| t.root() == *root)
-        }) {
-            keep.remove(&e);
+        // An entry is needed if leaving it out changes the root.
+        let keep: BTreeSet<Entry> = all
+            .iter()
+            .copied()
+            .filter(|e| {
+                let mut without = all.clone();
+                without.remove(e);
+                with(&without).tree(epoch).is_ok_and(|t| t.root() != *root)
+            })
+            .collect();
+        // Entries that stand in for each other are each not needed alone;
+        // a batch that relies on them is refused.
+        let next = with(&keep);
+        if next.tree(epoch).is_ok_and(|t| t.root() != *root) {
+            return Err(RegistryError::RootMismatch);
         }
-        *self = with(&keep);
+        *self = next;
         Ok(keep.len())
     }
 

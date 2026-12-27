@@ -265,6 +265,19 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     assert_eq!(f.held(), 9);
     f.forget_before(12);
     assert_eq!(f.held(), 4);
+    // Forgotten epochs take no new votes, and the floor never goes back.
+    assert_eq!(
+        f.add(&vote(&keys[3], 11, root(5)), u64::MAX),
+        Err(EpochError::Stale)
+    );
+    f.forget_before(3);
+    assert_eq!(
+        f.add(&vote(&keys[3], 11, root(5)), u64::MAX),
+        Err(EpochError::Stale)
+    );
+    assert_eq!(f.add(&vote(&keys[3], 12, root(5)), u64::MAX), Ok(12));
+    assert_eq!(f.held(), 5);
+    assert_eq!(EpochError::Stale.to_string(), "stale-epoch");
     assert_eq!(f.final_root(9), None);
     assert_eq!(f.latest_final(), Some((12, root(5))));
     assert_eq!(Finality::new(set(&keys), NET).latest_final(), None);

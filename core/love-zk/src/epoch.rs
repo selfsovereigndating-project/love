@@ -37,6 +37,8 @@ pub enum EpochError {
     Key,
     /// The record names an epoch that has not started (LP-31-R26).
     Early,
+    /// The record names an epoch whose votes were forgotten.
+    Stale,
 }
 
 impl EpochError {
@@ -50,6 +52,7 @@ impl EpochError {
             Self::Signature => "bad-signature",
             Self::Key => "bad-key",
             Self::Early => "early-epoch",
+            Self::Stale => "stale-epoch",
         }
     }
 }
@@ -195,6 +198,7 @@ pub struct Finality {
     set: AnchorSet,
     net: NetworkId,
     votes: BTreeMap<u64, BTreeMap<Digest, BTreeSet<Root>>>,
+    floor: u64,
 }
 
 impl Finality {
@@ -205,6 +209,7 @@ impl Finality {
             set,
             net,
             votes: BTreeMap::new(),
+            floor: 0,
         }
     }
 
@@ -221,12 +226,16 @@ impl Finality {
     /// a second already rules the anchor out (LP-31-R28).
     ///
     /// # Errors
-    /// [`EpochError::Early`] for an epoch after `started`, and as
-    /// [`check`].
+    /// [`EpochError::Early`] for an epoch after `started`,
+    /// [`EpochError::Stale`] for one before [`Finality::forget_before`]
+    /// was last called with, and as [`check`].
     pub fn add(&mut self, envelope: &[u8], started: u64) -> Result<u64, EpochError> {
         let (epoch, anchor, vote) = check(&self.set, &self.net, envelope)?;
         if epoch > started {
             return Err(EpochError::Early);
+        }
+        if epoch < self.floor {
+            return Err(EpochError::Stale);
         }
         let votes = self
             .votes
@@ -241,9 +250,10 @@ impl Finality {
     }
 
     /// Drops the votes of every epoch before `epoch`, for example once
-    /// `epoch` is final.
+    /// `epoch` is final, and refuses votes for them from then on.
     pub fn forget_before(&mut self, epoch: u64) {
-        self.votes = self.votes.split_off(&epoch);
+        self.floor = self.floor.max(epoch);
+        self.votes = self.votes.split_off(&self.floor);
     }
 
     /// The number of votes held, counting each anchor's roots per epoch.

@@ -4,7 +4,7 @@
 
 use love_crypto::hash::blake3;
 use love_zk::{
-    registry::{COOLDOWN, Entry, NEVER, Registry, RegistryError},
+    registry::{COOLDOWN, Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
     smt::{EMPTY, End, Proof, ProofError, Tree, leaf_hash, node_hash},
 };
 use proptest::prelude::*;
@@ -350,6 +350,38 @@ fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
     assert_eq!(q.catch_up(&[expired(7, 8, 1)], 10, &neutral), Ok(0));
     assert_eq!(q.active(&d(7), 10), Some(held));
     assert_eq!(q.len(), 1);
+    // Two entries that stand in for each other (the same commitment, so
+    // the same leaf) are each not needed alone: the batch is refused.
+    let mut lone = registry(15, &[]);
+    let twin = [
+        entry(8, 8, 10),
+        Entry {
+            issuer: Some(d(1)),
+            ..entry(8, 8, 10)
+        },
+    ];
+    let twin_root = registry(15, &twin).tree(10).unwrap().root();
+    assert_eq!(
+        lone.catch_up(&twin, 10, &twin_root),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(lone.catch_up(&twin[..1], 10, &twin_root), Ok(1));
+    // Batches are bounded.
+    let big = (0..=MAX_CATCH_UP)
+        .map(|i| Entry {
+            n_doc: blake3(&i.to_be_bytes()),
+            ..entry(9, 9, 10)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lone.catch_up(&big, 10, &twin_root),
+        Err(RegistryError::Batch)
+    );
+    assert_eq!(
+        lone.catch_up(&big[..MAX_CATCH_UP], 10, &twin_root).err(),
+        Some(RegistryError::RootMismatch)
+    );
+    assert_eq!(RegistryError::Batch.to_string(), "batch-size");
     other.seal(3);
     assert_eq!(other.sealed(), Some(3));
     assert_eq!(RegistryError::Sealed.to_string(), "sealed-epoch");
