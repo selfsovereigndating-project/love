@@ -195,14 +195,9 @@ impl Uptime {
         {
             // Time already counted, after a clock that went back, counts
             // once.
-            let start = self
-                .intervals
-                .last()
-                .map_or(then, |&(_, end)| end.max(then));
             match self.intervals.last_mut() {
-                Some((_, end)) if *end == start && start < now => *end = now,
-                _ if start < now => self.intervals.push((start, now)),
-                _ => {}
+                Some((_, end)) if *end >= then => *end = (*end).max(now),
+                _ => self.intervals.push((then, now)),
             }
         }
         // A clock that went back credits nothing until the next

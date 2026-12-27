@@ -587,6 +587,12 @@ fn hold_down_doubles_and_resumes() {
     m.step(T0 + HOLD_MEMORY + 5 + PROBATION, &unreach);
     assert_eq!(m.demotions(), &[T0 + HOLD_MEMORY + 5 + PROBATION]);
     assert_eq!(m.hold_until(), T0 + HOLD_MEMORY + 5 + PROBATION + HOLD);
+    // A demotion exactly HOLD_MEMORY ago is forgotten.
+    let mut m = Machine::resume(policy(), 0, vec![T0]);
+    m.step(T0 + HOLD_MEMORY - PROBATION, &unreach);
+    m.step(T0 + HOLD_MEMORY, &unreach);
+    assert_eq!(m.demotions(), &[T0 + HOLD_MEMORY]);
+    assert_eq!(m.hold_until(), T0 + HOLD_MEMORY + HOLD);
     // A kept hold-down survives a restart.
     let mut m = Machine::resume(policy(), T0 + 100, vec![]);
     assert_eq!(m.step(T0 + 99, &ok()), None);
@@ -691,4 +697,36 @@ fn any_devnets_need_consent_and_caps_only() {
     );
     assert_eq!(m.step(T0, &phone), None);
     assert!(m.step(T0 + 10, &phone).is_some());
+}
+
+#[test]
+fn civil_months_round_trip() {
+    // spec: LP-21-R68
+    let mut before = (1969, 12);
+    for y in 1970..2500 {
+        for m in 1..=12 {
+            let day = days_from_civil(y, m);
+            assert_eq!(civil_from_days(day), (y, m));
+            assert_eq!(civil_from_days(day - 1), before);
+            before = (y, m);
+        }
+    }
+}
+
+#[test]
+fn uptime_counts_nothing_twice_or_empty() {
+    // spec: LP-21-R63
+    let mut u = Uptime::new(WINDOW);
+    u.observe(T0, true);
+    u.observe(T0, true);
+    assert_eq!(u.intervals(), &[]);
+    u.observe(T0 + 100, true);
+    u.observe(T0 + 200, true);
+    assert_eq!(u.intervals(), &[(T0, T0 + 200)]);
+    // After a clock that went back, the counted time is not counted again.
+    u.observe(T0 + 150, true);
+    u.observe(T0 + 200, true);
+    assert_eq!(u.intervals(), &[(T0, T0 + 200)]);
+    u.observe(T0 + 250, true);
+    assert_eq!(u.intervals(), &[(T0, T0 + 250)]);
 }
