@@ -165,7 +165,8 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         };
         // Evidence of reachability, if it arrived over a direct path, and
         // not a path found later (LP-21-R64).
-        self.inbound(first, observed(&conn));
+        self.inbound(peer.endpoint.as_bytes(), first, observed(&conn));
+        let talk = self.talk(*peer.endpoint.as_bytes());
         let contact = Contact {
             node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
             ep: *peer.endpoint.as_bytes(),
@@ -195,6 +196,7 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             self.wrote(Some(at));
         }
         conn.close(VarInt::from_u32(0), b"");
+        drop(talk);
         drop(slot);
         if answered && self.check_back(contact.node, prefix) {
             self.ping(&contact).await;

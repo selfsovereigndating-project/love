@@ -1068,6 +1068,42 @@ impl Wire for Down {
     }
 }
 
+/// A wire whose requests fail once it is opened.
+#[derive(Default)]
+struct Gate(tokio::sync::Notify);
+
+impl Wire for Gate {
+    async fn send(&self, _: &Contact, _: &[u8]) -> Result<Answer, Error> {
+        self.0.notified().await;
+        Err(Error::Io)
+    }
+}
+
+// spec: LP-21-R64
+#[tokio::test]
+async fn a_request_in_flight_talks_to_its_endpoint() {
+    use futures_util::FutureExt;
+    let d = Driver::new(
+        Gate::default(),
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        Box::new(|| NOW),
+    );
+    let s = server(1);
+    let request = d.request(&s, &Request::Ping);
+    tokio::pin!(request);
+    assert_eq!((&mut request).now_or_never(), None);
+    assert!(lock(&d.health.talking).contains_key(&s.ep));
+    d.wire.0.notify_one();
+    assert_eq!(request.await, Err(Error::Io));
+    assert!(lock(&d.health.talking).is_empty());
+}
+
+/// The endpoint key of a peer that connects.
+const PEER: [u8; 32] = [0x55; 32];
+
 // spec: LP-21-R63, LP-21-R64
 #[tokio::test]
 async fn requests_and_connections_feed_the_evidence() {
@@ -1130,14 +1166,30 @@ async fn requests_and_connections_feed_the_evidence() {
     // either.
     time.store(NOW + 60, Ordering::Relaxed);
     let punched = SocketAddr::from(([100, 2, 0, 1], 7000));
-    assert!(!d.inbound(None, None));
-    assert!(!d.inbound(None, Some(punched)));
+    assert!(!d.inbound(&PEER, None, None));
+    assert!(!d.inbound(&PEER, None, Some(punched)));
     assert_eq!(d.last_exchange(), Some(NOW + 60));
-    assert!(!d.inbound(Some(punched), Some(punched)));
+    assert!(!d.inbound(&PEER, Some(punched), Some(punched)));
     // A connection that arrived directly counts once; the node answers it.
     let direct = SocketAddr::from(([100, 1, 0, 1], 7000));
-    assert!(d.inbound(Some(direct), Some(punched)));
+    assert!(d.inbound(&PEER, Some(direct), Some(punched)));
     assert!(!d.accepted(direct.ip(), true));
+    // A connection from an endpoint this node talks to is no evidence,
+    // until every request to it and connection from it has ended: path
+    // validation may be writing to its addresses meanwhile.
+    let (busy, again) = (
+        SocketAddr::from(([100, 4, 0, 1], 7000)),
+        SocketAddr::from(([100, 5, 0, 1], 7000)),
+    );
+    let (first, second) = (d.talk(PEER), d.talk(PEER));
+    assert!(!d.inbound(&PEER, Some(busy), None));
+    assert!(!d.accepted(busy.ip(), true));
+    drop(first);
+    assert!(!d.inbound(&PEER, Some(again), None));
+    drop(second);
+    assert!(lock(&d.health.talking).is_empty());
+    let later = SocketAddr::from(([100, 6, 0, 1], 7000));
+    assert!(d.inbound(&PEER, Some(later), None));
     // What it wrote to while serving a connection counts as sent.
     let served = SocketAddr::from(([100, 3, 0, 1], 7000));
     d.wrote(None);

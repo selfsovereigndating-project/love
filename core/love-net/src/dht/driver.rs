@@ -157,6 +157,28 @@ struct Health {
     /// When the node last exchanged an authenticated message with a peer,
     /// in seconds since 1970; 0 for never (LP-21-R63).
     exchanged: AtomicU64,
+    /// The endpoint keys this node is talking to right now, with how many
+    /// requests in flight and connections served each has. Path validation
+    /// may be writing to any of their addresses (LP-21-R64).
+    talking: Mutex<std::collections::HashMap<[u8; 32], usize>>,
+}
+
+/// A request in flight to, or a connection served for, an endpoint; it
+/// ends when dropped.
+pub(crate) struct Talk<'a> {
+    talking: &'a Mutex<std::collections::HashMap<[u8; 32], usize>>,
+    ep: [u8; 32],
+}
+
+impl Drop for Talk<'_> {
+    fn drop(&mut self) {
+        let mut talking = lock(self.talking);
+        let n = talking.entry(self.ep).or_default();
+        *n = n.saturating_sub(1);
+        if *n == 0 {
+            talking.remove(&self.ep);
+        }
+    }
 }
 
 impl Default for Health {
@@ -165,6 +187,7 @@ impl Default for Health {
             reach: Mutex::new(Reach::new(false)),
             usage: Mutex::default(),
             exchanged: AtomicU64::new(0),
+            talking: Mutex::default(),
         }
     }
 }
@@ -194,25 +217,39 @@ impl Health {
         self.wrote(answer.as_ref().ok().and_then(|a| a.from), now);
     }
 
-    /// Note an authenticated connection accepted at `now` that arrived
-    /// from `first`, over a direct path or, for `None`, over a relay, and
-    /// that now runs on the direct path `path`, if any. Only the path it
-    /// arrived on counts as evidence: a path found later may have been
-    /// opened by this node's own packets. The node answers on both.
+    /// Note an authenticated connection from the endpoint `ep` accepted at
+    /// `now` that arrived from `first`, over a direct path or, for `None`,
+    /// over a relay, and that now runs on the direct path `path`, if any.
+    /// Only the path it arrived on counts as evidence: a path found later
+    /// may have been opened by this node's own packets. Nor does a
+    /// connection from an endpoint this node is talking to: path
+    /// validation may be writing to it now. The node answers on both.
     #[cfg(not(target_arch = "wasm32"))]
     fn inbound(
         &self,
+        ep: &[u8; 32],
         first: Option<SocketAddr>,
         path: Option<SocketAddr>,
         asn: &dyn AsnTable,
         now: u64,
     ) -> bool {
         self.exchanged(now);
-        let counted = first
-            .is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now));
+        let fresh = !lock(&self.talking).contains_key(ep);
+        let counted = fresh
+            && first
+                .is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now));
         self.wrote(first, now);
         self.wrote(path, now);
         counted
+    }
+
+    /// Start talking to the endpoint `ep`.
+    fn talk(&self, ep: [u8; 32]) -> Talk<'_> {
+        *lock(&self.talking).entry(ep).or_default() += 1;
+        Talk {
+            talking: &self.talking,
+            ep,
+        }
     }
 
     fn last_exchange(&self) -> Option<u64> {
@@ -451,12 +488,25 @@ impl<W: Wire> Driver<W> {
         lock(&self.health.reach).accepted(ip, direct, asn, now)
     }
 
-    /// Note an authenticated connection accepted that arrived from `first`
-    /// over a direct path or, for `None`, over a relay, and now runs on
-    /// the direct path `path`, if any (LP-21-R63, R64).
+    /// Note an authenticated connection from the endpoint `ep` accepted
+    /// that arrived from `first` over a direct path or, for `None`, over a
+    /// relay, and now runs on the direct path `path`, if any (LP-21-R63,
+    /// R64). It is no evidence while this node talks to `ep`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn inbound(&self, first: Option<SocketAddr>, path: Option<SocketAddr>) -> bool {
-        self.health.inbound(first, path, &*self.asn, (self.clock)())
+    pub(crate) fn inbound(
+        &self,
+        ep: &[u8; 32],
+        first: Option<SocketAddr>,
+        path: Option<SocketAddr>,
+    ) -> bool {
+        self.health
+            .inbound(ep, first, path, &*self.asn, (self.clock)())
+    }
+
+    /// Note that this node talks to the endpoint `ep` until the result is
+    /// dropped: a connection from it meanwhile is no evidence (LP-21-R64).
+    pub(crate) fn talk(&self, ep: [u8; 32]) -> Talk<'_> {
+        self.health.talk(ep)
     }
 
     /// Note that this node wrote to the direct address `at`, if any
@@ -548,6 +598,7 @@ impl<W: Wire> Driver<W> {
     /// (LP-21-R64).
     async fn send(&self, contact: &Contact, request: &[u8]) -> Result<Answer, Error> {
         self.health.sent_to(contact, (self.clock)());
+        let talk = self.health.talk(contact.ep);
         let answer = self.wire.send(contact, request).await;
         // Path validation may have sent to the address it answered from,
         // and to any other address the wire learned for the contact,
@@ -557,6 +608,7 @@ impl<W: Wire> Driver<W> {
         for at in self.wire.known(&contact.ep).await {
             self.health.wrote(Some(at), now);
         }
+        drop(talk);
         answer
     }
 
