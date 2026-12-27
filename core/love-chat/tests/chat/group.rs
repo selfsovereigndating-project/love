@@ -189,6 +189,16 @@ fn a_group_without_love_credentials_is_refused() {
         &kels(&[]),
     );
     assert_eq!(added.err(), Some(malformed));
+    let message = foreign
+        .create_message(&device.provider, &device.signer, b"hi")
+        .unwrap();
+    let received = group::receive(
+        &mut foreign,
+        &device.provider,
+        protocol(&message),
+        &kels(&[]),
+    );
+    assert_eq!(received.err(), Some(malformed));
 }
 
 /// A match is two people: a third one's device is refused, whoever adds it.

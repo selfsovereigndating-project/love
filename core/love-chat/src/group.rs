@@ -283,9 +283,9 @@ pub enum Received {
 fn check_commit(
     group: &MlsGroup,
     commit: &StagedCommit,
+    net: &NetworkId,
     kels: &impl Kels,
 ) -> Result<(), GroupError> {
-    let net = network(group)?;
     let removed: BTreeSet<LeafNodeIndex> = commit
         .remove_proposals()
         .map(|p| p.remove_proposal().removed())
@@ -297,17 +297,15 @@ fn check_commit(
         .filter(|m| !removed.contains(&m.index))
         .filter_map(|m| record(&m.credential).map(|r| r.aid))
         .collect();
+    // Update proposals travel only by reference (RFC 9420 §12.4), and
+    // `receive` keeps no proposal, so a commit renews leaves only through
+    // its path.
     let mut nodes: Vec<LeafNode> = commit
         .add_proposals()
         .map(|p| p.add_proposal().key_package().leaf_node().clone())
         .collect();
-    nodes.extend(
-        commit
-            .update_proposals()
-            .map(|p| p.update_proposal().leaf_node().clone()),
-    );
     nodes.extend(commit.update_path_leaf_node().cloned());
-    let new = people(nodes.iter().map(node), &net, kels)?;
+    let new = people(nodes.iter().map(node), net, kels)?;
     if kept.union(&new).count() > 2 {
         return Err(GroupError::Members);
     }
@@ -328,13 +326,14 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     message: ProtocolMessage,
     kels: &impl Kels,
 ) -> Result<Received, GroupError> {
+    let net = network(group)?;
     let processed = group
         .process_message(provider, message)
         .map_err(|_| GroupError::Commit)?;
     match processed.into_content() {
         ProcessedMessageContent::ApplicationMessage(m) => Ok(Received::Application(m.into_bytes())),
         ProcessedMessageContent::StagedCommitMessage(commit) => {
-            check_commit(group, &commit, kels)?;
+            check_commit(group, &commit, &net, kels)?;
             group
                 .merge_staged_commit(provider, *commit)
                 .map(|()| Received::Commit)
