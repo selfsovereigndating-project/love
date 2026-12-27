@@ -695,11 +695,18 @@ fn finality_vectors() -> Vec<Value> {
             1,
             vec!["a0".to_owned(), by(0, 1)],
         ),
+        (
+            "final-early",
+            "A record for an epoch that has not started is ignored",
+            1,
+            vec![by(0, 1)],
+        ),
     ];
     cases
         .into_iter()
         .map(|(id, description, n, roots)| {
-            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "roots": roots});
+            let started = if id == "final-early" { 8 } else { 9 };
+            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "roots": roots});
             vector(id, description, R28, "epoch.final", &input)
         })
         .collect()
@@ -845,10 +852,10 @@ fn malformed_finality_inputs_are_invalid() {
     let r = registry();
     let fin = r.get("epoch.final").unwrap();
     let k = anchor(1);
-    let ok = json!({"net_hex": hex::encode([5u8; 32]), "anchors": [anchor_hex(&k)], "epoch": 9, "roots": [root_by(&k, 5, 1)]});
+    let ok = json!({"net_hex": hex::encode([5u8; 32]), "anchors": [anchor_hex(&k)], "epoch": 9, "started": 9, "roots": [root_by(&k, 5, 1)]});
     assert_eq!(fin(&ok).unwrap()["final"]["count"], json!(1));
     let mut cases = Vec::new();
-    for field in ["net_hex", "anchors", "epoch", "roots"] {
+    for field in ["net_hex", "anchors", "epoch", "started", "roots"] {
         let mut v = ok.clone();
         v.as_object_mut().unwrap().remove(field);
         cases.push(v);

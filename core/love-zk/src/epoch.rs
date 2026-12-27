@@ -35,6 +35,8 @@ pub enum EpochError {
     Signature,
     /// The signer's key is outside the node-key profile (when signing).
     Key,
+    /// The record names an epoch that has not started (LP-31-R26).
+    Early,
 }
 
 impl EpochError {
@@ -47,6 +49,7 @@ impl EpochError {
             Self::Stranger => "stranger",
             Self::Signature => "bad-signature",
             Self::Key => "bad-key",
+            Self::Early => "early-epoch",
         }
     }
 }
@@ -212,13 +215,19 @@ impl Finality {
     }
 
     /// Checks a signed `epoch-root` and records its vote; returns its
-    /// epoch. At most two roots are kept per anchor and epoch: a second
-    /// one already rules the anchor out (LP-31-R28).
+    /// epoch. `started` is the latest epoch that has started: no anchor
+    /// signs a later one (LP-31-R26), so votes are held only for epochs
+    /// that have begun, and at most two roots per anchor and epoch, since
+    /// a second already rules the anchor out (LP-31-R28).
     ///
     /// # Errors
-    /// As [`check`].
-    pub fn add(&mut self, envelope: &[u8]) -> Result<u64, EpochError> {
+    /// [`EpochError::Early`] for an epoch after `started`, and as
+    /// [`check`].
+    pub fn add(&mut self, envelope: &[u8], started: u64) -> Result<u64, EpochError> {
         let (epoch, anchor, vote) = check(&self.set, &self.net, envelope)?;
+        if epoch > started {
+            return Err(EpochError::Early);
+        }
         let votes = self
             .votes
             .entry(epoch)

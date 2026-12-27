@@ -192,9 +192,16 @@ impl Registry {
         self.sealed
     }
 
-    /// Adds `entries` from other anchors, sealed epochs included, only if
-    /// with them the tree of `epoch` has the final root `root`
-    /// (LP-31-R29). Nothing is added otherwise.
+    /// Adds from `entries`, which other anchors sent, sealed epochs
+    /// included, those needed for the tree of `epoch` to have the final
+    /// root `root` (LP-31-R29): an entry whose removal leaves that root
+    /// unchanged is not needed, and is left out, since the root does not
+    /// cover it (an expired or revoked active entry is no leaf), and so
+    /// are entries already held. Returns how many were added; nothing is
+    /// added on an error.
+    ///
+    /// This rebuilds the tree for each entry sent, and suits the small
+    /// batches of an anchor catching up.
     ///
     /// # Errors
     /// [`RegistryError::WrongEpoch`] if an entry names an epoch after
@@ -206,19 +213,36 @@ impl Registry {
         entries: &[Entry],
         epoch: u64,
         root: &Digest,
-    ) -> Result<(), RegistryError> {
+    ) -> Result<usize, RegistryError> {
         if entries.iter().any(|e| e.epoch > epoch) {
             return Err(RegistryError::WrongEpoch);
         }
-        let mut next = self.clone();
-        for e in entries {
-            next.insert(*e)?;
+        let mut keep: BTreeSet<Entry> = entries.iter().copied().collect();
+        let with = |set: &BTreeSet<Entry>| {
+            let mut next = self.clone();
+            // The whole batch inserted first, so no subset of it fails.
+            for e in set {
+                let _ = next.insert(*e);
+            }
+            next
+        };
+        let mut full = self.clone();
+        for e in &keep {
+            full.insert(*e)?;
         }
-        if next.tree(epoch)?.root() != *root {
+        if full.tree(epoch)?.root() != *root {
             return Err(RegistryError::RootMismatch);
         }
-        *self = next;
-        Ok(())
+        // Drop entries the root does not need, until every one left is.
+        while let Some(e) = keep.iter().copied().find(|e| {
+            let mut without = keep.clone();
+            without.remove(e);
+            with(&without).tree(epoch).is_ok_and(|t| t.root() == *root)
+        }) {
+            keep.remove(&e);
+        }
+        *self = with(&keep);
+        Ok(keep.len())
     }
 
     /// Once `root` is final for `epoch` and this registry's own root,

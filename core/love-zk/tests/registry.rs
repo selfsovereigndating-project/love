@@ -322,10 +322,34 @@ fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
         Some(RegistryError::WrongEpoch)
     );
     assert_eq!(r, before);
-    assert_eq!(r.catch_up(&[], 5, &early), Ok(()));
+    assert_eq!(r.catch_up(&[], 5, &early), Ok(0));
     assert_eq!(r.active(&d(1), 10), Some(holder));
-    assert_eq!(r.catch_up(&[entry(4, 4, 10)], 10, &final_root), Ok(()));
+    // Only the entries the root needs are taken: not one already held, nor
+    // a losing commitment of the same epoch, nor an expired entry, which
+    // is no leaf.
+    let expired = |n, c, epoch| Entry {
+        exp: 1,
+        ..entry(n, c, epoch)
+    };
+    let len = r.len();
+    let batch = [
+        entry(4, 9, 10),
+        entry(4, 4, 10),
+        entry(2, 2, 10),
+        expired(6, 6, 1),
+    ];
+    assert_eq!(r.catch_up(&batch, 10, &final_root), Ok(1));
+    assert_eq!(r.len(), len + 1);
     assert_eq!(r.tree(10).unwrap().root(), final_root);
+    // An expired holder cannot be backdated by a root-neutral entry either,
+    // which would move its cooldown.
+    let held = expired(7, 7, 10);
+    let mut q = registry(15, &[held]);
+    q.seal(10);
+    let neutral = q.tree(10).unwrap().root();
+    assert_eq!(q.catch_up(&[expired(7, 8, 1)], 10, &neutral), Ok(0));
+    assert_eq!(q.active(&d(7), 10), Some(held));
+    assert_eq!(q.len(), 1);
     other.seal(3);
     assert_eq!(other.sealed(), Some(3));
     assert_eq!(RegistryError::Sealed.to_string(), "sealed-epoch");

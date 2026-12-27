@@ -185,9 +185,10 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
         .collect::<Result<Vec<_>, _>>()?;
     let mut f = Finality::new(AnchorSet::new(&keys), digest(input, "net_hex")?);
     let epoch = uint(input, "epoch")?;
+    let started = uint(input, "started")?;
     for r in list(input, "roots")? {
         // Records that do not check are ignored (LP-31-R28).
-        let _ = f.add(&bytes(r)?);
+        let _ = f.add(&bytes(r)?, started);
     }
     let out = f.final_root(epoch).map_or(
         Value::Null,
