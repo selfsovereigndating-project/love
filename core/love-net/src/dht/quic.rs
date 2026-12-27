@@ -89,6 +89,19 @@ impl<C: ClassicalSigner> Wire for Listener<'_, C> {
         .await
         .map_err(|_| Error::Timeout)?
     }
+
+    async fn known(&self, ep: &[u8; 32]) -> Vec<SocketAddr> {
+        let Ok(endpoint) = EndpointId::from_bytes(ep) else {
+            return Vec::new();
+        };
+        self.endpoint
+            .remote_info(endpoint)
+            .await
+            .into_iter()
+            .flat_map(iroh::endpoint::RemoteInfo::into_addrs)
+            .filter_map(|info| direct(info.addr()))
+            .collect()
+    }
 }
 
 impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
@@ -175,8 +188,12 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             })
             .await,
         );
-        // Path validation may have sent to the peer until now.
+        // Path validation may have sent to the peer until now, on the
+        // selected path or any other it knows (LP-21-R64).
         self.wrote(observed(&conn));
+        for at in self.wire.known(peer.endpoint.as_bytes()).await {
+            self.wrote(Some(at));
+        }
         conn.close(VarInt::from_u32(0), b"");
         drop(slot);
         if answered && self.check_back(contact.node, prefix) {

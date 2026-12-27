@@ -33,6 +33,8 @@ enum Server {
 struct Net {
     servers: HashMap<(Id, SocketAddr), Server>,
     asked: Mutex<Vec<Id>>,
+    /// Other addresses the wire learned, by endpoint key.
+    known: HashMap<[u8; 32], Vec<SocketAddr>>,
 }
 
 /// Rules that store any value in one slot per key, for an hour.
@@ -65,6 +67,10 @@ impl Wire for Net {
             }),
             None => Err(Error::Tls),
         }
+    }
+
+    async fn known(&self, ep: &[u8; 32]) -> Vec<SocketAddr> {
+        self.known.get(ep).cloned().unwrap_or_default()
     }
 }
 
@@ -1072,6 +1078,15 @@ async fn requests_and_connections_feed_the_evidence() {
     // b answers from another address than the one asked: path validation
     // sent packets there too.
     net.honest(&b, Mode::Server, Some(moved));
+    // The wire learned other addresses of b, and of a server that never
+    // answers, and may have sent to all of them.
+    let (learned, unanswered) = (
+        SocketAddr::from(([61, 3, 1, 1], 7000)),
+        SocketAddr::from(([61, 4, 1, 1], 7000)),
+    );
+    let gone = server(9);
+    net.known.insert(b.ep, vec![learned]);
+    net.known.insert(gone.ep, vec![unanswered]);
     let time = Arc::new(AtomicU64::new(NOW));
     let d = Driver::new(
         net,
@@ -1089,6 +1104,9 @@ async fn requests_and_connections_feed_the_evidence() {
     assert!(!d.accepted(a.addrs[0].ip(), true));
     assert!(d.request(&b, &Request::Ping).await.is_ok());
     assert!(!d.accepted(moved.ip(), true));
+    assert!(!d.accepted(learned.ip(), true));
+    assert_eq!(d.request(&gone, &Request::Ping).await, Err(Error::Tls));
+    assert!(!d.accepted(unanswered.ip(), true));
     assert!(!d.accepted(IpAddr::from([198, 51, 100, 1]), false));
     assert!(d.accepted(IpAddr::from([198, 51, 100, 1]), true));
     d.sent(IpAddr::from([203, 0, 113, 1]));

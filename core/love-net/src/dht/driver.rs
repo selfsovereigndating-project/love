@@ -72,11 +72,24 @@ pub struct Answer {
 pub trait Wire {
     /// Send the encoded `request` to `to` and return its answer.
     fn send(&self, to: &Contact, request: &[u8]) -> impl Future<Output = Result<Answer, Error>>;
+
+    /// Every direct address the wire knows for the endpoint key `ep`, so
+    /// may have sent packets to, for instance to validate a path
+    /// (LP-20-R8). None by default: a wire that only ever writes to the
+    /// address it was given.
+    fn known(&self, ep: &[u8; 32]) -> impl Future<Output = Vec<SocketAddr>> {
+        let _ = ep;
+        async { Vec::new() }
+    }
 }
 
 impl<W: Wire + ?Sized> Wire for &W {
     fn send(&self, to: &Contact, request: &[u8]) -> impl Future<Output = Result<Answer, Error>> {
         (**self).send(to, request)
+    }
+
+    fn known(&self, ep: &[u8; 32]) -> impl Future<Output = Vec<SocketAddr>> {
+        (**self).known(ep)
     }
 }
 
@@ -536,8 +549,14 @@ impl<W: Wire> Driver<W> {
     async fn send(&self, contact: &Contact, request: &[u8]) -> Result<Answer, Error> {
         self.health.sent_to(contact, (self.clock)());
         let answer = self.wire.send(contact, request).await;
-        // Path validation may have sent to the address it answered from.
-        self.health.replied(&answer, (self.clock)());
+        // Path validation may have sent to the address it answered from,
+        // and to any other address the wire learned for the contact,
+        // whether or not the request was answered.
+        let now = (self.clock)();
+        self.health.replied(&answer, now);
+        for at in self.wire.known(&contact.ep).await {
+            self.health.wrote(Some(at), now);
+        }
         answer
     }
 

@@ -264,6 +264,32 @@ async fn the_wire_refuses_bad_contacts_and_requests() -> Test {
     Ok(())
 }
 
+// spec: LP-21-R64
+#[tokio::test]
+async fn the_wire_knows_where_it_may_have_sent() -> Test {
+    let (a, b) = (node(1)?, node(2)?);
+    let la = a.listen(RelayMap::empty()).await?;
+    let lb = b.listen(RelayMap::empty()).await?;
+    let server = dht(&lb, Mode::Server);
+    let bob = contact(&b, &lb);
+    let bad = (0..=255u8)
+        .map(|n| [n; 32])
+        .find(|k| EndpointId::from_bytes(k).is_err())
+        .ok_or(Error::Tls)?;
+    assert!(la.known(&bob.ep).await.is_empty());
+    assert!(la.known(&bad).await.is_empty());
+    let pong = serving(&server, la.send(&bob, &Request::Ping.encode())).await?;
+    assert!(pong.is_ok());
+    // Every direct address the endpoint holds for Bob: the one dialled, or
+    // another of his to which iroh moved the path.
+    let mut his = lb.addr().ip_addrs().copied().collect::<Vec<_>>();
+    his.push(bob.addrs[0]);
+    let known = la.known(&bob.ep).await;
+    assert!(!known.is_empty());
+    assert!(known.iter().all(|at| his.contains(at)));
+    Ok(())
+}
+
 // spec: LP-21-R8. The clock pauses once the server holds the connection,
 // so the 10-second request timeout passes at once.
 #[tokio::test]
