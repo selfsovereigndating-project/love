@@ -151,9 +151,10 @@ impl Sequence {
     }
 
     /// Record that `seq`, from [`Sequence::peek`], went into a signed
-    /// record.
-    pub const fn take(&mut self, seq: u64) {
-        self.last = Some(seq);
+    /// record. A `seq` below the last one given leaves the sequence where
+    /// it is, so it never goes back.
+    pub fn take(&mut self, seq: u64) {
+        self.last = Some(self.last.map_or(seq, |last| last.max(seq)));
     }
 }
 

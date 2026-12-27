@@ -147,22 +147,7 @@ fn node_key(key: &CompositeKey) -> Result<CompositePublicKey, ProviderError> {
 /// # Errors
 /// Every [`ProviderError`] but [`ProviderError::WrongShard`].
 pub fn check(envelope: &[u8], net: &NetworkId, now: Timestamp) -> Result<Provider, ProviderError> {
-    let payload = cose::unverified_payload(envelope).or(Err(ProviderError::Malformed))?;
-    let record = ShardProvider::decode(&payload).or(Err(ProviderError::Malformed))?;
-    let key = node_key(&record.key)?;
-    if record.hdr.v != VERSION || record.hdr.net != *net || !is_shard(record.shard) {
-        return Err(ProviderError::Invalid);
-    }
-    lifetime::check_header(ShardProvider::NAME, &record.hdr, now)
-        .map_err(ProviderError::Lifetime)?;
-    cose::verify_payload(&key, net, ShardProvider::NAME, envelope)?;
-    Ok(Provider {
-        node: dht::node_id(&record.key),
-        key,
-        shard: record.shard,
-        seq: record.hdr.seq,
-        exp: record.hdr.exp.unwrap_or(0),
-    })
+    checked(envelope, net, now, &|_| true)
 }
 
 /// Checks a signed provider record as [`check`] does, and that it is a
@@ -176,12 +161,37 @@ pub fn check_for(
     net: &NetworkId,
     now: Timestamp,
 ) -> Result<Provider, ProviderError> {
-    let provider = check(envelope, net, now)?;
-    if provider.shard == shard {
-        Ok(provider)
-    } else {
-        Err(ProviderError::WrongShard)
+    checked(envelope, net, now, &|s| s == shard)
+}
+
+/// Checks a signed provider record, refusing with
+/// [`ProviderError::WrongShard`] one whose shard `wanted` refuses, all
+/// before the signature, the one costly check.
+fn checked(
+    envelope: &[u8],
+    net: &NetworkId,
+    now: Timestamp,
+    wanted: &dyn Fn(u64) -> bool,
+) -> Result<Provider, ProviderError> {
+    let payload = cose::unverified_payload(envelope).or(Err(ProviderError::Malformed))?;
+    let record = ShardProvider::decode(&payload).or(Err(ProviderError::Malformed))?;
+    let key = node_key(&record.key)?;
+    if record.hdr.v != VERSION || record.hdr.net != *net || !is_shard(record.shard) {
+        return Err(ProviderError::Invalid);
     }
+    lifetime::check_header(ShardProvider::NAME, &record.hdr, now)
+        .map_err(ProviderError::Lifetime)?;
+    if !wanted(record.shard) {
+        return Err(ProviderError::WrongShard);
+    }
+    cose::verify_payload(&key, net, ShardProvider::NAME, envelope)?;
+    Ok(Provider {
+        node: dht::node_id(&record.key),
+        key,
+        shard: record.shard,
+        seq: record.hdr.seq,
+        exp: record.hdr.exp.unwrap_or(0),
+    })
 }
 
 /// The providers of `shard` among the values a get returned (LP-40-R12):
@@ -222,8 +232,10 @@ impl ProviderRules {
 
 impl Rules for ProviderRules {
     fn check(&self, key: &Id, value: &[u8], now: u64) -> Option<Accepted> {
-        let p = check(value, &self.net, now).ok()?;
-        (self::key(&self.net, p.shard) == *key).then_some(Accepted {
+        // The key is matched before the signature is verified, so a record
+        // replayed under other keys costs no verification.
+        let p = checked(value, &self.net, now, &|s| self::key(&self.net, s) == *key).ok()?;
+        Some(Accepted {
             slot: p.node,
             seq: p.seq,
             expires: p.exp,

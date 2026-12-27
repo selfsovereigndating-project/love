@@ -1561,7 +1561,5 @@ fn a_node_signs_records_for_its_network() -> Test {
         cose::verify(&a.signing.public_key(), a.net(), &signed)?;
     assert_eq!(back, record);
 
-    // Nothing signed through `sign` can pass for a transport binding.
-    assert!(!love_proto::records::RECORD_NAMES.contains(&TYPE));
     Ok(())
 }

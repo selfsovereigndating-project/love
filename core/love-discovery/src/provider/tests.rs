@@ -234,7 +234,11 @@ fn invalid_records_are_refused() -> Test {
     let env = elsewhere.sign(&ok)?;
     assert_eq!(check(&env, &NET, NOW), Err(ProviderError::Signature));
     // Another record type, or not an envelope at all.
-    let endpoint = a.sign(&EndpointRecord::sample())?;
+    let endpoint = cose::sign(
+        &signing(1, CompositeAlg::MlDsa65P384)?,
+        &NET,
+        &EndpointRecord::sample(),
+    )?;
     assert_eq!(check(&endpoint, &NET, NOW), Err(ProviderError::Malformed));
     let typed = cose::sign_payload(
         &signing(1, CompositeAlg::MlDsa65P384)?,
@@ -299,6 +303,7 @@ fn a_lookup_keeps_each_nodes_newest_record() -> Test {
 fn the_rules_store_a_record_only_under_its_shards_key() -> Test {
     // spec: LP-40-R11
     let a = node(1)?;
+    let b = node(2)?;
     let rules = ProviderRules::new(NET);
     let first = a.sign(&record(&a, SHARD, 1, Some(NOW + TTL)))?;
     let second = a.sign(&record(&a, SHARD, 2, Some(NOW + TTL)))?;
@@ -312,6 +317,16 @@ fn the_rules_store_a_record_only_under_its_shards_key() -> Test {
         })
     );
     assert_eq!(rules.check(&key(&NET, near(CELL)?[0]), &first, NOW), None);
+    // A record of another shard is refused before its signature counts: a
+    // forged one fails the same way under another key, and is refused only
+    // for its signature under its own.
+    let forged = b.sign(&record(&a, SHARD, 3, Some(NOW + TTL)))?;
+    assert_eq!(
+        check_for(&forged, near(CELL)?[0], &NET, NOW),
+        Err(ProviderError::WrongShard)
+    );
+    assert_eq!(rules.check(&key(&NET, near(CELL)?[0]), &forged, NOW), None);
+    assert_eq!(rules.check(&k, &forged, NOW), None);
     assert_eq!(rules.check(&k, b"junk", NOW), None);
     assert_eq!(rules.check(&k, &first, NOW + TTL + 300), None);
     assert_eq!(
@@ -320,7 +335,6 @@ fn the_rules_store_a_record_only_under_its_shards_key() -> Test {
     );
     // One slot per node, the higher seq wins; other nodes get slots of
     // their own.
-    let b = node(2)?;
     let other = b.sign(&record(&b, SHARD, 1, Some(NOW + TTL)))?;
     let mut store = Store::default();
     assert!(store.put(&rules, k, second.clone(), NOW));
