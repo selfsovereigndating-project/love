@@ -874,22 +874,22 @@ pub fn verify(net: &Network, reg: &Registration, now: Timestamp) -> Result<Docum
 /// # Errors
 /// As [`verify`].
 pub fn entry(net: &Network, reg: &Registration, now: Timestamp) -> Result<Entry, MockError> {
-    let (doc, point) = check(net, reg, now)?;
+    let (doc, issuer) = check(net, reg, now)?;
     Ok(Entry {
         n_doc: reg.n_doc,
         c: reg.c,
         epoch: reg.epoch,
         exp: doc.expiry.timestamp(),
-        issuer: dsc_key_hash(&point),
+        issuer: Some(issuer),
     })
 }
 
-/// [`verify`], also returning the DSC's uncompressed point.
+/// [`verify`], also returning the DSC's key hash.
 fn check(
     net: &Network,
     reg: &Registration,
     now: Timestamp,
-) -> Result<(Document, Vec<u8>), MockError> {
+) -> Result<(Document, Digest), MockError> {
     allows_mock(net)?;
     if reg.hdr.net != net.id {
         return Err(MockError::WrongNetwork);
@@ -899,8 +899,10 @@ fn check(
     }
     let pi = MockReg::decode(&reg.reg.pi.0).map_err(|_| MockError::Encoding)?;
     let dsc = Certificate::from_der(&pi.dsc.0).map_err(|_| MockError::Encoding)?;
-    let point = p256_point(&dsc)
+    // Fails closed: a key without a hash could not be revoked.
+    let (point, issuer) = p256_point(&dsc)
         .filter(|_| chains(net, &dsc))
+        .and_then(|p| dsc_key_hash(&p).map(|h| (p, h)))
         .ok_or(MockError::Chain)?;
     let bound = ecdsa_verify(
         Curve::P256,
@@ -926,5 +928,5 @@ fn check(
     if reg.n_doc != mock_n_doc(&doc, &point) {
         return Err(MockError::NDoc);
     }
-    Ok((doc, point))
+    Ok((doc, issuer))
 }
