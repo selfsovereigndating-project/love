@@ -261,10 +261,18 @@ fn devices_come_and_go_and_the_conversation_goes_on() {
     assert_eq!(b_dev.read(&mut b, &from_phone, &known), b"from the phone");
     assert_eq!(a_dev.read(&mut a, &from_phone, &known), b"from the phone");
 
-    // Alice revokes the phone. Bob must remove it before he writes again.
+    // Alice revokes the phone. Bob must remove it before he writes again,
+    // and hears nothing from it meanwhile: its client, which did not learn
+    // of the revocation, still sends.
+    let before = known;
     alice.revoke(&phone_key);
     let known = kels(&[&alice, &bob]);
     let lost = p.own_leaf_index();
+    let thief = phone.send(&mut p, &before, b"from the thief");
+    assert_eq!(
+        b_dev.receive(&mut b, &thief, &known),
+        Err(GroupError::Stale)
+    );
     assert_eq!(group::stale(&b, &known), [lost]);
     let sent = group::send(&mut b, &b_dev.provider, &b_dev.signer, &known, b"x");
     assert_eq!(sent.err(), Some(GroupError::Stale));
@@ -395,11 +403,31 @@ fn a_self_update_is_checked() {
     };
     let commit = update(&mut a);
     assert_eq!(b_dev.receive(&mut b, &commit, &known), Ok(Received::Commit));
-    // Bob's client has lost Alice's KEL since.
+
+    // Alice's leaf turns into a device of Eve, whom Bob does not know.
+    let eve = Person::new(3).primary();
+    let bundle = a
+        .self_update_with_new_signer(
+            &a_dev.provider,
+            &a_dev.signer,
+            NewSignerBundle {
+                signer: &eve.signer,
+                credential_with_key: eve.credential.clone(),
+            },
+            LeafNodeParameters::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        b_dev.receive(&mut b, bundle.commit(), &known),
+        Err(GroupError::Credential(CredentialError::UnknownMember))
+    );
+
+    // Bob's client has lost Alice's KEL since: it refuses her outright.
+    a.clear_pending_commit(a_dev.provider.storage()).unwrap();
     let commit = update(&mut a);
     assert_eq!(
         b_dev.receive(&mut b, &commit, &kels(&[&bob])),
-        Err(GroupError::Credential(CredentialError::UnknownMember))
+        Err(GroupError::Stale)
     );
 }
 

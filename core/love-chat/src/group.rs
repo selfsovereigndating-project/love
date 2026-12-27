@@ -36,7 +36,8 @@ pub enum GroupError {
     Members,
     /// A commit could not be made, or a message could not be processed.
     Commit,
-    /// The group holds a leaf of a revoked device or a deleted KEL.
+    /// The group holds a leaf of a revoked device or a deleted KEL, or a
+    /// message came from one.
     Stale,
     /// A message could not be sent, or a secret exported.
     Message,
@@ -51,7 +52,7 @@ impl core::fmt::Display for GroupError {
             Self::Credential(e) => write!(f, "could not accept a credential: {e}"),
             Self::Members => f.write_str("could not have more than two people in the group"),
             Self::Commit => f.write_str("could not make or process the commit"),
-            Self::Stale => f.write_str("could not send before removing a revoked device"),
+            Self::Stale => f.write_str("could not send to or accept from a revoked device"),
             Self::Message => f.write_str("could not send the message or export the secret"),
         }
     }
@@ -318,8 +319,11 @@ fn check_commit(
 ///
 /// # Errors
 /// [`GroupError::Commit`] if the message cannot be processed, is a
-/// proposal, or is a commit that breaks LP-52-R8, which is then dropped.
+/// proposal, or is a commit that breaks LP-52-R8, which is then dropped;
+/// [`GroupError::Stale`] if it comes from a leaf whose device was revoked
+/// or whose KEL was deleted (LP-52-R9).
 // spec: LP-52-R8
+// spec: LP-52-R9
 pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     group: &mut MlsGroup,
     provider: &Provider<S>,
@@ -330,6 +334,16 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     let processed = group
         .process_message(provider, message)
         .map_err(|_| GroupError::Commit)?;
+    // The sender's leaf, found by its credential, which names its MLS key
+    // and so one leaf only. Love's provider refuses external commits, so
+    // every sender that gets here is a member.
+    let fresh = group
+        .members()
+        .find(|m| &m.credential == processed.credential())
+        .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok());
+    if !fresh {
+        return Err(GroupError::Stale);
+    }
     match processed.into_content() {
         ProcessedMessageContent::ApplicationMessage(m) => Ok(Received::Application(m.into_bytes())),
         ProcessedMessageContent::StagedCommitMessage(commit) => {
