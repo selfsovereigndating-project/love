@@ -10,7 +10,7 @@ use std::{
 use love_proto::records::{MailboxEnvelope, NodeId, Timestamp};
 
 use crate::{
-    MAX_IDS, REPLICAS,
+    MAX_IDS, MAX_RESPONSE, REPLICAS,
     place::fetch_set,
     wire::{EnvelopeId, Op, Request, Response, Signer, check_envelope, id},
 };
@@ -22,7 +22,17 @@ use crate::{
 pub trait Courier {
     /// Send `request` to `to` and return the encoded response, or `None`
     /// if the anchor could not be reached, reset the stream or timed out.
+    /// A courier SHOULD stop reading past [`MAX_RESPONSE`] bytes
+    /// (LP-51-R8); the client ignores longer responses either way.
     fn send(&self, to: &NodeId, request: &[u8]) -> impl Future<Output = Option<Vec<u8>>>;
+}
+
+/// The response to a request of operation `op`, if there is one, it fits
+/// [`MAX_RESPONSE`] (LP-51-R8) and it decodes (LP-51-R11).
+fn decode(response: Option<Vec<u8>>, op: Op) -> Option<Response> {
+    response
+        .filter(|r| r.len() <= MAX_RESPONSE as usize)
+        .and_then(|r| Response::decode(op, &r).ok())
 }
 
 /// Store `envelope` on the anchors of `ranking`, in order, until
@@ -35,15 +45,17 @@ pub async fn deliver<C: Courier>(
     ranking: &[NodeId],
     envelope: &MailboxEnvelope,
 ) -> Vec<NodeId> {
-    let receipt = Ok(Response::Stored(id(envelope)));
+    let receipt = Some(Response::Stored(id(envelope)));
     let request = Request::Store(envelope.clone()).encode();
     let mut stored = Vec::new();
     for node in ranking {
         if stored.len() == REPLICAS {
             break;
         }
-        let response = courier.send(node, &request).await;
-        if response.is_some_and(|r| Response::decode(Op::Store, &r) == receipt) {
+        if stored.contains(node) {
+            continue;
+        }
+        if decode(courier.send(node, &request).await, Op::Store) == receipt {
             stored.push(*node);
         }
     }
@@ -102,9 +114,7 @@ impl Owner {
                 continue;
             };
             let response = courier.send(node, &Request::Fetch(auth).encode()).await;
-            let Some(Ok(Response::Envelopes(envelopes, more))) =
-                response.map(|r| Response::decode(Op::Fetch, &r))
-            else {
+            let Some(Response::Envelopes(envelopes, more)) = decode(response, Op::Fetch) else {
                 continue;
             };
             batch.more |= more;
@@ -149,9 +159,7 @@ impl Owner {
                 };
                 let request = Request::Ack(auth, chunk.to_vec()).encode();
                 let response = courier.send(node, &request).await;
-                if let Some(Ok(Response::Deleted(n))) =
-                    response.map(|r| Response::decode(Op::Ack, &r))
-                {
+                if let Some(Response::Deleted(n)) = decode(response, Op::Ack) {
                     deleted = deleted.saturating_add(n);
                 }
             }

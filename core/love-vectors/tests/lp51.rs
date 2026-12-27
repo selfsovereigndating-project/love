@@ -399,6 +399,14 @@ fn malformed_inputs_are_invalid() {
             "mailbox.auth",
             json!({"net_hex": net, "now": 1, "auth_hex": "00"}),
         ),
+        (
+            "mailbox.auth",
+            json!({"anchor_hex": d, "now": 1, "auth_hex": "00"}),
+        ),
+        (
+            "mailbox.auth",
+            json!({"net_hex": net, "anchor_hex": d, "now": 1}),
+        ),
         ("mailbox.pad", json!({"message_hex": "00"})),
         ("mailbox.pad", json!({"overhead": 1})),
         ("mailbox.unpad", json!({})),

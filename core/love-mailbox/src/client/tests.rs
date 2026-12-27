@@ -63,6 +63,15 @@ async fn a_sender_walks_down_the_ranking() {
     net.set(ranking[2], Behaviour::Answers(b"junk".to_vec()));
     net.set(ranking[3], Behaviour::Answers(Response::Full.encode()));
     assert_eq!(deliver(&net, &ranking, &e).await, ranking[4..].to_vec());
+    // A ranking that names an anchor twice still gets three anchors.
+    let net = Net::new(&ranking);
+    let twice = [ranking[0], ranking[0], ranking[1], ranking[2]];
+    assert_eq!(deliver(&net, &twice, &e).await, ranking[..3].to_vec());
+    // A receipt longer than a response may be is ignored.
+    let mut long = Response::Stored(id(&e)).encode();
+    long.resize(crate::MAX_RESPONSE as usize + 1, 0);
+    net.set(ranking[3], Behaviour::Answers(long));
+    assert!(deliver(&net, &ranking[3..4], &e).await.is_empty());
     // No anchor at all.
     assert!(deliver(&net, &[], &e).await.is_empty());
     // An anchor the courier does not know.
@@ -219,4 +228,30 @@ async fn an_owner_that_cannot_sign_sends_nothing() {
     let empty = owner.fetch(&net, &broken, &ranking, NOW).await;
     assert_eq!(empty, Batch::default());
     assert!(net.sent.borrow().is_empty());
+}
+
+#[tokio::test]
+async fn a_response_of_exactly_the_limit_is_read() {
+    // spec: LP-51-R8
+    // Near 2^32 an `exp` takes 5 or 9 bytes: 44 + 181 envelopes of 2048
+    // bytes and 22 of 8192 make a response of exactly 655360 bytes.
+    let key = inbox(1);
+    let now = (1 << 32) - 1000;
+    let mut all = Vec::new();
+    for (count, len, exp) in [
+        (44, 2048, now + 500),
+        (181, 2048, now + 1500),
+        (22, 8192, now + 500),
+    ] {
+        for i in 0..count {
+            all.push(envelope(key.address(), exp + i, len, 0));
+        }
+    }
+    let exact = Response::Envelopes(all, false).encode();
+    assert_eq!(exact.len(), crate::MAX_RESPONSE as usize);
+    let ranking = nodes(1);
+    let net = Net::new(&ranking);
+    net.set(ranking[0], Behaviour::Answers(exact));
+    let batch = Owner::new().fetch(&net, &key, &ranking, now).await;
+    assert_eq!(batch.envelopes.len(), 247);
 }
