@@ -21,7 +21,7 @@ pub const BUNDLE: &[u8] = include_bytes!("mainnet-genesis.cbor");
 pub const IS_PLACEHOLDER: bool = true;
 
 /// The pinned mainnet network ID, in lowercase hex.
-pub const ID_HEX: &str = "4c841dda68cbbe5601cc04ab7d8b1a2c215adb819943a06679201ba1f94687ea";
+pub const ID_HEX: &str = "91a923a83ce96595711a173a17fa28bc7e0b945a64acc63b6cd719023b326eb1";
 
 /// The mainnet network ID: BLAKE3 of the genesis inside [`BUNDLE`].
 ///

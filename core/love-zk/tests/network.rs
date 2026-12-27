@@ -377,6 +377,14 @@ fn only_the_compiled_mainnet_genesis_is_mainnet() {
     );
 }
 
+#[test]
+fn the_mainnet_placeholder_anchor_is_no_test_key() {
+    // spec: LP-33-R26
+    let g = mainnet::genesis().unwrap();
+    assert_eq!(g.anchors.keys.len(), 1);
+    assert!((0..=u8::MAX).all(|seed| g.anchors.keys[0] != anchor(seed)));
+}
+
 /// Regenerates the compiled placeholder, only when `LOVE_WRITE_MAINNET` is
 /// set; `only_the_compiled_mainnet_genesis_is_mainnet` then fails until
 /// `mainnet::ID_HEX` is updated, so a stray run cannot go unnoticed.
@@ -404,7 +412,8 @@ fn a_record_from_one_network_fails_on_another() {
 }
 
 /// Writes a fresh placeholder mainnet genesis, signed by a throwaway key that
-/// is dropped at the end of this function.
+/// is dropped at the end of this function, and listing as its only anchor
+/// another throwaway key, so that no known key can finalise roots for it.
 #[cfg(test)]
 fn write_placeholder() {
     let alg = CompositeAlg::MlDsa87P384;
@@ -418,6 +427,14 @@ fn write_placeholder() {
     g.name = "love-mainnet-placeholder".into();
     g.trust_list[0].cert = Bytes(b"placeholder: no CSCA".to_vec());
     g.proving_keys.clear();
+    let anchor_alg = CompositeAlg::MlDsa65P384;
+    let anchor = CompositeSigningKey::new(
+        anchor_alg,
+        MlDsaSigningKey::generate(anchor_alg.level()).unwrap(),
+        SoftwareEcdsa::generate(anchor_alg.curve()).unwrap(),
+    )
+    .unwrap();
+    g.anchors.keys = vec![key(&anchor)];
     let bundle = signed(&g, &[&throwaway]);
     std::fs::write(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mainnet-genesis.cbor"),
