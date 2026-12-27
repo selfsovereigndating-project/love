@@ -43,24 +43,19 @@ impl<W: Wire> Driver<W> {
         answered
     }
 
-    /// Put every server in the routing table, each of which answered this
-    /// node at a direct address, into `book`, each with the time it last
-    /// answered (LP-21-R51). Returns how many it added. The driver does not
+    /// Put every server that answered this node at a direct address into
+    /// `book`, at that address and with the time it last answered, whether
+    /// or not the routing table holds it (LP-21-R51); the book's limits
+    /// decide which stay. Returns how many it added. The driver does not
     /// hold the book: [`Self::join`] calls this, and whoever holds the book
     /// MUST also call it after every other lookup (LP-21-R51).
     pub fn learn(&self, book: &mut AddressBook) -> usize {
-        let contacts = {
-            let dht = self.dht();
-            dht.table().closest(&dht.table().own(), usize::MAX)
-        };
-        let answered: Vec<(Entry, u64)> = {
-            let mut at = super::lock(&self.answered_at);
-            at.retain(|node, _| contacts.iter().any(|c| c.node == *node));
-            contacts
-                .iter()
-                .filter_map(|c| Entry::from_contact(c, book.devnet()).zip(at.get(&c.node).copied()))
-                .collect()
-        };
+        let mut answered: Vec<(Entry, u64)> = super::lock(&self.answered_at)
+            .values()
+            .filter_map(|(c, seen)| Some((Entry::from_contact(c, book.devnet())?, *seen)))
+            .collect();
+        // Oldest first, so that each later answer may replace it.
+        answered.sort_by_key(|(_, seen)| *seen);
         let asn = |ip| self.asn.asn(ip);
         answered
             .into_iter()

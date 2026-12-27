@@ -83,10 +83,11 @@ pub struct Driver<W> {
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// When each bucket was last looked up in, in seconds since 1970.
     looked_up: Mutex<Vec<u64>>,
-    /// When each server last answered at a direct address, for the
-    /// address book (LP-21-R51); pruned to the routing table.
-    answered_at: Mutex<std::collections::HashMap<NodeId, u64>>,
-    /// Most entries in `answered_at` before it is pruned.
+    /// Each server that answered at a direct address, at that address,
+    /// and when it last did, for the address book (LP-21-R51), whether or
+    /// not the routing table holds it.
+    answered_at: Mutex<std::collections::HashMap<NodeId, (Contact, u64)>>,
+    /// How many of the latest answers `answered_at` keeps when pruned.
     pub(crate) max_answered: usize,
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
@@ -281,31 +282,28 @@ impl<W: Wire> Driver<W> {
         let response = Response::decode(op, &answer.response).or(Err(Error::Binding))?;
         if let Some(from) = answer.from {
             self.admit(contact, from).await;
-            self.answered(contact.node);
+            self.answered(contact, from);
         }
         Ok(response)
     }
 
-    /// Note that `node` has just answered at a direct address. The record
-    /// keeps only nodes in the routing table once it grows past
-    /// `max_answered` ([`MAX_ANSWERED`] unless a test sets it) and twice
-    /// the table's size.
-    fn answered(&self, node: NodeId) {
+    /// Note that `contact` has just answered at the direct address `from`.
+    /// Past twice `max_answered` entries ([`MAX_ANSWERED`] unless a test
+    /// sets it), the record keeps the `max_answered` latest, so pruning
+    /// runs once per as many answers as it keeps.
+    fn answered(&self, contact: &Contact, from: SocketAddr) {
         let now = (self.clock)();
-        let mut at = lock(&self.answered_at);
-        at.insert(node, now);
-        let dht = self.dht();
-        // Past twice the table's size, so that pruning, linear in both,
-        // runs at most once per as many answers as it removes.
-        if at.len() > self.max_answered.max(2 * dht.table().len()) {
-            let own = dht.table().own();
-            let table: std::collections::HashSet<NodeId> = dht
-                .table()
-                .closest(&own, usize::MAX)
-                .iter()
-                .map(|c| c.node)
-                .collect();
-            at.retain(|n, _| table.contains(n));
+        let at = Contact {
+            addrs: vec![from],
+            ..contact.clone()
+        };
+        let mut record = lock(&self.answered_at);
+        record.insert(contact.node, (at, now));
+        if record.len() > 2 * self.max_answered {
+            let mut latest: Vec<_> = record.drain().collect();
+            latest.sort_unstable_by(|(_, (_, a)), (_, (_, b))| b.cmp(a));
+            latest.truncate(self.max_answered);
+            record.extend(latest);
         }
     }
 
@@ -320,11 +318,8 @@ impl<W: Wire> Driver<W> {
             return;
         };
         let ping = self.wire.send(&oldest, &Request::Ping.encode()).await;
-        let (alive, direct) = ping.map_or((false, false), |a| {
-            (
-                Response::decode(Op::Ping, &a.response).is_ok(),
-                a.from.is_some(),
-            )
+        let (alive, direct) = ping.map_or((false, None), |a| {
+            (Response::decode(Op::Ping, &a.response).is_ok(), a.from)
         });
         let mut dht = self.dht();
         if alive {
@@ -332,8 +327,8 @@ impl<W: Wire> Driver<W> {
             admit(&mut dht, &oldest, oldest.addrs[0]);
             drop(dht);
             // Only an answer at a direct address counts for the book.
-            if direct {
-                self.answered(oldest.node);
+            if let Some(at) = direct {
+                self.answered(&oldest, at);
             }
         } else {
             dht.table_mut().remove(&oldest.node);
