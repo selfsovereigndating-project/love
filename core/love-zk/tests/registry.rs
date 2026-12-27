@@ -170,6 +170,7 @@ fn small_trees_have_fixed_roots() {
     assert_eq!(t.root(), EMPTY);
     assert_eq!(EMPTY, [0; 32]);
     t.insert(d(1), d(2));
+    assert!(!t.is_empty());
     assert_eq!(t.root(), leaf_hash(&d(1), &d(2)));
     let mut tagged = b"love/v1/registry-leaf".to_vec();
     tagged.extend_from_slice(&d(1));

@@ -119,8 +119,9 @@ impl Tree {
         let all = self.sorted();
         let mut leaves = all.as_slice();
         let mut siblings = Vec::new();
-        let mut depth = 0;
-        while let [_, _, ..] = leaves {
+        // Distinct keys part before their last bit, so this ends by then.
+        for depth in 0..KEY_BITS {
+            let [_, _, ..] = leaves else { break };
             let (left, right) = leaves.split_at(split(leaves, depth));
             let (on_path, off_path) = if bit(key, depth) {
                 (right, left)
@@ -129,7 +130,6 @@ impl Tree {
             };
             siblings.push(subtree(off_path, depth + 1));
             leaves = on_path;
-            depth += 1;
         }
         let end = leaves
             .first()
