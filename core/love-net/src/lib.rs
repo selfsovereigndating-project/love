@@ -37,7 +37,7 @@ pub use iroh_base::{EndpointId, SecretKey};
 use love_crypto::sig::{ClassicalSigner, CompositeAlg, CompositePublicKey, CompositeSigningKey};
 pub use love_proto::transport::Network;
 use love_proto::{
-    Value, cose,
+    Record, Value, cose,
     records::{CompositeKey, NetworkId, NodeId},
     schema::{Bytes, FromValue, ToValue},
 };
@@ -261,6 +261,34 @@ impl<C: ClassicalSigner> Node<C> {
     #[must_use]
     pub fn id(&self) -> NodeId {
         love_proto::dht::node_id(&composite_key(&self.signing.public_key()))
+    }
+
+    /// The ID of this node's network (LP-33).
+    #[must_use]
+    pub const fn net(&self) -> &NetworkId {
+        &self.net
+    }
+
+    /// This node's key in the form records carry it, a `composite-key`
+    /// (LP-30); its digest is [`Node::id`].
+    #[must_use]
+    pub fn key(&self) -> CompositeKey {
+        composite_key(&self.signing.public_key())
+    }
+
+    /// `record` signed with the node key for this node's network, as
+    /// LP-10-R10 describes: how a node signs the records it publishes about
+    /// itself, such as shard provider records (LP-40 §3).
+    ///
+    /// # Errors
+    /// [`cose::CoseError::WrongType`] for a record type named like the
+    /// transport binding (LP-20-R4), which only the binding signs, or as
+    /// [`cose::sign`].
+    pub fn sign<R: Record>(&self, record: &R) -> Result<Vec<u8>, cose::CoseError> {
+        if R::NAME == TYPE {
+            return Err(cose::CoseError::WrongType);
+        }
+        cose::sign(&self.signing, &self.net, record)
     }
 
     /// The ID of protocol `name`, major version `major`, on this node's

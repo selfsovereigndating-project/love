@@ -3,7 +3,7 @@
 use love_proto::{
     Record,
     lifetime::{self, Expiry, LifetimeError, MAX_SKEW, Replace},
-    records::{CardStub, EndpointRecord, RotationEvent, Tombstone},
+    records::{CardStub, EndpointRecord, RotationEvent, ShardProvider, Tombstone},
 };
 
 const NOW: u64 = 1_800_000_000;
@@ -17,6 +17,10 @@ fn types_that_must_expire() {
     );
     assert_eq!(
         lifetime::expiry(EndpointRecord::NAME),
+        Expiry::Required(3600)
+    );
+    assert_eq!(
+        lifetime::expiry(ShardProvider::NAME),
         Expiry::Required(3600)
     );
     assert_eq!(

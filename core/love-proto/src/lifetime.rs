@@ -18,6 +18,9 @@ pub const CARD_STUB_MAX: u64 = 7 * 24 * 3600;
 /// Endpoint records expire at most 1 hour ahead (LP-21).
 pub const ENDPOINT_RECORD_MAX: u64 = 3600;
 
+/// Shard provider records expire at most 1 hour ahead (LP-40).
+pub const SHARD_PROVIDER_MAX: u64 = 3600;
+
 /// The expiry rule of a record type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expiry {
@@ -34,6 +37,7 @@ pub fn expiry(name: &str) -> Expiry {
     match name {
         "card-stub" => Expiry::Required(CARD_STUB_MAX),
         "endpoint-record" => Expiry::Required(ENDPOINT_RECORD_MAX),
+        "shard-provider" => Expiry::Required(SHARD_PROVIDER_MAX),
         "tombstone" => Expiry::Required(CARD_STUB_MAX + TOMBSTONE_MARGIN),
         _ => Expiry::Optional,
     }
