@@ -124,8 +124,10 @@ fn import(provider: &Provider<MemoryStorage>, input: &Value) -> Result<(), Strin
         "private_init_key": {"vec": bytes(input.get("init_key_hex"))?},
         "private_encryption_key": {"key": {"vec": bytes(input.get("leaf_key_hex"))?}},
     }));
-    // A validated package always hashes and stores; no test reaches these
-    // errors, so they are not split out.
+    // These cannot fail on this input: a validated package always hashes,
+    // an in-memory store always takes it, and the bundle's serde layout is
+    // pinned by `openmls_keeps_the_bundle_layout_the_import_uses`. How the
+    // coverage gate should count such library errors is #436.
     bundle
         .map_err(invalid)
         .and_then(|b| {

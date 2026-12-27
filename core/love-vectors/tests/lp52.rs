@@ -441,3 +441,30 @@ fn malformed_welcome_inputs() {
         Err("join".to_owned())
     );
 }
+
+/// `mls.welcome` rebuilds a joiner's `KeyPackageBundle` through serde, in
+/// the layout `OpenMLS` gives it. A bundle `OpenMLS` makes itself must keep
+/// that layout, or the import breaks; this pins it.
+#[test]
+fn openmls_keeps_the_bundle_layout_the_import_uses() {
+    use love_chat::{provider::Provider, suite::SUITE};
+    use openmls::prelude::{BasicCredential, CredentialWithKey, KeyPackage};
+
+    let provider = Provider::new(openmls_memory_storage::MemoryStorage::default());
+    let signer = MlsSigner::generate().unwrap();
+    let credential = CredentialWithKey {
+        credential: BasicCredential::new(b"layout".to_vec()).into(),
+        signature_key: signer.public_key().into(),
+    };
+    let bundle = KeyPackage::builder()
+        .build(SUITE, &provider, &signer, credential)
+        .unwrap();
+    let v = serde_json::to_value(&bundle).unwrap();
+    let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        ["key_package", "private_encryption_key", "private_init_key"]
+    );
+    assert!(v["private_init_key"]["vec"].is_array());
+    assert!(v["private_encryption_key"]["key"]["vec"].is_array());
+}
