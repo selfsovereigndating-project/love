@@ -121,9 +121,10 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             tokio::select! {
                 incoming = self.wire.incoming(), if served.len() < self.max_served => match incoming {
                     Ok(incoming) => {
-                        let prefix = direct(&incoming.remote_addr().into()).and_then(|at| prefix_of(at.ip()));
+                        let first = direct(&incoming.remote_addr().into());
+                        let prefix = first.and_then(|at| prefix_of(at.ip()));
                         if let Some(slot) = self.slot(prefix) {
-                            served.push(self.serve_connection(incoming, prefix, slot));
+                            served.push(self.serve_connection(incoming, first, prefix, slot));
                         } else {
                             incoming.refuse();
                         }
@@ -142,15 +143,16 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
     async fn serve_connection(
         &self,
         incoming: iroh::endpoint::Incoming,
+        first: Option<SocketAddr>,
         prefix: Option<Prefix>,
         slot: Slot<'_>,
     ) {
         let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
         };
-        // Evidence of reachability, if it came over a direct path
-        // (LP-21-R64).
-        self.inbound(observed(&conn));
+        // Evidence of reachability, if it arrived over a direct path, and
+        // not a path found later (LP-21-R64).
+        self.inbound(first, observed(&conn));
         let contact = Contact {
             node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
             ep: *peer.endpoint.as_bytes(),
@@ -173,6 +175,8 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             })
             .await,
         );
+        // Path validation may have sent to the peer until now.
+        self.wrote(observed(&conn));
         conn.close(VarInt::from_u32(0), b"");
         drop(slot);
         if answered && self.check_back(contact.node, prefix) {

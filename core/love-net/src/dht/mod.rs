@@ -91,6 +91,11 @@ impl Dht {
         self.mode = mode;
     }
 
+    /// Hold at most `bytes` of values in the store (LP-21-R68).
+    pub fn set_storage(&mut self, bytes: u64) {
+        self.store.set_max_bytes(bytes);
+    }
+
     /// The routing table.
     #[must_use]
     pub const fn table(&self) -> &Table {

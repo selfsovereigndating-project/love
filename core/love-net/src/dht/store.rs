@@ -59,11 +59,12 @@ struct Item {
 const MAX_STORED: usize = 16_384;
 
 /// Values by key, at most [`MAX_VALUES`] per key, one per slot, and at most
-/// a cap over all keys.
+/// a cap over all keys, in values and in bytes.
 #[derive(Clone, Debug)]
 pub struct Store {
     keys: HashMap<Id, Vec<Item>>,
     cap: usize,
+    max_bytes: u64,
 }
 
 impl Default for Store {
@@ -79,7 +80,14 @@ impl Store {
         Self {
             keys: HashMap::new(),
             cap,
+            max_bytes: u64::MAX,
         }
+    }
+
+    /// Hold at most `bytes` of values: the operator's storage cap
+    /// (LP-21-R68). Values already held stay, even above it.
+    pub const fn set_max_bytes(&mut self, bytes: u64) {
+        self.max_bytes = bytes;
     }
 
     /// Store `value` under `key` if `rules` accept it (LP-21-R18,
@@ -91,13 +99,21 @@ impl Store {
         if a.expires <= now || a.expires - now > MAX_TTL {
             return false;
         }
-        // Drop expired values under every key before the cap can refuse a
-        // value (LP-21-R19). Below the cap, expired values left in the count
-        // cannot make it full.
-        if self.len() >= self.cap {
+        // Drop expired values under every key before a cap can refuse a
+        // value (LP-21-R19). Below the caps, expired values left in the
+        // count cannot make it full.
+        let size = u64::try_from(value.len()).unwrap_or(u64::MAX);
+        if self.len() >= self.cap || self.bytes().saturating_add(size) > self.max_bytes {
             self.expire(now);
         }
         let total = self.len();
+        let held = self.bytes();
+        let max_bytes = self.max_bytes;
+        // Whether the value fits in place of `freed` bytes (LP-21-R68).
+        let fits = |freed: usize| {
+            let freed = u64::try_from(freed).unwrap_or(u64::MAX);
+            held.saturating_sub(freed).saturating_add(size) <= max_bytes
+        };
         let items = self.keys.entry(key).or_default();
         items.retain(|i| i.expires > now);
         let full = items.len() == MAX_VALUES || total >= self.cap;
@@ -108,11 +124,11 @@ impl Store {
             value,
         };
         let stored = match items.iter_mut().find(|i| i.slot == a.slot) {
-            Some(old) if a.seq > old.seq => {
+            Some(old) if a.seq > old.seq && fits(old.value.len()) => {
                 *old = item;
                 true
             }
-            None if !full => {
+            None if !full && fits(0) => {
                 items.push(item);
                 true
             }
@@ -149,6 +165,16 @@ impl Store {
     #[must_use]
     pub fn len(&self) -> usize {
         self.keys.values().map(Vec::len).sum()
+    }
+
+    /// The bytes of the values held.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.keys
+            .values()
+            .flatten()
+            .map(|i| u64::try_from(i.value.len()).unwrap_or(u64::MAX))
+            .sum()
     }
 
     /// Whether the store holds no value.

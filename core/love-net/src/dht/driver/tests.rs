@@ -1064,9 +1064,13 @@ impl Wire for Down {
 // spec: LP-21-R63, LP-21-R64
 #[tokio::test]
 async fn requests_and_connections_feed_the_evidence() {
-    let a = server(1);
+    let (a, b) = (server(1), server(2));
+    let moved = SocketAddr::from(([61, 2, 1, 1], 7000));
     let mut net = Net::default();
     net.honest(&a, Mode::Server, Some(a.addrs[0]));
+    // b answers from another address than the one asked: path validation
+    // sent packets there too.
+    net.honest(&b, Mode::Server, Some(moved));
     let time = Arc::new(AtomicU64::new(NOW));
     let d = Driver::new(
         net,
@@ -1079,8 +1083,11 @@ async fn requests_and_connections_feed_the_evidence() {
     assert_eq!(d.last_exchange(), None);
     assert!(d.request(&a, &Request::Ping).await.is_ok());
     assert_eq!(d.last_exchange(), Some(NOW));
-    // The server it asked cannot vouch for it; others can.
+    // The servers it asked cannot vouch for it, at either address; others
+    // can.
     assert!(!d.accepted(a.addrs[0].ip(), true));
+    assert!(d.request(&b, &Request::Ping).await.is_ok());
+    assert!(!d.accepted(moved.ip(), true));
     assert!(!d.accepted(IpAddr::from([198, 51, 100, 1]), false));
     assert!(d.accepted(IpAddr::from([198, 51, 100, 1]), true));
     d.sent(IpAddr::from([203, 0, 113, 1]));
@@ -1090,18 +1097,33 @@ async fn requests_and_connections_feed_the_evidence() {
     assert!(d.accepted(IpAddr::from([192, 0, 2, 1]), true));
     assert!(d.accepted(IpAddr::from([100, 0, 0, 1]), true));
     assert!(d.reachable());
-    // A connection is an exchange too, and the latest one counts.
+    // A connection is an exchange too, and the latest one counts, even
+    // after a clock that jumped ahead is set back.
     time.store(NOW + 50, Ordering::Relaxed);
     d.accepted(IpAddr::from([10, 0, 0, 1]), true);
     assert_eq!(d.last_exchange(), Some(NOW + 50));
     time.store(NOW + 10, Ordering::Relaxed);
     d.accepted(IpAddr::from([10, 0, 0, 1]), true);
-    assert_eq!(d.last_exchange(), Some(NOW + 50));
-    // An inbound connection over a relay is an exchange, not evidence.
+    assert_eq!(d.last_exchange(), Some(NOW + 10));
+    // An inbound connection over a relay is an exchange, not evidence,
+    // even once it moves to a direct path: this node's own packets may
+    // have opened that path. Later connections from there do not count
+    // either.
     time.store(NOW + 60, Ordering::Relaxed);
-    assert!(!d.inbound(None));
+    let punched = SocketAddr::from(([100, 2, 0, 1], 7000));
+    assert!(!d.inbound(None, None));
+    assert!(!d.inbound(None, Some(punched)));
     assert_eq!(d.last_exchange(), Some(NOW + 60));
-    assert!(d.inbound(Some(SocketAddr::from(([100, 1, 0, 1], 7000)))));
+    assert!(!d.inbound(Some(punched), Some(punched)));
+    // A connection that arrived directly counts once; the node answers it.
+    let direct = SocketAddr::from(([100, 1, 0, 1], 7000));
+    assert!(d.inbound(Some(direct), Some(punched)));
+    assert!(!d.accepted(direct.ip(), true));
+    // What it wrote to while serving a connection counts as sent.
+    let served = SocketAddr::from(([100, 3, 0, 1], 7000));
+    d.wrote(None);
+    d.wrote(Some(served));
+    assert!(!d.accepted(served.ip(), true));
     // Exempt addresses count on a devnet only; switching forgets.
     assert!(!d.accepted(IpAddr::from([127, 0, 0, 1]), true));
     d.set_devnet(true);
@@ -1122,6 +1144,48 @@ async fn requests_and_connections_feed_the_evidence() {
     };
     assert_eq!(down.request(&nowhere, &Request::Ping).await, Err(Error::Io));
     assert_eq!(down.last_exchange(), None);
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_apply_before_a_put_is_stored() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let put = Request::Put([7; 32], vec![1]).encode();
+    let big = 1 << 30;
+    // A value above the storage cap is refused.
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: big,
+        monthly: big,
+    }));
+    assert_eq!(d.answer(&put), Some(Response::Stored(false).encode()));
+    // A request the rate refuses is not handled at all.
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: 0,
+        monthly: big,
+    }));
+    assert_eq!(d.answer(&put), None);
+    // Nothing was stored: the same value is new.
+    d.set_caps(None);
+    assert_eq!(d.answer(&put), Some(Response::Stored(true).encode()));
+    // A response the month cannot hold is withheld.
+    let ping = Request::Ping.encode();
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: big,
+        monthly: u64::try_from(ping.len()).unwrap(),
+    }));
+    assert_eq!(d.answer(&ping), None);
+    assert_eq!(d.used(), Some((u64::try_from(ping.len()).unwrap(), 0)));
 }
 
 // spec: LP-21-R68

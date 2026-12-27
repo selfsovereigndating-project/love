@@ -426,6 +426,34 @@ fn expired_values_under_other_keys_free_the_cap() {
     assert_eq!(s.len(), 1);
 }
 
+// spec: LP-21-R68
+#[test]
+fn store_holds_values_within_its_storage_cap() {
+    let mut s = Store::default();
+    s.set_max_bytes(30);
+    assert!(s.put(&TestRules, [1; 32], value(1, 0, NOW + 10), NOW));
+    assert!(s.put(&TestRules, [2; 32], value(1, 0, NOW + 20), NOW));
+    assert_eq!(s.bytes(), 20);
+    // A value that just fits leaves expired ones in the count.
+    assert!(s.put(&TestRules, [3; 32], value(1, 0, NOW + 20), NOW + 10));
+    assert_eq!(s.len(), 3);
+    // Full: a new value is refused and nothing accepted is evicted, but an
+    // expired one frees its bytes.
+    assert!(!s.put(&TestRules, [4; 32], value(1, 0, NOW + 20), NOW + 5));
+    assert_eq!(s.len(), 3);
+    assert!(s.put(&TestRules, [4; 32], value(1, 0, NOW + 20), NOW + 10));
+    assert_eq!((s.len(), s.bytes()), (3, 30));
+    // A replacement of the same size fits; a longer one does not.
+    assert!(s.put(&TestRules, [4; 32], value(1, 1, NOW + 20), NOW + 10));
+    let mut long = value(1, 2, NOW + 20);
+    long.push(0);
+    assert!(!s.put(&TestRules, [4; 32], long, NOW + 10));
+    // A lower cap keeps what is held and refuses even a replacement.
+    s.set_max_bytes(5);
+    assert!(!s.put(&TestRules, [4; 32], value(1, 3, NOW + 20), NOW + 10));
+    assert_eq!(s.len(), 3);
+}
+
 // ------------------------------------------------------------ requests
 
 fn ask(dht: &mut Dht, request: &Request) -> Option<Response> {

@@ -163,15 +163,42 @@ impl Health {
         }
     }
 
+    /// Note an exchange at `now`. The latest one counts, so that a clock
+    /// set back after a jump ahead counts as up again at once.
     fn exchanged(&self, now: u64) {
-        self.exchanged.fetch_max(now, Ordering::Relaxed);
+        self.exchanged.store(now, Ordering::Relaxed);
     }
 
-    /// Note an authenticated connection accepted at `now`, from `at` over
-    /// a direct path or, for `None`, over a relay.
-    fn inbound(&self, at: Option<SocketAddr>, asn: &dyn AsnTable, now: u64) -> bool {
+    /// Note that this node wrote to the direct address `at`, if any.
+    fn wrote(&self, at: Option<SocketAddr>, now: u64) {
+        if let Some(at) = at {
+            lock(&self.reach).sent(at.ip(), now);
+        }
+    }
+
+    /// Note the direct address a request was answered from, if it was.
+    fn replied(&self, answer: &Result<Answer, Error>, now: u64) {
+        self.wrote(answer.as_ref().ok().and_then(|a| a.from), now);
+    }
+
+    /// Note an authenticated connection accepted at `now` that arrived
+    /// from `first`, over a direct path or, for `None`, over a relay, and
+    /// that now runs on the direct path `path`, if any. Only the path it
+    /// arrived on counts as evidence: a path found later may have been
+    /// opened by this node's own packets. The node answers on both.
+    fn inbound(
+        &self,
+        first: Option<SocketAddr>,
+        path: Option<SocketAddr>,
+        asn: &dyn AsnTable,
+        now: u64,
+    ) -> bool {
         self.exchanged(now);
-        at.is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now))
+        let counted = first
+            .is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now));
+        self.wrote(first, now);
+        self.wrote(path, now);
+        counted
     }
 
     fn last_exchange(&self) -> Option<u64> {
@@ -193,17 +220,31 @@ impl Health {
         }
     }
 
-    /// Count an answer of `response` to `request`, and give it back if the
-    /// caps allow it.
-    fn answer(&self, request: &[u8], response: Vec<u8>, now: u64) -> Option<Vec<u8>> {
-        let bytes = request.len().saturating_add(response.len());
+    /// Count `bytes` of DHT traffic; whether the caps allow them.
+    fn counted(&self, bytes: usize, now: u64) -> bool {
         self.charge(
             Service::Other,
             u64::try_from(bytes).unwrap_or(u64::MAX),
             now,
         )
-        .ok()
-        .map(|()| response)
+        .is_ok()
+    }
+
+    /// Answer `request` from `dht` if the caps allow it: the request is
+    /// counted before it can change the store, the response before it is
+    /// given back.
+    fn answer(
+        &self,
+        dht: &Mutex<Dht>,
+        rules: &dyn Rules,
+        request: &[u8],
+        now: u64,
+    ) -> Option<Vec<u8>> {
+        if !self.counted(request.len(), now) {
+            return None;
+        }
+        let response = lock(dht).handle(request, rules, now)?;
+        self.counted(response.len(), now).then_some(response)
     }
 
     fn full(&self, now: u64) -> bool {
@@ -393,10 +434,17 @@ impl<W: Wire> Driver<W> {
         lock(&self.health.reach).accepted(ip, direct, asn, now)
     }
 
-    /// Note an authenticated connection accepted from `at` over a direct
-    /// path or, for `None`, over a relay (LP-21-R63, R64).
-    pub(crate) fn inbound(&self, at: Option<SocketAddr>) -> bool {
-        self.health.inbound(at, &*self.asn, (self.clock)())
+    /// Note an authenticated connection accepted that arrived from `first`
+    /// over a direct path or, for `None`, over a relay, and now runs on
+    /// the direct path `path`, if any (LP-21-R63, R64).
+    pub(crate) fn inbound(&self, first: Option<SocketAddr>, path: Option<SocketAddr>) -> bool {
+        self.health.inbound(first, path, &*self.asn, (self.clock)())
+    }
+
+    /// Note that this node wrote to the direct address `at`, if any
+    /// (LP-21-R64).
+    pub(crate) fn wrote(&self, at: Option<SocketAddr>) {
+        self.health.wrote(at, (self.clock)());
     }
 
     /// Whether this node is directly reachable now (LP-21-R64).
@@ -420,8 +468,11 @@ impl<W: Wire> Driver<W> {
     }
 
     /// Set the operator's caps, or `None` to count nothing (LP-21-R68).
-    /// Traffic already counted this month stays counted.
+    /// Traffic already counted this month stays counted, and records
+    /// already stored stay stored.
     pub fn set_caps(&self, caps: Option<Caps>) {
+        self.dht()
+            .set_storage(caps.map_or(u64::MAX, |caps| caps.storage));
         self.health.set_caps(caps, (self.clock)());
     }
 
@@ -452,9 +503,8 @@ impl<W: Wire> Driver<W> {
     /// `None` when this node must not answer (LP-21-R9, LP-21-R17) or its
     /// caps refuse the traffic (LP-21-R68).
     pub fn answer(&self, request: &[u8]) -> Option<Vec<u8>> {
-        let now = (self.clock)();
-        let response = self.dht().handle(request, &*self.rules, now)?;
-        self.health.answer(request, response, now)
+        self.health
+            .answer(&self.dht, &*self.rules, request, (self.clock)())
     }
 
     /// Send `request` to `contact` and return its valid response
@@ -472,7 +522,10 @@ impl<W: Wire> Driver<W> {
     /// (LP-21-R64).
     async fn send(&self, contact: &Contact, request: &[u8]) -> Result<Answer, Error> {
         self.health.sent_to(contact, (self.clock)());
-        self.wire.send(contact, request).await
+        let answer = self.wire.send(contact, request).await;
+        // Path validation may have sent to the address it answered from.
+        self.health.replied(&answer, (self.clock)());
+        answer
     }
 
     async fn ask(&self, contact: &Contact, request: &[u8], op: Op) -> Result<Response, Error> {
