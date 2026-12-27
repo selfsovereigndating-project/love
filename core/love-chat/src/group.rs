@@ -249,7 +249,10 @@ fn stage<S: StorageProvider<CURRENT_VERSION>>(
         .build();
     let staged = StagedWelcome::new_from_welcome(provider, &config, welcome, None)
         .map_err(|_| GroupError::Join)?;
-    if !allowed(staged.group_context().extensions()) {
+    // A group that has already moved, or holds a `love-moved` that does
+    // not decode, is no group to join (LP-52-R11).
+    let extensions = staged.group_context().extensions();
+    if !allowed(extensions) || extensions.unknown(MOVED).is_some() {
         return Err(GroupError::Moved);
     }
     let members: Vec<Leaf> = staged.members().collect();
@@ -430,13 +433,17 @@ pub struct Moved {
     pub group: MlsGroup,
     /// The Welcome to the new group, for those devices.
     pub welcome: MlsMessageOut,
-    /// The commit that marks the old group as moved, for its members.
+    /// The commit that marks the old group as moved, for its members, and
+    /// staged in it until [`confirm`].
     pub commit: MlsMessageOut,
 }
 
 /// Moves the conversation of `old` to a new group (LP-52-R12): creates it
 /// with `credential`, adds the devices of `packages`, which must be of the
-/// old group's people, and commits `love-moved` in `old`.
+/// old group's people, and stages a commit of `love-moved` in `old`. Send
+/// the commit, and [`confirm`] it once the delivery service has accepted
+/// it; until then `old` has not moved, so two moves at once cannot split
+/// the conversation.
 ///
 /// # Errors
 /// [`GroupError::Moved`] if `old` has moved already; [`GroupError::Members`]
@@ -463,32 +470,62 @@ pub fn relocate<S: StorageProvider<CURRENT_VERSION>>(
         return Err(GroupError::Members);
     }
     // `create` checks the credential again, which `people` has just done.
-    let (mut group, welcome) =
-        create(provider, signer, credential, announced, kels).and_then(|mut group| {
-            add(&mut group, provider, signer, packages, kels).map(|(_, welcome)| (group, welcome))
-        })?;
+    create(provider, signer, credential, announced, kels).and_then(|mut group| {
+        let made = add(&mut group, provider, signer, packages, kels).and_then(|(_, welcome)| {
+            propose_move(old, provider, signer, &group).map(|c| (welcome, c))
+        });
+        match made {
+            Ok((welcome, commit)) => Ok(Moved {
+                group,
+                welcome,
+                commit,
+            }),
+            // The old group will not move: drop the new one, which nobody
+            // can join, and say so if that fails too.
+            Err(e) => group
+                .delete(openmls_traits::OpenMlsProvider::storage(provider))
+                .map_or(Err(GroupError::Commit), |()| Err(e)),
+        }
+    })
+}
+
+/// Stages, in `old`, the commit that points it at `new`, unmerged until
+/// [`confirm`].
+fn propose_move<S: StorageProvider<CURRENT_VERSION>>(
+    old: &mut MlsGroup,
+    provider: &Provider<S>,
+    signer: &MlsSigner,
+    new: &MlsGroup,
+) -> Result<MlsMessageOut, GroupError> {
     let record = GroupMove {
-        group: love_proto::schema::Bytes(group.group_id().as_slice().to_vec()),
-        suite: u64::from(u16::from(group.ciphersuite())),
+        group: love_proto::schema::Bytes(new.group_id().as_slice().to_vec()),
+        suite: u64::from(u16::from(new.ciphersuite())),
     };
     let extension = Extension::Unknown(MOVED, UnknownExtension(record.encode()));
-    let committed = Extensions::from_vec(vec![required(), extension])
+    Extensions::from_vec(vec![required(), extension])
         .ok()
         .and_then(|e| {
             old.update_group_context_extensions(provider, e, signer)
                 .ok()
         })
-        .and_then(|(commit, _, _)| old.merge_pending_commit(provider).ok().map(|()| commit));
-    if let Some(commit) = committed {
-        return Ok(Moved {
-            group,
-            welcome,
-            commit,
-        });
-    }
-    // The old group did not move: drop the new one, which nobody can join.
-    let _ = group.delete(openmls_traits::OpenMlsProvider::storage(provider));
-    Err(GroupError::Commit)
+        .map(|(commit, _, _)| commit)
+        .ok_or(GroupError::Commit)
+}
+
+/// Merges the move [`relocate`] staged in `old`, once the delivery service
+/// has accepted its commit (LP-52-R12). If another member's commit came
+/// first, [`receive`] it instead, which drops this move, and [`follow`]
+/// that member's move if it is one; then delete [`Moved::group`].
+///
+/// # Errors
+/// [`GroupError::Commit`] if the commit cannot be merged.
+// spec: LP-52-R12
+pub fn confirm<S: StorageProvider<CURRENT_VERSION>>(
+    old: &mut MlsGroup,
+    provider: &Provider<S>,
+) -> Result<(), GroupError> {
+    old.merge_pending_commit(provider)
+        .or(Err(GroupError::Commit))
 }
 
 /// Joins the new group of the moved conversation `old`, once the Welcome

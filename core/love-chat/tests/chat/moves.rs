@@ -149,6 +149,8 @@ fn a_conversation_moves_and_keeps_its_history() {
         group: Bytes(moved.group.group_id().as_slice().to_vec()),
         suite: u64::from(u16::from(moved.group.ciphersuite())),
     };
+    assert_eq!(group::moved(&a.group), None, "not before it is accepted");
+    group::confirm(&mut a.group, &a_dev.provider).unwrap();
     assert_eq!(group::moved(&a.group), Some(target.clone()));
     for chat in [&mut b, &mut p] {
         let got = chat.device.receive(&mut chat.group, &moved.commit, &known);
@@ -258,11 +260,14 @@ fn only_the_old_groups_people_come_along() {
         relocate(&mut a, &stranger, &bobs, &known),
         Some(GroupError::Credential(CredentialError::UnknownMember))
     );
-    // No packages: the new group cannot be filled.
+    // No packages: the new group cannot be filled, and is dropped.
+    let stored = || a_dev.provider.storage().values.read().unwrap().len();
+    let before = stored();
     assert_eq!(
         relocate(&mut a, &a_dev, &[], &known),
         Some(GroupError::Commit)
     );
+    assert_eq!(stored(), before);
     // A group whose own leaf is no Love device.
     let (_, mut foreign) = foreign_group();
     assert_eq!(
@@ -442,4 +447,77 @@ fn a_failed_move_leaves_no_group_behind() {
     assert_eq!(moved.err(), Some(GroupError::Commit));
     assert_eq!(stored(), before);
     assert_eq!(group::moved(&a), None);
+}
+
+/// Alice and Bob move the conversation at the same time. The delivery
+/// service takes Alice's commit first: Bob's client processes it, drops its
+/// own move and follows Alice's, so the conversation stays whole.
+// spec: LP-52-R12
+// spec: LP-52-R14
+#[test]
+fn two_moves_at_once_do_not_split_the_conversation() {
+    let (alice, bob) = (Person::new(1), Person::new(2));
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let mut a = a_dev.create(&known);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev], &known);
+    let mut b = b_dev.join(&welcome, &known);
+    let relocate = |old: &mut MlsGroup, device: &Device, other: &Device| {
+        group::relocate(
+            old,
+            &device.provider,
+            &device.signer,
+            device.credential.clone(),
+            announced(),
+            &[other.key_package()],
+            &known,
+        )
+        .unwrap()
+    };
+    let from_alice = relocate(&mut a, &a_dev, &b_dev);
+    let mut from_bob = relocate(&mut b, &b_dev, &a_dev);
+
+    group::confirm(&mut a, &a_dev.provider).unwrap();
+    assert_eq!(
+        b_dev.receive(&mut b, &from_alice.commit, &known),
+        Ok(Received::Commit)
+    );
+    assert_eq!(group::moved(&a), group::moved(&b));
+    assert!(a_dev.receive(&mut a, &from_bob.commit, &known).is_err());
+    from_bob.group.delete(b_dev.provider.storage()).unwrap();
+
+    let mut b_new = group::follow(
+        &b,
+        &b_dev.provider,
+        welcome_of(&from_alice.welcome),
+        announced(),
+        &known,
+    )
+    .unwrap();
+    let mut a_new = from_alice.group;
+    let hi = b_dev.send(&mut b_new, &known, b"one conversation");
+    assert_eq!(a_dev.read(&mut a_new, &hi, &known), b"one conversation");
+}
+
+/// A Welcome to a group that has moved, or whose `love-moved` does not
+/// decode, is refused (LP-52-R11).
+// spec: LP-52-R11
+#[test]
+fn a_welcome_to_a_moved_group_is_refused() {
+    let (alice, bob) = (Person::new(1), Person::new(2));
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let target = GroupMove {
+        group: Bytes(vec![7; 16]),
+        suite: u64::from(u16::from(love_chat::suite::SUITE)),
+    };
+    for data in [target.encode(), vec![0xff]] {
+        let mut a = a_dev.create(&known);
+        set_extension(&a_dev, &mut a, love_moved(data));
+        let (_, welcome, _) = a
+            .add_members(&a_dev.provider, &a_dev.signer, &[b_dev.key_package()])
+            .unwrap();
+        let joined = group::join(&b_dev.provider, welcome_of(&welcome), announced(), &known);
+        assert_eq!(joined.err(), Some(GroupError::Moved));
+    }
 }
