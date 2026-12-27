@@ -4,7 +4,9 @@
 
 use love_crypto::hash::blake3;
 use love_zk::{
-    registry::{COOLDOWN, Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
+    registry::{
+        COOLDOWN, Entry, MAX_CATCH_UP, MAX_CATCH_UP_PER_DOC, NEVER, Registry, RegistryError,
+    },
     smt::{EMPTY, End, Proof, ProofError, Tree, leaf_hash, node_hash},
 };
 use proptest::prelude::*;
@@ -340,7 +342,9 @@ fn catching_up_takes_only_what_the_final_root_needs() {
         Some(RegistryError::WrongEpoch)
     );
     assert_eq!(r, before);
-    assert_eq!(r.catch_up(&[], 5, &early), Ok(0));
+    // Nor can it catch up to an epoch before the latest sealed one.
+    assert_eq!(r.catch_up(&[], 5, &early), Err(RegistryError::Sealed));
+    assert_eq!(r, before);
     assert_eq!(r.active(&d(1), 10), Some(holder));
     // Only the entries the root needs are taken: not one already held, nor
     // a losing commitment of the same epoch, nor an expired entry, which
@@ -369,7 +373,7 @@ fn catching_up_takes_only_what_the_final_root_needs() {
     assert_eq!(q.active(&d(7), 10), Some(held));
     assert_eq!(q.len(), 1);
     // Two entries that stand in for each other (the same commitment, so
-    // the same leaf) are each not needed alone: the batch is refused.
+    // the same leaf): only one is taken.
     let mut lone = registry(15, &[]);
     let twin = [
         entry(8, 8, 10),
@@ -379,11 +383,10 @@ fn catching_up_takes_only_what_the_final_root_needs() {
         },
     ];
     let twin_root = registry(15, &twin).tree(10).unwrap().root();
-    assert_eq!(
-        lone.catch_up(&twin, 10, &twin_root),
-        Err(RegistryError::RootMismatch)
-    );
-    assert_eq!(lone.catch_up(&twin[..1], 10, &twin_root), Ok(1));
+    assert_eq!(lone.catch_up(&twin, 10, &twin_root), Ok(1));
+    assert_eq!(lone.len(), 1);
+    assert_eq!(lone.sealed(), Some(10));
+    assert_eq!(lone.catch_up(&twin[..1], 10, &twin_root), Ok(0));
     // Batches are bounded.
     let big = (0..=MAX_CATCH_UP)
         .map(|i| Entry {
@@ -398,6 +401,17 @@ fn catching_up_takes_only_what_the_final_root_needs() {
     assert_eq!(
         lone.catch_up(&big[..MAX_CATCH_UP], 10, &twin_root).err(),
         Some(RegistryError::RootMismatch)
+    );
+    let crowded = (0..=MAX_CATCH_UP_PER_DOC)
+        .map(|i| entry(9, u8::try_from(i).unwrap(), 10))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        lone.catch_up(&crowded, 10, &twin_root),
+        Err(RegistryError::Batch)
+    );
+    assert_eq!(
+        lone.catch_up(&crowded[..MAX_CATCH_UP_PER_DOC], 10, &twin_root),
+        Err(RegistryError::RootMismatch)
     );
     assert_eq!(RegistryError::Batch.to_string(), "batch-size");
     other.seal(3);
@@ -679,4 +693,25 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn a_decoy_cannot_make_a_backdated_entry_look_needed() {
+    // spec: LP-31-R29
+    // The holder registered in epoch 10. A peer catching this anchor up to
+    // epoch 5, where the document has no leaf, sends an expired backdated
+    // entry and a decoy that the backdated entry shadows: neither changes
+    // the leaf against this anchor's own entries, so neither is taken.
+    let holder = entry(1, 1, 10);
+    let mut r = registry(3600, &[holder]);
+    let root = r.tree(5).unwrap().root();
+    let backdated = Entry {
+        exp: 1,
+        ..entry(1, 2, 1)
+    };
+    let decoy = entry(1, 3, 4);
+    assert_eq!(r.catch_up(&[backdated, decoy], 5, &root), Ok(0));
+    assert_eq!(r.len(), 1);
+    assert_eq!(r.active(&d(1), 10), Some(holder));
+    assert_eq!(r.sealed(), Some(5));
 }
