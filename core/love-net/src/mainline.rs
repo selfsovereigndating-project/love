@@ -21,6 +21,9 @@ use love_proto::{
 use tokio::{net::UdpSocket, time::Instant};
 use zeroize::Zeroizing;
 
+/// The longest salt BEP 44 allows, in bytes.
+pub const MAX_SALT: usize = 64;
+
 /// Well-known Mainline routers a client starts its lookups from.
 pub const BOOTSTRAP: [&str; 3] = [
     "router.bittorrent.com:6881",
@@ -297,8 +300,12 @@ impl Mainline {
     /// Puts `item` under `salt` (BEP 44 `put`), such as a network's
     /// rendezvous list (LP-21-R55): looks its target, SHA-1 of the key and
     /// the salt, up, then writes it to the closest nodes that handed out a
-    /// token. Returns how many acknowledged it.
+    /// token. Returns how many acknowledged it: none for a salt longer
+    /// than BEP 44's [`MAX_SALT`] bytes, which is not looked up.
     pub async fn put_salted(&mut self, salt: &[u8], item: &Item) -> usize {
+        if salt.len() > MAX_SALT {
+            return 0;
+        }
         let id = self.fresh_id();
         let mut data = item.k.to_vec();
         data.extend_from_slice(salt);

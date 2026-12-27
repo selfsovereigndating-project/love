@@ -104,6 +104,16 @@ async fn the_rendezvous_item_is_put_and_found_on_mainline() {
         .put_salted(&love_proto::bootstrap::salt(&NET), &item)
         .await;
     assert!(stored > 0);
+    // A salt longer than BEP 44 allows is not put, one at the limit is.
+    assert_eq!(crate::mainline::MAX_SALT, 64);
+    assert_eq!(client.put_salted(&[1; 65], &item).await, 0);
+    let mut at_limit = item.clone();
+    at_limit.sig = key().sign(&love_proto::endpoint::mainline::signable(
+        &[1; 64],
+        item.seq,
+        &love_proto::endpoint::mainline::bencode(&item.v),
+    ));
+    assert!(client.put_salted(&[1; 64], &at_limit).await > 0);
     let k = key().public_key();
     let items = client.items(&target(&k, &NET)).await;
     let (list, found) = best_list(&items, &k, &NET, false, NOW).unwrap();
