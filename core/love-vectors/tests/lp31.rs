@@ -13,6 +13,9 @@ const R19: &[&str] = &["LP-31-R19"];
 const R20: &[&str] = &["LP-31-R20"];
 const R21: &[&str] = &["LP-31-R21"];
 const R22: &[&str] = &["LP-31-R22"];
+const R23: &[&str] = &["LP-31-R23"];
+const R24: &[&str] = &["LP-31-R24"];
+const R25: &[&str] = &["LP-31-R25"];
 
 /// The 90-day cooldown in seconds.
 const COOLDOWN: u64 = 7_776_000;
@@ -413,26 +416,177 @@ fn forged_vectors() -> Vec<Value> {
     .collect()
 }
 
-#[test]
-fn every_lp31_vector_passes() {
-    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22
-    let mut all = root_vectors();
-    all.extend(proof_vectors());
-    let file = json!({"format": "love-vector/1", "lp": 31, "vectors": all});
+/// An entry with issuer `i`.
+#[cfg(test)]
+fn with_issuer(mut entry: Value, i: u8) -> Value {
+    entry["issuer_hex"] = json!(d(i));
+    entry
+}
+
+#[cfg(test)]
+fn revoked(mut input: Value, list: &[(u8, u64)]) -> Value {
+    input["revoked"] = json!(
+        list.iter()
+            .map(|(i, epoch)| json!({"issuer_hex": d(*i), "epoch": epoch}))
+            .collect::<Vec<_>>()
+    );
+    input
+}
+
+#[cfg(test)]
+fn issuer_vectors() -> Vec<Value> {
+    let entries = [
+        with_issuer(e(1, 1, 0), 50),
+        with_issuer(e(2, 2, 0), 50),
+        with_issuer(e(3, 3, 0), 51),
+        e(4, 4, 0),
+    ];
+    let point = love_zk::synthetic::test_csca_key().unwrap();
+    let point = love_crypto::sig::ClassicalSigner::public_key(&point);
+    let mut vs = vec![
+        vector(
+            "dsc-key-hash",
+            "The key hash of the test CSCA's P-256 key",
+            R23,
+            "dsc.key-hash",
+            &json!({"point_hex": hex::encode(&point)}),
+        ),
+        vector(
+            "revoke-none",
+            "Four entries, three issuers and one without",
+            R24,
+            "registry.root",
+            &input(15, 6, &entries),
+        ),
+        vector(
+            "revoke-before",
+            "Revoked from epoch 6: epoch 5 keeps every entry",
+            R24,
+            "registry.root",
+            &revoked(input(15, 5, &entries), &[(50, 6)]),
+        ),
+        vector(
+            "revoke-from",
+            "Revoked from epoch 6: exactly the issuer's two entries leave",
+            R24,
+            "registry.root",
+            &revoked(input(15, 6, &entries), &[(50, 6)]),
+        ),
+        vector(
+            "revoke-from-alone",
+            "The two remaining entries, for comparison",
+            R24,
+            "registry.root",
+            &input(15, 6, &entries[2..]),
+        ),
+        vector(
+            "revoke-twice",
+            "Two records of one revocation: the earlier epoch binds",
+            R24,
+            "registry.root",
+            &revoked(input(15, 5, &entries), &[(50, 9), (50, 5)]),
+        ),
+        vector(
+            "revoke-holds-cooldown",
+            "A revoked registration still blocks a replacement",
+            R24,
+            "registry.root",
+            &revoked(
+                input(
+                    15,
+                    6,
+                    &[with_issuer(e(1, 1, 0), 50), with_issuer(e(1, 9, 3), 52)],
+                ),
+                &[(50, 6)],
+            ),
+        ),
+        vector(
+            "revoke-epoch-range",
+            "A revocation for an epoch whose start overflows",
+            R24,
+            "registry.root",
+            &revoked(input(15, 6, &entries), &[(50, u64::MAX / 15 + 1)]),
+        ),
+    ];
+    vs.extend(first_epoch_vectors());
+    vs
+}
+
+#[cfg(test)]
+fn first_epoch_vectors() -> Vec<Value> {
+    let mut vs = Vec::new();
+    for (id, description, len, effective, logged) in [
+        (
+            "first-epoch-boundary",
+            "Logged an epoch before a boundary, effective on it",
+            15,
+            120,
+            105,
+        ),
+        (
+            "first-epoch-logged-late",
+            "Logged a second late: the next epoch",
+            15,
+            120,
+            106,
+        ),
+        (
+            "first-epoch-effective-late",
+            "Effective a second after a boundary: the next epoch",
+            15,
+            121,
+            90,
+        ),
+        (
+            "first-epoch-hour",
+            "Hourly epochs, logged and effective at an hour",
+            3600,
+            7200,
+            7200,
+        ),
+        (
+            "first-epoch-range",
+            "No epoch starts late enough",
+            16,
+            u64::MAX,
+            0,
+        ),
+    ] {
+        vs.push(vector(
+            id,
+            description,
+            R25,
+            "registry.first-epoch",
+            &json!({"epoch_len": len, "effective": effective, "logged": logged}),
+        ));
+    }
+    vs
+}
+
+/// Writes `vectors` to `name` under `LOVE_WRITE_VECTORS` and checks the
+/// file holds exactly what the inputs give today.
+#[cfg(test)]
+fn pin(name: &str, vectors: &[Value]) {
+    let file = json!({"format": "love-vector/1", "lp": 31, "vectors": vectors});
     let mut text = serde_json::to_string_pretty(&file).unwrap();
     text.push('\n');
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         std::fs::create_dir_all(dir()).unwrap();
-        std::fs::write(dir().join("registry.json"), &text).unwrap();
+        std::fs::write(dir().join(name), &text).unwrap();
     }
-    // The file holds exactly what the inputs give today.
-    assert_eq!(
-        std::fs::read_to_string(dir().join("registry.json")).unwrap(),
-        text
-    );
+    assert_eq!(std::fs::read_to_string(dir().join(name)).unwrap(), text);
+}
+
+#[test]
+fn every_lp31_vector_passes() {
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25
+    let mut all = root_vectors();
+    all.extend(proof_vectors());
+    pin("registry.json", &all);
+    pin("issuer.json", &issuer_vectors());
     let (vectors, problems) = load_dir(&dir());
     assert!(problems.is_empty(), "{problems:?}");
-    assert!(vectors.len() >= 40);
+    assert!(vectors.len() >= 60);
     let reg = Registry::reference();
     for v in &vectors {
         assert_eq!(run_vector(&reg, v), Verdict::Passed, "{}", v.id);
@@ -462,6 +616,21 @@ fn malformed_inputs_are_invalid() {
         v["entries"][0][field] = value;
         bad_roots.push(v);
     }
+    for revoked in [json!({}), json!([{"epoch": 1}]), json!([{"issuer_hex": z}])] {
+        let mut v = ok_root.clone();
+        v["revoked"] = revoked;
+        bad_roots.push(v);
+    }
+    let mut v = ok_root.clone();
+    v["entries"][0]["issuer_hex"] = json!("00");
+    bad_roots.push(v);
+    let mut v = ok_root.clone();
+    v["revoked"] = json!([{"issuer_hex": z, "epoch": 0}]);
+    v["entries"][0]["issuer_hex"] = json!(z);
+    assert_eq!(
+        r.get("registry.root").unwrap()(&v).unwrap()["count"],
+        json!(0)
+    );
     for v in &bad_roots {
         assert_eq!(
             r.get("registry.root").unwrap()(v),
@@ -509,5 +678,30 @@ fn malformed_inputs_are_invalid() {
             Err("invalid-input".to_owned()),
             "{v}"
         );
+    }
+}
+
+#[test]
+fn malformed_issuer_inputs_are_invalid() {
+    let r = registry();
+    let first = r.get("registry.first-epoch").unwrap();
+    let ok = json!({"epoch_len": 15, "effective": 0, "logged": 0});
+    assert_eq!(first(&ok), Ok(json!({"epoch": 1})));
+    for field in ["epoch_len", "effective", "logged"] {
+        let mut v = ok.clone();
+        v.as_object_mut().unwrap().remove(field);
+        assert_eq!(first(&v), Err("invalid-input".to_owned()));
+    }
+    let mut v = ok.clone();
+    v["epoch_len"] = json!(0);
+    assert_eq!(first(&v), Err("epoch-length".to_owned()));
+    let hash = r.get("dsc.key-hash").unwrap();
+    for bad in [
+        json!({}),
+        json!({"point_hex": 4}),
+        json!({"point_hex": "zz"}),
+        json!({"point_hex": "04"}),
+    ] {
+        assert_eq!(hash(&bad), Err("invalid-input".to_owned()), "{bad}");
     }
 }

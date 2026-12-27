@@ -33,7 +33,10 @@ use love_proto::{
 };
 use x509_cert::Certificate;
 
-use crate::network::{Kind, Network};
+use crate::{
+    network::{Kind, Network},
+    registry::Entry,
+};
 
 /// The public seed of the test CSCA's key (LP-33-R23).
 pub const TEST_CSCA_SEED: &[u8] = b"love/testnet/csca/v1";
@@ -761,6 +764,7 @@ fn p256_point(cert: &Certificate) -> Option<Vec<u8>> {
         .filter(|p| *p == PRIME256V1)
         .filter(|_| spki.algorithm.oid == EC_PUBLIC_KEY)
         .map(|_| spki.subject_public_key.raw_bytes().to_vec())
+        .filter(|point| point.len() == 65 && point[0] == 4)
 }
 
 /// Whether `cert`'s ECDSA P-256 SHA-256 signature verifies under `point`.
@@ -831,12 +835,61 @@ fn check_sod(sod: &[u8], point: &[u8]) -> Option<Vec<u8>> {
         .map(|h| h.hash.as_bytes().to_vec())
 }
 
+/// The content octets of the DER encoding of P-256's OID, 1.2.840.10045.3.1.7.
+const P256_OID: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+
+/// The key hash of a P-256 document signer key, given as its uncompressed
+/// point (LP-31-R12, R23; LP-33-R3): BLAKE3 of `love/v1/dsc-key` and the
+/// canonical key encoding, type 1, then the curve's OID, x and y, each
+/// prefixed by its length as a 4-byte big-endian integer. `None` if `point`
+/// is not a 65-byte uncompressed point.
+#[must_use]
+pub fn dsc_key_hash(point: &[u8]) -> Option<Digest> {
+    let (x, y) = point
+        .strip_prefix(&[4])
+        .filter(|xy| xy.len() == 64)?
+        .split_at(32);
+    let mut enc = b"love/v1/dsc-key".to_vec();
+    enc.push(1);
+    for (len, part) in [(8u32, &P256_OID[..]), (32, x), (32, y)] {
+        enc.extend_from_slice(&len.to_be_bytes());
+        enc.extend_from_slice(part);
+    }
+    Some(blake3(&enc))
+}
+
 /// Verifies a mock registration on `net` at time `now` (LP-31-R13 to R16)
 /// and returns the document it proves.
 ///
 /// # Errors
 /// As [`MockError`], in the order listed there.
 pub fn verify(net: &Network, reg: &Registration, now: Timestamp) -> Result<Document, MockError> {
+    check(net, reg, now).map(|(doc, _)| doc)
+}
+
+/// Verifies a mock registration as [`verify`] does and returns the registry
+/// entry it makes: its document's expiry and its DSC's key hash as issuer
+/// (LP-31-R19, R23).
+///
+/// # Errors
+/// As [`verify`].
+pub fn entry(net: &Network, reg: &Registration, now: Timestamp) -> Result<Entry, MockError> {
+    let (doc, point) = check(net, reg, now)?;
+    Ok(Entry {
+        n_doc: reg.n_doc,
+        c: reg.c,
+        epoch: reg.epoch,
+        exp: doc.expiry.timestamp(),
+        issuer: dsc_key_hash(&point),
+    })
+}
+
+/// [`verify`], also returning the DSC's uncompressed point.
+fn check(
+    net: &Network,
+    reg: &Registration,
+    now: Timestamp,
+) -> Result<(Document, Vec<u8>), MockError> {
     allows_mock(net)?;
     if reg.hdr.net != net.id {
         return Err(MockError::WrongNetwork);
@@ -873,5 +926,5 @@ pub fn verify(net: &Network, reg: &Registration, now: Timestamp) -> Result<Docum
     if reg.n_doc != mock_n_doc(&doc, &point) {
         return Err(MockError::NDoc);
     }
-    Ok(doc)
+    Ok((doc, point))
 }

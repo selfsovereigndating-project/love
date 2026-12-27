@@ -34,6 +34,9 @@ pub struct Entry {
     pub epoch: u64,
     /// When the document expires, as the proof showed, or [`NEVER`].
     pub exp: Timestamp,
+    /// The key hash of the document signer (LP-33-R3), if the registration
+    /// discloses it (LP-31-R23).
+    pub issuer: Option<Digest>,
 }
 
 /// Why a registry operation was refused.
@@ -65,14 +68,15 @@ impl core::fmt::Display for RegistryError {
 impl std::error::Error for RegistryError {}
 
 /// A registration as the registry orders them for one document nullifier:
-/// by epoch, then commitment, then expiry (LP-31-R19).
-type Version = (u64, Digest, Timestamp);
+/// by epoch, then commitment, then expiry, then issuer (LP-31-R19).
+type Version = (u64, Digest, Timestamp, Option<Digest>);
 
 /// The registry state of one anchor (LP-31 §3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Registry {
     epoch_len: u64,
     entries: BTreeMap<Digest, BTreeSet<Version>>,
+    revoked: BTreeMap<Digest, u64>,
 }
 
 impl Registry {
@@ -88,6 +92,7 @@ impl Registry {
         Ok(Self {
             epoch_len,
             entries: BTreeMap::new(),
+            revoked: BTreeMap::new(),
         })
     }
 
@@ -120,7 +125,7 @@ impl Registry {
             .entries
             .entry(e.n_doc)
             .or_default()
-            .insert((e.epoch, e.c, e.exp)))
+            .insert((e.epoch, e.c, e.exp, e.issuer)))
     }
 
     /// The number of registrations held, active or not.
@@ -142,11 +147,12 @@ impl Registry {
         self.entries
             .get(n_doc)
             .and_then(|versions| self.walk(versions, epoch))
-            .map(|&(epoch, c, exp)| Entry {
+            .map(|&(epoch, c, exp, issuer)| Entry {
                 n_doc: *n_doc,
                 c,
                 epoch,
                 exp,
+                issuer,
             })
     }
 
@@ -165,17 +171,59 @@ impl Registry {
             })
     }
 
+    /// Records that the document signer with key hash `issuer` is revoked
+    /// from `epoch` on (LP-31-R24). Revocations never lapse; merging keeps
+    /// the earliest epoch recorded for a key.
+    ///
+    /// # Errors
+    /// [`RegistryError::EpochRange`] if `epoch` has no start time.
+    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
+        self.start(epoch)?;
+        let from = self.revoked.entry(issuer).or_insert(epoch);
+        *from = (*from).min(epoch);
+        Ok(())
+    }
+
+    /// The first epoch whose reference state is a trust-list state that
+    /// takes effect at `effective` and was logged at `logged` (LP-31-R9,
+    /// R25): the first that starts no earlier than `effective` and at least
+    /// one epoch length after `logged`.
+    ///
+    /// # Errors
+    /// [`RegistryError::EpochRange`] if that epoch has no start time.
+    pub fn first_epoch(
+        &self,
+        effective: Timestamp,
+        logged: Timestamp,
+    ) -> Result<u64, RegistryError> {
+        let t = logged
+            .checked_add(self.epoch_len)
+            .ok_or(RegistryError::EpochRange)?
+            .max(effective);
+        let k = t.div_ceil(self.epoch_len);
+        self.start(k).map(|_| k)
+    }
+
     /// The tree of `epoch`: for every document nullifier, the commitment of
     /// its active registration, unless its document expired at or before
-    /// the epoch's start (LP-31-R20, R21).
+    /// the epoch's start or its issuer is revoked from that epoch or an
+    /// earlier one (LP-31-R20, R21, R24).
     ///
     /// # Errors
     /// [`RegistryError::EpochRange`] if `epoch` has no start time.
     pub fn tree(&self, epoch: u64) -> Result<Tree, RegistryError> {
         let start = self.start(epoch)?;
+        let revoked = |issuer: &Option<Digest>| {
+            issuer
+                .and_then(|i| self.revoked.get(&i))
+                .is_some_and(|&from| from <= epoch)
+        };
         let mut tree = Tree::new();
         for (n_doc, versions) in &self.entries {
-            if let Some(&(_, c, _)) = self.walk(versions, epoch).filter(|v| v.2 > start) {
+            if let Some(&(_, c, _, _)) = self
+                .walk(versions, epoch)
+                .filter(|v| v.2 > start && !revoked(&v.3))
+            {
                 tree.insert(*n_doc, c);
             }
         }

@@ -21,6 +21,7 @@ fn entry(n_doc: u8, c: u8, epoch: u64) -> Entry {
         c: d(c),
         epoch,
         exp: NEVER,
+        issuer: None,
     }
 }
 
@@ -180,6 +181,63 @@ fn expired_documents_leave_the_tree_but_hold_the_cooldown() {
     assert_eq!(leaves(&r, 3), vec![(d(1), d(1)), (d(2), d(2))]);
     assert_eq!(leaves(&r, 4), vec![(d(2), d(2))]);
     assert_eq!(r.active(&d(1), 4), Some(at_start));
+}
+
+#[test]
+fn a_revoked_issuer_leaves_the_tree_from_its_epoch_on() {
+    // spec: LP-31-R24
+    let issuer = |e: Entry, i: u8| Entry {
+        issuer: Some(d(i)),
+        ..e
+    };
+    let a = issuer(entry(1, 1, 0), 50);
+    let b = issuer(entry(2, 2, 0), 51);
+    let other = entry(3, 3, 0);
+    let mut r = registry(15, &[a, b, other]);
+    r.revoke(d(50), 6).unwrap();
+    // A later record of the same revocation keeps the earlier epoch; an
+    // earlier one moves it forward.
+    r.revoke(d(50), 9).unwrap();
+    assert_eq!(leaves(&r, 5).len(), 3);
+    assert_eq!(leaves(&r, 6), {
+        let mut l = vec![(d(2), d(2)), (d(3), d(3))];
+        l.sort_unstable();
+        l
+    });
+    r.revoke(d(50), 4).unwrap();
+    assert_eq!(leaves(&r, 4).len(), 2);
+    assert_eq!(leaves(&r, 3).len(), 3);
+    // A revoked registration stays active and still holds the cooldown.
+    r.insert(issuer(entry(1, 4, 5), 52)).unwrap();
+    assert_eq!(r.active(&d(1), 6), Some(a));
+    assert_eq!(leaves(&r, 6).len(), 2);
+    assert_eq!(
+        r.revoke(d(50), u64::MAX / 15 + 1),
+        Err(RegistryError::EpochRange)
+    );
+}
+
+#[test]
+fn a_state_binds_from_the_first_epoch_it_can_be_reference_for() {
+    // spec: LP-31-R25
+    let r = Registry::new(15).unwrap();
+    // Logged and effective at 100: the epoch must start at 115 or later.
+    assert_eq!(r.first_epoch(100, 100), Ok(8));
+    assert_eq!(r.first_epoch(105, 90), Ok(7));
+    assert_eq!(r.first_epoch(120, 90), Ok(8));
+    assert_eq!(r.first_epoch(121, 90), Ok(9));
+    assert_eq!(r.first_epoch(0, 0), Ok(1));
+    assert_eq!(
+        r.first_epoch(0, u64::MAX - 14),
+        Err(RegistryError::EpochRange)
+    );
+    // 2^64 − 1 is a multiple of 15, but not of 16.
+    assert_eq!(r.first_epoch(u64::MAX, 0), Ok(u64::MAX / 15));
+    let r16 = Registry::new(16).unwrap();
+    assert_eq!(r16.first_epoch(u64::MAX, 0), Err(RegistryError::EpochRange));
+    let r = Registry::new(3600).unwrap();
+    assert_eq!(r.first_epoch(7200, 3600), Ok(2));
+    assert_eq!(r.first_epoch(7200, 3601), Ok(3));
 }
 
 #[test]
@@ -369,6 +427,7 @@ fn arb_entries() -> impl Strategy<Value = Vec<Entry>> {
                 c: d(c),
                 epoch: epoch * (COOLDOWN / 30 / 2),
                 exp: exp.map_or(NEVER, |e| e * 100_000),
+                issuer: (n % 3 != 0).then(|| d(200 + n % 3)),
             })
             .collect()
     })
