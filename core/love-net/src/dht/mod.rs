@@ -79,6 +79,23 @@ impl Dht {
         }
     }
 
+    /// Whether the node answers requests (LP-21-R17).
+    #[must_use]
+    pub const fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// Switch between client and server mode, as the node's role changes
+    /// (LP-21-R67). The routing table and the store stay.
+    pub const fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+    }
+
+    /// Hold at most `bytes` of values in the store (LP-21-R68).
+    pub fn set_storage(&mut self, bytes: u64) {
+        self.store.set_max_bytes(bytes);
+    }
+
     /// The routing table.
     #[must_use]
     pub const fn table(&self) -> &Table {

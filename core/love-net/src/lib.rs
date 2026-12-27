@@ -1,9 +1,11 @@
 //! LP-20 transport, the LP-21 DHT engine ([`dht`]), endpoint records
 //! ([`endpoint`]), their copies on the Mainline DHT (`mainline`, native
-//! only) and the bootstrap sources beyond the genesis ([`bootstrap`]). Only a completed TLS
-//! handshake followed by a verified composite binding yields a connection to
-//! application code (ADR-0009).
+//! only), the bootstrap sources beyond the genesis ([`bootstrap`]) and the
+//! anchor role ([`anchor`]). Only a completed TLS handshake followed by a
+//! verified composite binding yields a connection to application code
+//! (ADR-0009).
 
+pub mod anchor;
 pub mod bootstrap;
 #[cfg(target_arch = "wasm32")]
 mod browser;

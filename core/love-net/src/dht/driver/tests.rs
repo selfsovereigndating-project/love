@@ -10,7 +10,10 @@ use std::{
     },
 };
 
-use love_proto::dht::{Contact, Id, K, Prefix, Request, Response, bucket};
+use love_proto::{
+    anchor::{Caps, Service},
+    dht::{Contact, Id, K, Prefix, Request, Response, bucket},
+};
 
 use super::*;
 use crate::dht::{Accepted, Mode, NoAsn, NoRules, Rules};
@@ -30,6 +33,8 @@ enum Server {
 struct Net {
     servers: HashMap<(Id, SocketAddr), Server>,
     asked: Mutex<Vec<Id>>,
+    /// Other addresses the wire learned, by endpoint key.
+    known: HashMap<[u8; 32], Vec<SocketAddr>>,
 }
 
 /// Rules that store any value in one slot per key, for an hour.
@@ -62,6 +67,10 @@ impl Wire for Net {
             }),
             None => Err(Error::Tls),
         }
+    }
+
+    async fn known(&self, ep: &[u8; 32]) -> Vec<SocketAddr> {
+        self.known.get(ep).cloned().unwrap_or_default()
     }
 }
 
@@ -133,7 +142,7 @@ fn driver(net: Net, mode: Mode) -> Driver<Net> {
     )
 }
 
-// spec: LP-21-R4
+// spec: LP-21-R4, LP-21-R73
 #[tokio::test]
 async fn only_a_direct_valid_answer_admits_a_server() {
     let (direct, relayed, garbage, gone) = (server(1), server(2), server(3), server(4));
@@ -157,7 +166,7 @@ async fn only_a_direct_valid_answer_admits_a_server() {
     assert!(!d.is_empty());
 }
 
-// spec: LP-21-R4
+// spec: LP-21-R4, LP-21-R73
 #[tokio::test]
 async fn the_answering_address_is_the_one_admitted() {
     let s = server(1);
@@ -1034,4 +1043,313 @@ async fn seeds_and_the_rendezvous_list_wait_for_fewer_than_three_answers()
     let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
     assert_eq!((joined.answered, none.1, joined.list), (1, 1, None));
     Ok(())
+}
+
+// spec: LP-21-R17, LP-21-R67
+#[test]
+fn mode_switches_with_the_role() {
+    let d = driver(Net::default(), Mode::Client);
+    let ping = Request::Ping.encode();
+    assert_eq!(d.mode(), Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+    d.set_mode(Mode::Server);
+    assert_eq!(d.mode(), Mode::Server);
+    assert_eq!(d.answer(&ping), Some(Response::Pong.encode()));
+    d.set_mode(Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+}
+
+/// A wire on which every request fails.
+struct Down;
+
+impl Wire for Down {
+    async fn send(&self, _: &Contact, _: &[u8]) -> Result<Answer, Error> {
+        Err(Error::Io)
+    }
+}
+
+/// A wire whose requests fail once it is opened.
+#[derive(Default)]
+struct Gate(tokio::sync::Notify);
+
+impl Wire for Gate {
+    async fn send(&self, _: &Contact, _: &[u8]) -> Result<Answer, Error> {
+        self.0.notified().await;
+        Err(Error::Io)
+    }
+}
+
+// spec: LP-21-R64
+#[tokio::test]
+async fn a_request_in_flight_talks_to_its_endpoint() {
+    use futures_util::FutureExt;
+    let d = Driver::new(
+        Gate::default(),
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        Box::new(|| NOW),
+    );
+    let s = server(1);
+    let request = d.request(&s, &Request::Ping);
+    tokio::pin!(request);
+    assert_eq!((&mut request).now_or_never(), None);
+    assert!(lock(&d.health.talking).contains_key(&s.ep));
+    d.wire.0.notify_one();
+    assert_eq!(request.await, Err(Error::Io));
+    assert!(lock(&d.health.talking).is_empty());
+}
+
+/// The endpoint key of a peer that connects.
+const PEER: [u8; 32] = [0x55; 32];
+
+// spec: LP-21-R63, LP-21-R64
+#[tokio::test]
+async fn requests_and_connections_feed_the_evidence() {
+    let (a, b) = (server(1), server(2));
+    let moved = SocketAddr::from(([61, 2, 1, 1], 7000));
+    let mut net = Net::default();
+    net.honest(&a, Mode::Server, Some(a.addrs[0]));
+    // b answers from another address than the one asked: path validation
+    // sent packets there too.
+    net.honest(&b, Mode::Server, Some(moved));
+    // The wire learned other addresses of b, and of a server that never
+    // answers, and may have sent to all of them.
+    let (learned, unanswered) = (
+        SocketAddr::from(([61, 3, 1, 1], 7000)),
+        SocketAddr::from(([61, 4, 1, 1], 7000)),
+    );
+    let gone = server(9);
+    net.known.insert(b.ep, vec![learned]);
+    net.known.insert(gone.ep, vec![unanswered]);
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        net,
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    assert_eq!(d.last_exchange(), None);
+    assert!(d.request(&a, &Request::Ping).await.is_ok());
+    assert_eq!(d.last_exchange(), Some(NOW));
+    // The servers it asked cannot vouch for it, at either address; others
+    // can.
+    assert!(!d.accepted(a.addrs[0].ip(), true));
+    assert!(d.request(&b, &Request::Ping).await.is_ok());
+    assert!(!d.accepted(moved.ip(), true));
+    assert!(!d.accepted(learned.ip(), true));
+    assert_eq!(d.request(&gone, &Request::Ping).await, Err(Error::Tls));
+    assert!(!d.accepted(unanswered.ip(), true));
+    assert!(!d.accepted(IpAddr::from([198, 51, 100, 1]), false));
+    assert!(d.accepted(IpAddr::from([198, 51, 100, 1]), true));
+    d.sent(IpAddr::from([203, 0, 113, 1]));
+    assert!(!d.accepted(IpAddr::from([203, 0, 113, 1]), true));
+    assert_eq!(d.sources(), 1);
+    assert!(!d.reachable());
+    assert!(d.accepted(IpAddr::from([192, 0, 2, 1]), true));
+    assert!(d.accepted(IpAddr::from([100, 0, 0, 1]), true));
+    assert!(d.reachable());
+    // A connection is an exchange too, and the latest one counts, even
+    // after a clock that jumped ahead is set back.
+    time.store(NOW + 50, Ordering::Relaxed);
+    d.accepted(IpAddr::from([10, 0, 0, 1]), true);
+    assert_eq!(d.last_exchange(), Some(NOW + 50));
+    time.store(NOW + 10, Ordering::Relaxed);
+    d.accepted(IpAddr::from([10, 0, 0, 1]), true);
+    assert_eq!(d.last_exchange(), Some(NOW + 10));
+    // An inbound connection over a relay is an exchange, not evidence,
+    // even once it moves to a direct path: this node's own packets may
+    // have opened that path. Later connections from there do not count
+    // either.
+    time.store(NOW + 60, Ordering::Relaxed);
+    let punched = SocketAddr::from(([100, 2, 0, 1], 7000));
+    assert!(!d.inbound(&PEER, None, None));
+    assert!(!d.inbound(&PEER, None, Some(punched)));
+    assert_eq!(d.last_exchange(), Some(NOW + 60));
+    assert!(!d.inbound(&PEER, Some(punched), Some(punched)));
+    // A connection that arrived directly counts once; the node answers it.
+    let direct = SocketAddr::from(([100, 1, 0, 1], 7000));
+    assert!(d.inbound(&PEER, Some(direct), Some(punched)));
+    assert!(!d.accepted(direct.ip(), true));
+    // A connection from an endpoint this node talks to is no evidence,
+    // until every request to it and connection from it has ended: path
+    // validation may be writing to its addresses meanwhile.
+    let (busy, again) = (
+        SocketAddr::from(([100, 4, 0, 1], 7000)),
+        SocketAddr::from(([100, 5, 0, 1], 7000)),
+    );
+    let (first, second) = (d.talk(PEER), d.talk(PEER));
+    assert!(!d.inbound(&PEER, Some(busy), None));
+    assert!(!d.accepted(busy.ip(), true));
+    drop(first);
+    assert!(!d.inbound(&PEER, Some(again), None));
+    drop(second);
+    assert!(lock(&d.health.talking).is_empty());
+    let later = SocketAddr::from(([100, 6, 0, 1], 7000));
+    assert!(d.inbound(&PEER, Some(later), None));
+    // What it wrote to while serving a connection counts as sent.
+    let served = SocketAddr::from(([100, 3, 0, 1], 7000));
+    d.wrote(None);
+    d.wrote(Some(served));
+    assert!(!d.accepted(served.ip(), true));
+    // Exempt addresses count on a devnet only; switching forgets.
+    assert!(!d.accepted(IpAddr::from([127, 0, 0, 1]), true));
+    d.set_devnet(true);
+    assert_eq!(d.sources(), 0);
+    assert!(d.accepted(IpAddr::from([127, 0, 0, 1]), true));
+    // A failed request with no address still sends nothing anywhere.
+    let down = Driver::new(
+        Down,
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let nowhere = Contact {
+        addrs: vec![],
+        ..server(2)
+    };
+    assert_eq!(down.request(&nowhere, &Request::Ping).await, Err(Error::Io));
+    assert_eq!(down.last_exchange(), None);
+    // A request that got no answer was still sent to the address asked.
+    let silent = server(3);
+    assert_eq!(down.request(&silent, &Request::Ping).await, Err(Error::Io));
+    assert!(!down.accepted(silent.addrs[0].ip(), true));
+    assert!(down.accepted(IpAddr::from([198, 51, 100, 1]), true));
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_apply_before_a_put_is_stored() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let put = Request::Put([7; 32], vec![1]).encode();
+    let big = 1 << 30;
+    // A value above the storage cap is refused.
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: big,
+        monthly: big,
+    }));
+    assert_eq!(d.answer(&put), Some(Response::Stored(false).encode()));
+    // A request the rate refuses is not handled at all.
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: 0,
+        monthly: big,
+    }));
+    assert_eq!(d.answer(&put), None);
+    // Nothing was stored: the same value is new.
+    d.set_caps(None);
+    assert_eq!(d.answer(&put), Some(Response::Stored(true).encode()));
+    // A response the month cannot hold is withheld.
+    let ping = Request::Ping.encode();
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: big,
+        monthly: u64::try_from(ping.len()).unwrap(),
+    }));
+    assert_eq!(d.answer(&ping), None);
+    assert_eq!(
+        d.used().map(|u| u.total()),
+        Some(u64::try_from(ping.len()).unwrap())
+    );
+    // In client mode the node serves nobody: nothing is counted.
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: big,
+        monthly: big,
+    }));
+    d.set_mode(Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+    assert_eq!(
+        d.used().map(|u| u.total()),
+        Some(u64::try_from(ping.len()).unwrap())
+    );
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_resume_the_month_counted() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let caps = Caps {
+        storage: 0,
+        rate: 1 << 30,
+        monthly: 100,
+    };
+    // A restart keeps a full month full, and the storage cap applies.
+    let month = love_proto::anchor::month_start(NOW);
+    d.resume_caps(caps, Usage::resume(month, 100, 40, NOW));
+    assert!(d.full());
+    assert_eq!(d.used(), Some(Usage::resume(month, 100, 40, NOW)));
+    let put = Request::Put([7; 32], vec![1]).encode();
+    d.resume_caps(
+        Caps {
+            monthly: 1 << 30,
+            ..caps
+        },
+        Usage::new(NOW),
+    );
+    assert_eq!(d.answer(&put), Some(Response::Stored(false).encode()));
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_bound_what_the_server_answers() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let ping = Request::Ping.encode();
+    let size = u64::try_from(ping.len() + Response::Pong.encode().len()).unwrap();
+    assert_eq!(d.used(), None);
+    assert!(!d.full());
+    assert_eq!(d.charge(Service::Relay, u64::MAX), Ok(()));
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: size,
+        monthly: 3 * size,
+    }));
+    let used = |d: &Driver<Net>| d.used().map(|u| (u.total(), u.relayed()));
+    assert_eq!(used(&d), Some((0, 0)));
+    assert!(d.answer(&ping).is_some());
+    // The rate allows one answer every second, over ten.
+    assert_eq!(used(&d), Some((size, 0)));
+    assert!(d.answer(&ping).is_some());
+    // New caps keep the month's count.
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: size,
+        monthly: 2 * size,
+    }));
+    assert_eq!(used(&d), Some((2 * size, 0)));
+    assert!(d.answer(&ping).is_none());
+    assert!(d.full());
+    d.set_caps(None);
+    assert!(d.answer(&ping).is_some());
+    assert!(!d.full());
 }

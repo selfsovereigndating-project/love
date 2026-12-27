@@ -14,6 +14,7 @@ fn addresses_put_honest_nodes_apart_and_sybils_together() {
     assert_eq!(honest_addr(0).to_string(), "61.0.1.1:7000");
     assert_eq!(honest_addr(201).to_string(), "62.1.1.1:7000");
     assert_eq!(client_addr(3).to_string(), "70.3.1.1:7000");
+    assert_eq!(home_addr(4).to_string(), "80.4.1.1:7000");
     assert_eq!(sybil_addr(2, 3).to_string(), "45.0.2.1:7003");
     assert!(is_sybil(&sybil_addr(7, 0)));
     assert!(!is_sybil(&honest_addr(45)));
@@ -24,6 +25,7 @@ fn keys_are_fixed_and_distinct() -> Res<()> {
     assert_eq!(honest_contact(1)?, honest_contact(1)?);
     assert_ne!(honest_contact(1)?.node, honest_contact(2)?.node);
     assert_ne!(client_node(1)?.id(), honest_node(1)?.id());
+    assert_ne!(home_node(1)?.id(), honest_node(1)?.id());
     Ok(())
 }
 

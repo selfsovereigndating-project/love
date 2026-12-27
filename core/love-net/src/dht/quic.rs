@@ -89,6 +89,19 @@ impl<C: ClassicalSigner> Wire for Listener<'_, C> {
         .await
         .map_err(|_| Error::Timeout)?
     }
+
+    async fn known(&self, ep: &[u8; 32]) -> Vec<SocketAddr> {
+        let Ok(endpoint) = EndpointId::from_bytes(ep) else {
+            return Vec::new();
+        };
+        self.endpoint
+            .remote_info(endpoint)
+            .await
+            .into_iter()
+            .flat_map(iroh::endpoint::RemoteInfo::into_addrs)
+            .filter_map(|info| direct(info.addr()))
+            .collect()
+    }
 }
 
 impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
@@ -121,9 +134,10 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             tokio::select! {
                 incoming = self.wire.incoming(), if served.len() < self.max_served => match incoming {
                     Ok(incoming) => {
-                        let prefix = direct(&incoming.remote_addr().into()).and_then(|at| prefix_of(at.ip()));
+                        let first = direct(&incoming.remote_addr().into());
+                        let prefix = first.and_then(|at| prefix_of(at.ip()));
                         if let Some(slot) = self.slot(prefix) {
-                            served.push(self.serve_connection(incoming, prefix, slot));
+                            served.push(self.serve_connection(incoming, first, prefix, slot));
                         } else {
                             incoming.refuse();
                         }
@@ -142,12 +156,17 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
     async fn serve_connection(
         &self,
         incoming: iroh::endpoint::Incoming,
+        first: Option<SocketAddr>,
         prefix: Option<Prefix>,
         slot: Slot<'_>,
     ) {
         let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
         };
+        // Evidence of reachability, if it arrived over a direct path, and
+        // not a path found later (LP-21-R64).
+        self.inbound(peer.endpoint.as_bytes(), first, observed(&conn));
+        let talk = self.talk(*peer.endpoint.as_bytes());
         let contact = Contact {
             node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
             ep: *peer.endpoint.as_bytes(),
@@ -170,7 +189,14 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
             })
             .await,
         );
+        // Path validation may have sent to the peer until now, on the
+        // selected path or any other it knows (LP-21-R64).
+        self.wrote(observed(&conn));
+        for at in self.wire.known(peer.endpoint.as_bytes()).await {
+            self.wrote(Some(at));
+        }
         conn.close(VarInt::from_u32(0), b"");
+        drop(talk);
         drop(slot);
         if answered && self.check_back(contact.node, prefix) {
             self.ping(&contact).await;

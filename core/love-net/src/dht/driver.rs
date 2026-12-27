@@ -5,14 +5,21 @@
 
 use std::{
     future::Future,
-    net::SocketAddr,
-    sync::{Mutex, MutexGuard, PoisonError},
+    net::{IpAddr, SocketAddr},
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use futures_util::{StreamExt, stream::FuturesUnordered};
 #[cfg(not(target_arch = "wasm32"))]
 use love_proto::dht::Prefix;
-use love_proto::{dht::bucket, records::NodeId};
+use love_proto::{
+    anchor::{Caps, Reach, Refusal, Service, Usage},
+    dht::bucket,
+    records::NodeId,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::HashMap;
 
@@ -65,11 +72,24 @@ pub struct Answer {
 pub trait Wire {
     /// Send the encoded `request` to `to` and return its answer.
     fn send(&self, to: &Contact, request: &[u8]) -> impl Future<Output = Result<Answer, Error>>;
+
+    /// Every direct address the wire knows for the endpoint key `ep`, so
+    /// may have sent packets to, for instance to validate a path
+    /// (LP-20-R8). None by default: a wire that only ever writes to the
+    /// address it was given.
+    fn known(&self, ep: &[u8; 32]) -> impl Future<Output = Vec<SocketAddr>> {
+        let _ = ep;
+        async { Vec::new() }
+    }
 }
 
 impl<W: Wire + ?Sized> Wire for &W {
     fn send(&self, to: &Contact, request: &[u8]) -> impl Future<Output = Result<Answer, Error>> {
         (**self).send(to, request)
+    }
+
+    fn known(&self, ep: &[u8; 32]) -> impl Future<Output = Vec<SocketAddr>> {
+        (**self).known(ep)
     }
 }
 
@@ -89,6 +109,8 @@ pub struct Driver<W> {
     answered_at: Mutex<std::collections::HashMap<NodeId, (Contact, u64)>>,
     /// How many of the latest answers `answered_at` keeps when pruned.
     pub(crate) max_answered: usize,
+    /// What the anchor role measures (LP-21 §7).
+    health: Health,
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
@@ -121,6 +143,175 @@ pub struct Driver<W> {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What the anchor role measures on a driver (LP-21 §7). Not generic, so
+/// that its branches are the same for every wire.
+#[derive(Debug)]
+struct Health {
+    /// Evidence of direct reachability (LP-21-R64).
+    reach: Mutex<Reach>,
+    /// The operator's caps and the traffic counted against them
+    /// (LP-21-R68), once set.
+    usage: Mutex<Option<(Caps, Usage)>>,
+    /// When the node last exchanged an authenticated message with a peer,
+    /// in seconds since 1970; 0 for never (LP-21-R63).
+    exchanged: AtomicU64,
+    /// The endpoint keys this node is talking to right now, with how many
+    /// requests in flight and connections served each has. Path validation
+    /// may be writing to any of their addresses (LP-21-R64).
+    talking: Mutex<std::collections::HashMap<[u8; 32], usize>>,
+}
+
+/// A request in flight to, or a connection served for, an endpoint; it
+/// ends when dropped.
+pub(crate) struct Talk<'a> {
+    talking: &'a Mutex<std::collections::HashMap<[u8; 32], usize>>,
+    ep: [u8; 32],
+}
+
+impl Drop for Talk<'_> {
+    fn drop(&mut self) {
+        let mut talking = lock(self.talking);
+        let n = talking.entry(self.ep).or_default();
+        *n = n.saturating_sub(1);
+        if *n == 0 {
+            talking.remove(&self.ep);
+        }
+    }
+}
+
+impl Default for Health {
+    fn default() -> Self {
+        Self {
+            reach: Mutex::new(Reach::new(false)),
+            usage: Mutex::default(),
+            exchanged: AtomicU64::new(0),
+            talking: Mutex::default(),
+        }
+    }
+}
+
+impl Health {
+    fn sent_to(&self, contact: &Contact, now: u64) {
+        if let Some(at) = contact.addrs.first() {
+            lock(&self.reach).sent(at.ip(), now);
+        }
+    }
+
+    /// Note an exchange at `now`. The latest one counts, so that a clock
+    /// set back after a jump ahead counts as up again at once.
+    fn exchanged(&self, now: u64) {
+        self.exchanged.store(now, Ordering::Relaxed);
+    }
+
+    /// Note that this node wrote to the direct address `at`, if any.
+    fn wrote(&self, at: Option<SocketAddr>, now: u64) {
+        if let Some(at) = at {
+            lock(&self.reach).sent(at.ip(), now);
+        }
+    }
+
+    /// Note the direct address a request was answered from, if it was.
+    fn replied(&self, answer: &Result<Answer, Error>, now: u64) {
+        self.wrote(answer.as_ref().ok().and_then(|a| a.from), now);
+    }
+
+    /// Note an authenticated connection from the endpoint `ep` accepted at
+    /// `now` that arrived from `first`, over a direct path or, for `None`,
+    /// over a relay, and that now runs on the direct path `path`, if any.
+    /// Only the path it arrived on counts as evidence: a path found later
+    /// may have been opened by this node's own packets. Nor does a
+    /// connection from an endpoint this node is talking to: path
+    /// validation may be writing to it now. The node answers on both.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn inbound(
+        &self,
+        ep: &[u8; 32],
+        first: Option<SocketAddr>,
+        path: Option<SocketAddr>,
+        asn: &dyn AsnTable,
+        now: u64,
+    ) -> bool {
+        self.exchanged(now);
+        let fresh = !lock(&self.talking).contains_key(ep);
+        let counted = fresh
+            && first
+                .is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now));
+        self.wrote(first, now);
+        self.wrote(path, now);
+        counted
+    }
+
+    /// Start talking to the endpoint `ep`.
+    fn talk(&self, ep: [u8; 32]) -> Talk<'_> {
+        *lock(&self.talking).entry(ep).or_default() += 1;
+        Talk {
+            talking: &self.talking,
+            ep,
+        }
+    }
+
+    fn last_exchange(&self) -> Option<u64> {
+        Some(self.exchanged.load(Ordering::Relaxed)).filter(|&t| t > 0)
+    }
+
+    fn set_caps(&self, caps: Option<Caps>, now: u64) {
+        let mut usage = lock(&self.usage);
+        *usage = caps.map(|caps| {
+            let counted = usage.take().map_or_else(|| Usage::new(now), |(_, u)| u);
+            (caps, counted)
+        });
+    }
+
+    fn charge(&self, service: Service, bytes: u64, now: u64) -> Result<(), Refusal> {
+        match lock(&self.usage).as_mut() {
+            Some((caps, usage)) => usage.charge(caps, service, bytes, now),
+            None => Ok(()),
+        }
+    }
+
+    /// Count `bytes` of DHT traffic; whether the caps allow them.
+    fn counted(&self, bytes: usize, now: u64) -> bool {
+        self.charge(
+            Service::Other,
+            u64::try_from(bytes).unwrap_or(u64::MAX),
+            now,
+        )
+        .is_ok()
+    }
+
+    /// Answer `request` from `dht` if it is in server mode and the caps
+    /// allow it: the request is counted before it can change the store,
+    /// the response before it is given back. A node in client mode serves
+    /// nobody, so it counts nothing.
+    fn answer(
+        &self,
+        dht: &Mutex<Dht>,
+        rules: &dyn Rules,
+        request: &[u8],
+        now: u64,
+    ) -> Option<Vec<u8>> {
+        if lock(dht).mode() == Mode::Client || !self.counted(request.len(), now) {
+            return None;
+        }
+        let response = lock(dht).handle(request, rules, now)?;
+        self.counted(response.len(), now).then_some(response)
+    }
+
+    fn full(&self, now: u64) -> bool {
+        lock(&self.usage)
+            .as_mut()
+            .is_some_and(|(caps, usage)| usage.full(caps, now))
+    }
+
+    fn used(&self) -> Option<Usage> {
+        lock(&self.usage).as_ref().map(|(_, usage)| usage.clone())
+    }
+
+    fn resume_caps(&self, caps: Caps, usage: Usage) {
+        *lock(&self.usage) = Some((caps, usage));
+    }
 }
 
 /// A connection's place among those a server serves from one prefix group.
@@ -176,6 +367,7 @@ impl<W: Wire> Driver<W> {
             looked_up: Mutex::new(vec![now; 256]),
             answered_at: Mutex::default(),
             max_answered: MAX_ANSWERED,
+            health: Health::default(),
             #[cfg(not(target_arch = "wasm32"))]
             max_served: MAX_SERVED,
             #[cfg(not(target_arch = "wasm32"))]
@@ -265,11 +457,136 @@ impl<W: Wire> Driver<W> {
         self.len() == 0
     }
 
-    /// The encoded answer to an encoded request from another node, or
-    /// `None` when this node must not answer (LP-21-R9, LP-21-R17).
-    pub fn answer(&self, request: &[u8]) -> Option<Vec<u8>> {
+    /// Whether this node answers requests (LP-21-R17).
+    #[must_use]
+    pub fn mode(&self) -> Mode {
+        self.dht().mode()
+    }
+
+    /// Switch between client and server mode as the node's role changes
+    /// (LP-21-R67).
+    pub fn set_mode(&self, mode: Mode) {
+        self.dht().set_mode(mode);
+    }
+
+    /// Count addresses exempt from the diversity limits as evidence of
+    /// reachability, as on a devnet (LP-21-R64). Forgets the evidence
+    /// gathered so far.
+    pub fn set_devnet(&self, devnet: bool) {
+        lock(&self.health.reach).set_devnet(devnet);
+    }
+
+    /// Note that this node sent a packet to `ip`: requests do so
+    /// themselves; other services call this for the peers they contact
+    /// (LP-21-R64).
+    pub fn sent(&self, ip: IpAddr) {
+        lock(&self.health.reach).sent(ip, (self.clock)());
+    }
+
+    /// Note that this node accepted an authenticated connection from `ip`,
+    /// over a direct path or not: the DHT server does so itself; other
+    /// services call this for the connections they accept. Returns whether
+    /// it counts as evidence of reachability (LP-21-R64).
+    pub fn accepted(&self, ip: IpAddr, direct: bool) -> bool {
         let now = (self.clock)();
-        self.dht().handle(request, &*self.rules, now)
+        self.health.exchanged(now);
+        let asn = self.asn.asn(ip);
+        lock(&self.health.reach).accepted(ip, direct, asn, now)
+    }
+
+    /// Note an authenticated connection from the endpoint `ep` accepted
+    /// that arrived from `first` over a direct path or, for `None`, over a
+    /// relay, and now runs on the direct path `path`, if any (LP-21-R63,
+    /// R64). It is no evidence while this node talks to `ep`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn inbound(
+        &self,
+        ep: &[u8; 32],
+        first: Option<SocketAddr>,
+        path: Option<SocketAddr>,
+    ) -> bool {
+        self.health
+            .inbound(ep, first, path, &*self.asn, (self.clock)())
+    }
+
+    /// Note that this node talks to the endpoint `ep` until the result is
+    /// dropped: a connection from it meanwhile is no evidence (LP-21-R64).
+    pub(crate) fn talk(&self, ep: [u8; 32]) -> Talk<'_> {
+        self.health.talk(ep)
+    }
+
+    /// Note that this node wrote to the direct address `at`, if any
+    /// (LP-21-R64).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn wrote(&self, at: Option<SocketAddr>) {
+        self.health.wrote(at, (self.clock)());
+    }
+
+    /// Whether this node is directly reachable now (LP-21-R64).
+    #[must_use]
+    pub fn reachable(&self) -> bool {
+        lock(&self.health.reach).reachable((self.clock)())
+    }
+
+    /// How many distinct groups gave evidence of reachability in the last
+    /// hour (LP-21-R64).
+    #[must_use]
+    pub fn sources(&self) -> usize {
+        lock(&self.health.reach).sources((self.clock)())
+    }
+
+    /// When this node last exchanged an authenticated message with a peer:
+    /// a server answered it or a peer connected to it (LP-21-R63).
+    #[must_use]
+    pub fn last_exchange(&self) -> Option<u64> {
+        self.health.last_exchange()
+    }
+
+    /// Set the operator's caps, or `None` to count nothing (LP-21-R68).
+    /// Traffic already counted this month stays counted, and records
+    /// already stored stay stored.
+    pub fn set_caps(&self, caps: Option<Caps>) {
+        self.dht()
+            .set_storage(caps.map_or(u64::MAX, |caps| caps.storage));
+        self.health.set_caps(caps, (self.clock)());
+    }
+
+    /// Count `bytes` of service traffic against the caps, or refuse them;
+    /// always allowed while no caps are set (LP-21-R68). The DHT server
+    /// counts its own answers; other services call this.
+    ///
+    /// # Errors
+    /// The [`Refusal`] that applies.
+    pub fn charge(&self, service: Service, bytes: u64) -> Result<(), Refusal> {
+        self.health.charge(service, bytes, (self.clock)())
+    }
+
+    /// Whether the monthly cap is reached (LP-21-R68).
+    #[must_use]
+    pub fn full(&self) -> bool {
+        self.health.full((self.clock)())
+    }
+
+    /// The service traffic counted this month, while caps are set: to keep
+    /// across restarts (LP-21-R68).
+    #[must_use]
+    pub fn used(&self) -> Option<Usage> {
+        self.health.used()
+    }
+
+    /// Set the operator's caps with the traffic counted before a restart
+    /// (LP-21-R68). A count from an earlier month starts the month afresh.
+    pub fn resume_caps(&self, caps: Caps, usage: Usage) {
+        self.dht().set_storage(caps.storage);
+        self.health.resume_caps(caps, usage);
+    }
+
+    /// The encoded answer to an encoded request from another node, or
+    /// `None` when this node must not answer (LP-21-R9, LP-21-R17) or its
+    /// caps refuse the traffic (LP-21-R68).
+    pub fn answer(&self, request: &[u8]) -> Option<Vec<u8>> {
+        self.health
+            .answer(&self.dht, &*self.rules, request, (self.clock)())
     }
 
     /// Send `request` to `contact` and return its valid response
@@ -283,9 +600,28 @@ impl<W: Wire> Driver<W> {
         self.ask(contact, &request.encode(), request.op()).await
     }
 
+    /// Send `request` to `contact`, noting the address it goes to
+    /// (LP-21-R64).
+    async fn send(&self, contact: &Contact, request: &[u8]) -> Result<Answer, Error> {
+        self.health.sent_to(contact, (self.clock)());
+        let talk = self.health.talk(contact.ep);
+        let answer = self.wire.send(contact, request).await;
+        // Path validation may have sent to the address it answered from,
+        // and to any other address the wire learned for the contact,
+        // whether or not the request was answered.
+        let now = (self.clock)();
+        self.health.replied(&answer, now);
+        for at in self.wire.known(&contact.ep).await {
+            self.health.wrote(Some(at), now);
+        }
+        drop(talk);
+        answer
+    }
+
     async fn ask(&self, contact: &Contact, request: &[u8], op: Op) -> Result<Response, Error> {
-        let answer = self.wire.send(contact, request).await?;
+        let answer = self.send(contact, request).await?;
         let response = Response::decode(op, &answer.response).or(Err(Error::Binding))?;
+        self.health.exchanged((self.clock)());
         if let Some(from) = answer.from {
             self.admit(contact, from).await;
             self.answered(contact, from);
@@ -325,7 +661,7 @@ impl<W: Wire> Driver<W> {
         let Admit::Full(oldest) = admit(&mut self.dht(), contact, from) else {
             return;
         };
-        let ping = self.wire.send(&oldest, &Request::Ping.encode()).await;
+        let ping = self.send(&oldest, &Request::Ping.encode()).await;
         let (alive, direct) = ping.map_or((false, None), |a| {
             (Response::decode(Op::Ping, &a.response).is_ok(), a.from)
         });

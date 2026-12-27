@@ -47,14 +47,34 @@
 //!   "seq", "exp", "anchors"}` for a valid item (LP-21-R54, R55), the
 //!   anchors as `bootstrap.entry` outputs them.
 //!
+//! - `anchor.uptime`: input `{"window", "now", "observations"}`, pairs
+//!   `[t, up]`; output `{"up", "permille"}` (LP-21-R63).
+//! - `anchor.reach`: input `{"devnet", "now", "events"}`, each
+//!   `{"t", "kind": "sent", "ip"}` or `{"t", "kind": "accepted", "ip",
+//!   "direct"}` with an optional `"asn"`; output `{"counted", "sources",
+//!   "reachable"}`, `counted` holding, for each accepted connection, whether
+//!   it was evidence (LP-21-R64).
+//! - `anchor.month`: input `{"now"}`; output `{"start", "end"}` (LP-21-R68).
+//! - `anchor.fits`: input `{"storage", "held", "more"}`; output `{"fits"}`.
+//! - `anchor.usage`: input `{"rate", "monthly", "start", "charges"}`, each
+//!   `{"t", "service": "relay" | "other", "bytes"}`; output `{"results"}`
+//!   (`ok`, `rate`, `relay` or `monthly` for each), `"total"` and
+//!   `"relayed"` (LP-21-R68).
+//! - `anchor.role`: input `{"any", "min_uptime", "listed", "steps"}`, each
+//!   `{"t", "consent", "mains", "uptime", "reachable", "full"}`, with
+//!   optional devnet `"timing"` `{"window", "probation", "grace", "hold"}`;
+//!   output `{"changes"}`, each `{"t", "from", "to", "reason"}`, and
+//!   `"hold_until"` (LP-21 §7).
+//!
 //! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
 //! [`EndpointError::code`] (LP-21 §5) and [`BootstrapError::code`]
-//! (LP-21 §6), or `invalid-input`.
+//! (LP-21 §6), `invalid-timing` (LP-21-R71), or `invalid-input`.
 
 use std::net::{IpAddr, SocketAddr};
 
 use love_proto::{
     Record,
+    anchor::{self, Caps, Machine, Policy, Reach, Refusal, Service, Status, Timing, Uptime, Usage},
     bootstrap::{self, AddressBook, BootstrapError, Entry},
     dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
     endpoint::{
@@ -84,6 +104,12 @@ pub fn register(registry: &mut Registry) {
     registry.register("bootstrap.book", bootstrap_book);
     registry.register("bootstrap.seed", bootstrap_seed);
     registry.register("bootstrap.list", bootstrap_list);
+    registry.register("anchor.uptime", anchor_uptime);
+    registry.register("anchor.reach", anchor_reach);
+    registry.register("anchor.month", anchor_month);
+    registry.register("anchor.fits", anchor_fits);
+    registry.register("anchor.usage", anchor_usage);
+    registry.register("anchor.role", anchor_role);
 }
 
 const INVALID: &str = "invalid-input";
@@ -376,4 +402,135 @@ fn bootstrap_list(input: &Value) -> Result<Value, String> {
         "exp": list.exp,
         "anchors": list.anchors.iter().map(entry).collect::<Vec<_>>(),
     }))
+}
+
+fn list<'a>(input: &'a Value, name: &str) -> Result<&'a Vec<Value>, String> {
+    input
+        .get(name)
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)
+}
+
+fn address(input: &Value) -> Result<IpAddr, String> {
+    text(input, "ip")?.parse().map_err(|_| invalid())
+}
+
+fn anchor_uptime(input: &Value) -> Result<Value, String> {
+    let now = number(input, "now")?;
+    let mut uptime = Uptime::new(number(input, "window")?);
+    for o in list(input, "observations")? {
+        let (Some(t), Some(up)) = (
+            o.get(0).and_then(Value::as_u64),
+            o.get(1).and_then(Value::as_bool),
+        ) else {
+            return Err(invalid());
+        };
+        uptime.observe(t, up);
+    }
+    Ok(json!({"up": uptime.up(now), "permille": uptime.permille(now)}))
+}
+
+fn anchor_reach(input: &Value) -> Result<Value, String> {
+    let now = number(input, "now")?;
+    let mut reach = Reach::new(flag(input, "devnet")?);
+    let mut counted = Vec::new();
+    for e in list(input, "events")? {
+        let (t, ip) = (number(e, "t")?, address(e)?);
+        match text(e, "kind")? {
+            "sent" => reach.sent(ip, t),
+            "accepted" => {
+                let asn = match e.get("asn") {
+                    None => None,
+                    Some(a) => Some(
+                        a.as_u64()
+                            .and_then(|a| u32::try_from(a).ok())
+                            .ok_or_else(invalid)?,
+                    ),
+                };
+                counted.push(reach.accepted(ip, flag(e, "direct")?, asn, t));
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    Ok(
+        json!({"counted": counted, "sources": reach.sources(now), "reachable": reach.reachable(now)}),
+    )
+}
+
+fn anchor_month(input: &Value) -> Result<Value, String> {
+    let now = number(input, "now")?;
+    Ok(json!({"start": anchor::month_start(now), "end": anchor::month_end(now)}))
+}
+
+fn anchor_fits(input: &Value) -> Result<Value, String> {
+    let caps = Caps {
+        storage: number(input, "storage")?,
+        rate: 0,
+        monthly: 0,
+    };
+    Ok(json!({"fits": caps.fits(number(input, "held")?, number(input, "more")?)}))
+}
+
+fn anchor_usage(input: &Value) -> Result<Value, String> {
+    let caps = Caps {
+        storage: 0,
+        rate: number(input, "rate")?,
+        monthly: number(input, "monthly")?,
+    };
+    let mut usage = Usage::new(number(input, "start")?);
+    let mut results = Vec::new();
+    for c in list(input, "charges")? {
+        let service = match text(c, "service")? {
+            "relay" => Service::Relay,
+            "other" => Service::Other,
+            _ => return Err(invalid()),
+        };
+        let result = match usage.charge(&caps, service, number(c, "bytes")?, number(c, "t")?) {
+            Ok(()) => "ok",
+            Err(Refusal::Rate) => "rate",
+            Err(Refusal::Relay) => "relay",
+            Err(Refusal::Monthly) => "monthly",
+        };
+        results.push(result);
+    }
+    Ok(json!({"results": results, "total": usage.total(), "relayed": usage.relayed()}))
+}
+
+fn anchor_role(input: &Value) -> Result<Value, String> {
+    let timing = match input.get("timing") {
+        None => Timing::NETWORK,
+        Some(t) => Timing::devnet(
+            number(t, "window")?,
+            number(t, "probation")?,
+            number(t, "grace")?,
+            number(t, "hold")?,
+        )
+        .ok_or_else(|| "invalid-timing".to_owned())?,
+    };
+    let policy = Policy {
+        any: flag(input, "any")?,
+        min_uptime: u16::try_from(number(input, "min_uptime")?).map_err(|_| invalid())?,
+        listed: flag(input, "listed")?,
+        timing,
+    };
+    let mut machine = Machine::new(policy);
+    let mut changes = Vec::new();
+    for s in list(input, "steps")? {
+        let t = number(s, "t")?;
+        let status = Status {
+            consent: flag(s, "consent")?,
+            mains: flag(s, "mains")?,
+            uptime: u16::try_from(number(s, "uptime")?).map_err(|_| invalid())?,
+            sources: if flag(s, "reachable")? {
+                anchor::GROUPS
+            } else {
+                0
+            },
+            full: flag(s, "full")?,
+        };
+        if let Some(c) = machine.step(t, &status) {
+            changes.push(json!({"t": t, "from": c.from.name(), "to": c.to.name(), "reason": c.reason.name()}));
+        }
+    }
+    Ok(json!({"changes": changes, "hold_until": machine.hold_until()}))
 }
