@@ -1097,6 +1097,11 @@ async fn requests_and_connections_feed_the_evidence() {
     time.store(NOW + 10, Ordering::Relaxed);
     d.accepted(IpAddr::from([10, 0, 0, 1]), true);
     assert_eq!(d.last_exchange(), Some(NOW + 50));
+    // An inbound connection over a relay is an exchange, not evidence.
+    time.store(NOW + 60, Ordering::Relaxed);
+    assert!(!d.inbound(None));
+    assert_eq!(d.last_exchange(), Some(NOW + 60));
+    assert!(d.inbound(Some(SocketAddr::from(([100, 1, 0, 1], 7000)))));
     // Exempt addresses count on a devnet only; switching forgets.
     assert!(!d.accepted(IpAddr::from([127, 0, 0, 1]), true));
     d.set_devnet(true);

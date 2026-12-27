@@ -150,9 +150,7 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         };
         // Evidence of reachability, if it came over a direct path
         // (LP-21-R64).
-        if let Some(at) = observed(&conn) {
-            self.accepted(at.ip(), true);
-        }
+        self.inbound(observed(&conn));
         let contact = Contact {
             node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
             ep: *peer.endpoint.as_bytes(),

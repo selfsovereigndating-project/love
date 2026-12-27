@@ -167,6 +167,13 @@ impl Health {
         self.exchanged.fetch_max(now, Ordering::Relaxed);
     }
 
+    /// Note an authenticated connection accepted at `now`, from `at` over
+    /// a direct path or, for `None`, over a relay.
+    fn inbound(&self, at: Option<SocketAddr>, asn: &dyn AsnTable, now: u64) -> bool {
+        self.exchanged(now);
+        at.is_some_and(|at| lock(&self.reach).accepted(at.ip(), true, asn.asn(at.ip()), now))
+    }
+
     fn last_exchange(&self) -> Option<u64> {
         Some(self.exchanged.load(Ordering::Relaxed)).filter(|&t| t > 0)
     }
@@ -384,6 +391,12 @@ impl<W: Wire> Driver<W> {
         self.health.exchanged(now);
         let asn = self.asn.asn(ip);
         lock(&self.health.reach).accepted(ip, direct, asn, now)
+    }
+
+    /// Note an authenticated connection accepted from `at` over a direct
+    /// path or, for `None`, over a relay (LP-21-R63, R64).
+    pub(crate) fn inbound(&self, at: Option<SocketAddr>) -> bool {
+        self.health.inbound(at, &*self.asn, (self.clock)())
     }
 
     /// Whether this node is directly reachable now (LP-21-R64).

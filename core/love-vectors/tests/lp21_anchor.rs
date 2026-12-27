@@ -537,6 +537,10 @@ fn malformed_anchor_inputs_are_invalid() {
         ),
         (
             "anchor.reach",
+            json!({"now": 1, "devnet": false, "events": [{"t": 1, "kind": "sent"}]}),
+        ),
+        (
+            "anchor.reach",
             json!({"now": 1, "devnet": false, "events": [{"t": 1, "kind": "x", "ip": "192.0.2.1"}]}),
         ),
         (
