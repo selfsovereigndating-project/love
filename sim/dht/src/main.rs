@@ -5,6 +5,9 @@
 //! love-dhtnode server <i> [options]   honest server i; server 0 is the target
 //! love-dhtnode sybil  <h> [options]   every Sybil identity of host h
 //! love-dhtnode client <c> [options]   a client-mode node (a phone)
+//! love-dhtnode anchor <i>             mailbox anchor i (mailboxes.rs)
+//! love-dhtnode sender 0               the mailbox scenario's sender
+//! love-dhtnode owner 0                the mailbox scenario's owner
 //!
 //! options: --honest N --sybil-hosts N --per-host N --bits N --anchors N
 //!          --sybil-anchors N --refresh-ms T --lookup-ms T --lookups N
@@ -46,6 +49,8 @@ use love_net::{
 };
 use tokio::time::{Instant, sleep};
 
+mod mailboxes;
+
 struct Args {
     role: String,
     index: u16,
@@ -57,7 +62,10 @@ struct Args {
 
 fn parse(argv: &[String]) -> Res<Args> {
     let [role, index, rest @ ..] = argv else {
-        return Err("usage: love-dhtnode <server|sybil|client> <index> [options]".into());
+        return Err(
+            "usage: love-dhtnode <server|sybil|client|anchor|sender|owner> <index> [options]"
+                .into(),
+        );
     };
     let mut opts: HashMap<&str, u64> = HashMap::new();
     for pair in rest.chunks(2) {
@@ -384,6 +392,9 @@ async fn main() -> ExitCode {
             "server" => server(&args).await,
             "client" => client(&args).await,
             "sybil" => sybil(&args).await,
+            "anchor" => mailboxes::anchor(args.index).await,
+            "sender" => mailboxes::sender().await,
+            "owner" => mailboxes::owner().await,
             other => Err(format!("unknown role {other}").into()),
         }
     };

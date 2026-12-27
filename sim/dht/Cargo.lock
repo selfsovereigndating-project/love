@@ -1627,9 +1627,18 @@ version = "0.0.0"
 dependencies = [
  "futures-util",
  "love-crypto",
+ "love-mailbox",
  "love-net",
  "love-proto",
  "tokio",
+]
+
+[[package]]
+name = "love-mailbox"
+version = "0.0.0"
+dependencies = [
+ "love-crypto",
+ "love-proto",
 ]
 
 [[package]]
@@ -1644,6 +1653,7 @@ dependencies = [
  "iroh-base",
  "js-sys",
  "love-crypto",
+ "love-mailbox",
  "love-proto",
  "noq",
  "rustls",

@@ -28,7 +28,7 @@ pub use driver::{
 };
 pub use lookup::Lookup;
 #[cfg(not(target_arch = "wasm32"))]
-pub use quic::REQUEST_TIMEOUT;
+pub use quic::{REQUEST_TIMEOUT, Service};
 pub use store::{Accepted, NoRules, Rules, Store};
 pub use table::{Admit, Table};
 

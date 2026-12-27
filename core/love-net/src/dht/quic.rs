@@ -1,6 +1,8 @@
 //! The DHT on LP-20 QUIC: each request on a bidirectional stream of its
 //! own, which starts with the DHT's protocol-ID frame and carries one
 //! request frame one way and one response frame the other (LP-21 §2.2).
+//! The same connections may carry the streams of other protocols, such as
+//! an anchor's mailboxes (LP-51), each answered by a [`Service`].
 
 use std::{
     net::SocketAddr,
@@ -12,7 +14,7 @@ use iroh::{
     EndpointAddr, TransportAddr,
     endpoint::{Connection, RecvStream, SendStream, VarInt},
 };
-use love_proto::dht::Prefix;
+use love_proto::{dht::Prefix, records::NodeId};
 use tokio::time::timeout;
 
 use super::{
@@ -27,6 +29,24 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// The QUIC application error code with which a node resets a DHT stream
 /// it will not answer.
 const REFUSED: VarInt = VarInt::from_u32(1);
+
+/// Another protocol that a DHT server answers on the connections it
+/// accepts, chosen by each stream's protocol ID (LP-20-R10): one request
+/// message and one response message per stream, like the DHT's own
+/// (LP-21 §2.2), and only in server mode.
+pub trait Service: Sync {
+    /// The protocol's name and major version (LP-20-R10).
+    fn protocol(&self) -> (&str, u32);
+    /// The largest request and the largest response it takes, in bytes
+    /// (LP-20-R11).
+    fn limits(&self) -> (u32, u32);
+    /// The answer to `request`, which came from the node `peer` over a
+    /// connection from prefix group `from` (LP-21-R6; `None` for a relayed
+    /// or exempt one), or `None` to reset the stream. `peer` is for
+    /// protocols that budget per node; the mailboxes ignore it, and their
+    /// requesters dial under throwaway identities (LP-51-R18).
+    fn answer(&self, request: &[u8], peer: &NodeId, from: Option<Prefix>) -> Option<Vec<u8>>;
+}
 
 /// The address of `addr` if it is a direct path, `None` for a relay.
 pub(crate) fn direct(addr: &TransportAddr) -> Option<SocketAddr> {
@@ -58,15 +78,33 @@ fn now() -> u64 {
 impl<C: ClassicalSigner> Listener<'_, C> {
     /// Send `request` on a new stream of `conn` and read the response.
     async fn converse(&self, conn: &Connection, request: &[u8]) -> Result<Vec<u8>, Error> {
-        let frames = stream::protocol_frame(&self.node.protocol("dht", 1))
-            .and_then(|id| stream::frame(request, MAX_REQUEST).map(|frame| [id, frame].concat()));
+        self.exchange(conn, ("dht", 1), request, (MAX_REQUEST, MAX_RESPONSE))
+            .await
+    }
+
+    /// Send `request` on a new stream of `conn` opened with `protocol`, a
+    /// name and a major version (LP-20-R10), finish it and read the
+    /// response; `limits` are the largest request and response.
+    ///
+    /// # Errors
+    /// [`Error::Io`] if the stream fails, and [`Error::Binding`] for a
+    /// request or a response over its limit or a stream reset without one.
+    pub async fn exchange(
+        &self,
+        conn: &Connection,
+        protocol: (&str, u32),
+        request: &[u8],
+        limits: (u32, u32),
+    ) -> Result<Vec<u8>, Error> {
+        let frames = stream::protocol_frame(&self.node.protocol(protocol.0, protocol.1))
+            .and_then(|id| stream::frame(request, limits.0).map(|frame| [id, frame].concat()));
         let opened = conn.open_bi().await.or(Err(Error::Io));
         ready(frames.and_then(|frames| opened.map(|streams| (frames, streams))))
             .and_then(
                 async |(frames, (mut send, mut recv)): (Vec<u8>, (SendStream, RecvStream))| {
                     let sent = send.write_all(&frames).await.or(Err(Error::Io));
                     let finished = send.finish().or(Err(Error::Io));
-                    let response = stream::read_frame(&mut recv, MAX_RESPONSE).await;
+                    let response = stream::read_frame(&mut recv, limits.1).await;
                     sent.and(finished).and(response)
                 },
             )
@@ -129,6 +167,18 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
     /// resets every DHT stream instead (LP-21-R17), and every node resets
     /// streams of other protocols.
     pub async fn serve(&self) -> Error {
+        self.serve_streams(&[]).await
+    }
+
+    /// As [`Driver::serve`], and answer the streams of each of `services`'
+    /// protocols too, the first that matches, with the same connection,
+    /// prefix-group and stream limits for all; a node in client mode resets
+    /// those as well.
+    pub async fn serve_with(&self, services: &[&dyn Service]) -> Error {
+        self.serve_streams(services).await
+    }
+
+    async fn serve_streams(&self, services: &[&dyn Service]) -> Error {
         let mut served = FuturesUnordered::new();
         loop {
             tokio::select! {
@@ -137,7 +187,7 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
                         let first = direct(&incoming.remote_addr().into());
                         let prefix = first.and_then(|at| prefix_of(at.ip()));
                         if let Some(slot) = self.slot(prefix) {
-                            served.push(self.serve_connection(incoming, first, prefix, slot));
+                            served.push(self.serve_connection(incoming, first, prefix, slot, services));
                         } else {
                             incoming.refuse();
                         }
@@ -159,6 +209,7 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         first: Option<SocketAddr>,
         prefix: Option<Prefix>,
         slot: Slot<'_>,
+        services: &[&dyn Service],
     ) {
         let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
@@ -182,7 +233,8 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
                     let Ok(Ok((send, recv))) = timeout(self.idle, conn.accept_bi()).await else {
                         break;
                     };
-                    answered |= self.serve_stream(send, recv).await;
+                    let from = (&contact.node, prefix);
+                    answered |= self.serve_stream(send, recv, services, from).await;
                 }
                 // Let the last answer arrive: the peer closes once it has it.
                 drop(timeout(self.idle, conn.closed()).await);
@@ -203,24 +255,56 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         }
     }
 
-    /// Answer one stream; returns whether it got an answer.
-    async fn serve_stream(&self, mut send: SendStream, mut recv: RecvStream) -> bool {
-        let protocol = self.wire.node.protocol("dht", 1);
+    /// Answer one stream; returns whether it was a DHT request that got an
+    /// answer.
+    /// Count `bytes` of a service's traffic; whether the caps allow them.
+    fn counted(&self, bytes: usize) -> bool {
+        self.charge(
+            love_proto::anchor::Service::Other,
+            u64::try_from(bytes).unwrap_or(u64::MAX),
+        )
+        .is_ok()
+    }
+
+    async fn serve_stream(
+        &self,
+        mut send: SendStream,
+        mut recv: RecvStream,
+        services: &[&dyn Service],
+        (peer, prefix): (&NodeId, Option<Prefix>),
+    ) -> bool {
+        let node = &self.wire.node;
         let answer = timeout(REQUEST_TIMEOUT, async {
-            // Reset a stream of another protocol before reading on.
-            (stream::read_protocol(&mut recv).await? == protocol)
-                .then_some(())
+            let protocol = stream::read_protocol(&mut recv).await?;
+            if protocol == node.protocol("dht", 1) {
+                let request = stream::read_frame(&mut recv, MAX_REQUEST).await?;
+                let response = self.answer(&request).ok_or(Error::Binding)?;
+                return stream::frame(&response, MAX_RESPONSE).map(|frame| (frame, true));
+            }
+            // Reset a stream of another protocol before reading on, and
+            // every stream of the service in client mode.
+            let service = services
+                .iter()
+                .find(|s| protocol == node.protocol(s.protocol().0, s.protocol().1))
+                .filter(|_| self.dht().mode == Mode::Server)
                 .ok_or(Error::Binding)?;
-            let request = stream::read_frame(&mut recv, MAX_REQUEST).await?;
-            self.answer(&request)
-                .ok_or(Error::Binding)
-                .and_then(|response| stream::frame(&response, MAX_RESPONSE))
+            let (max_request, max_response) = service.limits();
+            // The service's traffic counts against the operator's caps like
+            // the DHT's: the request before it is answered, the response
+            // before it is given back (LP-21-R68).
+            let request = stream::read_frame(&mut recv, max_request).await?;
+            let response = Some(request)
+                .filter(|r| self.counted(r.len()))
+                .and_then(|r| service.answer(&r, peer, prefix))
+                .filter(|r| self.counted(r.len()))
+                .ok_or(Error::Binding)?;
+            stream::frame(&response, max_response).map(|frame| (frame, false))
         })
         .await;
-        if let Ok(Ok(frame)) = answer {
+        if let Ok(Ok((frame, dht))) = answer {
             drop(send.write_all(&frame).await);
             drop(send.finish());
-            true
+            dht
         } else {
             drop(send.reset(REFUSED));
             drop(recv.stop(REFUSED));
