@@ -532,6 +532,9 @@ fn a_submit_is_stored_once_and_passed_on() {
     assert!(out.iter().all(|(_, q)| q.reg == Some(r.clone())));
     let (resp, out) = a.handle(&submit(&r), 4);
     assert_eq!((resp.map(|r| r.status), out.len()), (Some(status::OK), 0));
+    // Held, it is answered 0 even once its epoch could no longer take it.
+    let (resp, out) = a.handle(&submit(&r), 100 * E);
+    assert_eq!((resp.map(|r| r.status), out.len()), (Some(status::OK), 0));
     assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
     // The next one goes on to the next peers in turn; the largest allowed
     // registration is kept.
