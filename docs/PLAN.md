@@ -508,7 +508,7 @@ Anchors enforce signed per-identity allowances for likes and roses (§8.4) witho
 
 ### 9.1 Discovery: cells, shards and private-by-download sync
 - **Location never leaves the phone as coordinates.** The device turns the OS's *approximate* location into an H3 cell, at resolution 6 (≈ 36 km²) by default or coarser if the user chooses. The OS's coarse-location permission is enough. Travel mode lets you set an area by hand.
-- **Shards** are H3 resolution-4 regions (≈ 1,770 km², roughly a metro area). Anchors volunteer to replicate shards near them and advertise this in the DHT under `H("shard", cell)`.
+- **Shards** are H3 resolution-4 regions (≈ 1,770 km², roughly a metro area). Anchors volunteer to replicate shards near them, at most 7 at a time, and advertise this in the DHT with signed shard provider records under a key derived from the shard (LP-40 §3).
 - **Ingest.** Anchors accept a stub only if its signature, KEL, π_bind (against a recent root), expiry and **N_bind uniqueness** all check out. Valid stubs replicate between the shard's anchors through gossip and range-based set reconciliation.
 - **Private by download.** Leaves sync *every* stub in the cells within their maximum distance, **unfiltered**. Anchors learn only your area, which is in your own card anyway, and **never your preferences or orientation**. All filtering and ranking is local (§5.2).
 - **Trust-minimized.** Clients verify every stub themselves and sync from at least 2 anchors, comparing set fingerprints. An anchor can withhold a stub but cannot forge one.

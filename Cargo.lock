@@ -1739,6 +1739,10 @@ name = "love-discovery"
 version = "0.0.0"
 dependencies = [
  "h3o",
+ "love-crypto",
+ "love-net",
+ "love-proto",
+ "tokio",
 ]
 
 [[package]]

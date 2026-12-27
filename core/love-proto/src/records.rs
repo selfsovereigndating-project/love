@@ -2151,6 +2151,51 @@ impl Record for TrustBundle {
     }
 }
 
+/// An anchor serving a shard (LP-40 §3). `shard-provider` (LP-40).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShardProvider {
+    /// Version 1, exp at most 1 h ahead.
+    pub hdr: Header,
+    /// H3 index of the shard cell, resolution 4.
+    pub shard: u64,
+    /// The anchor's node key; its node ID is the digest (LP-21-R1).
+    pub key: CompositeKey,
+}
+
+impl FromValue for ShardProvider {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            shard: r.req("shard"),
+            key: r.req("key"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for ShardProvider {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("shard", &self.shard)
+            .field("key", &self.key)
+            .finish()
+    }
+}
+
+impl Record for ShardProvider {
+    const NAME: &'static str = "shard-provider";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            shard: 1,
+            key: CompositeKey::sample(),
+        }
+    }
+}
+
 /// Synced openly within a shard; exp at most 7 days ahead. `card-stub` (LP-40).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CardStub {
@@ -2262,51 +2307,6 @@ impl Record for CardStub {
             pressure: 1,
             block_filter: Bytes(vec![1, 2, 3]),
             bind: PersonhoodBinding::sample(),
-        }
-    }
-}
-
-/// An anchor serving a shard. `shard-provider` (LP-40).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ShardProvider {
-    /// The `hdr` field.
-    pub hdr: Header,
-    /// H3 index of the shard cell.
-    pub shard: u64,
-    /// The `node` field.
-    pub node: NodeId,
-}
-
-impl FromValue for ShardProvider {
-    fn from_value(v: &Value) -> Result<Self, SchemaError> {
-        let mut r = MapReader::new(v);
-        let s = Self {
-            hdr: r.req("hdr"),
-            shard: r.req("shard"),
-            node: r.req("node"),
-        };
-        r.finish(s)
-    }
-}
-
-impl ToValue for ShardProvider {
-    fn to_value(&self) -> Value {
-        MapWriter::new()
-            .field("hdr", &self.hdr)
-            .field("shard", &self.shard)
-            .field("node", &self.node)
-            .finish()
-    }
-}
-
-impl Record for ShardProvider {
-    const NAME: &'static str = "shard-provider";
-
-    fn sample() -> Self {
-        Self {
-            hdr: Header::sample(),
-            shard: 1,
-            node: [7; 32],
         }
     }
 }
@@ -3159,8 +3159,8 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<TrustListUpdate>(),
         round_trip::<TrustApproval>(),
         round_trip::<TrustBundle>(),
-        round_trip::<CardStub>(),
         round_trip::<ShardProvider>(),
+        round_trip::<CardStub>(),
         round_trip::<MediaItem>(),
         round_trip::<MediaManifest>(),
         round_trip::<KeyShare>(),
@@ -3233,8 +3233,8 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (TrustListUpdate::NAME, TrustListUpdate::sample().encode()),
         (TrustApproval::NAME, TrustApproval::sample().encode()),
         (TrustBundle::NAME, TrustBundle::sample().encode()),
-        (CardStub::NAME, CardStub::sample().encode()),
         (ShardProvider::NAME, ShardProvider::sample().encode()),
+        (CardStub::NAME, CardStub::sample().encode()),
         (MediaItem::NAME, MediaItem::sample().encode()),
         (MediaManifest::NAME, MediaManifest::sample().encode()),
         (KeyShare::NAME, KeyShare::sample().encode()),
@@ -3304,8 +3304,8 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         TrustListUpdate::NAME => Some(re_encode::<TrustListUpdate>(bytes)),
         TrustApproval::NAME => Some(re_encode::<TrustApproval>(bytes)),
         TrustBundle::NAME => Some(re_encode::<TrustBundle>(bytes)),
-        CardStub::NAME => Some(re_encode::<CardStub>(bytes)),
         ShardProvider::NAME => Some(re_encode::<ShardProvider>(bytes)),
+        CardStub::NAME => Some(re_encode::<CardStub>(bytes)),
         MediaItem::NAME => Some(re_encode::<MediaItem>(bytes)),
         MediaManifest::NAME => Some(re_encode::<MediaManifest>(bytes)),
         KeyShare::NAME => Some(re_encode::<KeyShare>(bytes)),
@@ -3373,8 +3373,8 @@ pub const RECORD_NAMES: &[&str] = &[
     TrustListUpdate::NAME,
     TrustApproval::NAME,
     TrustBundle::NAME,
-    CardStub::NAME,
     ShardProvider::NAME,
+    CardStub::NAME,
     MediaItem::NAME,
     MediaManifest::NAME,
     KeyShare::NAME,

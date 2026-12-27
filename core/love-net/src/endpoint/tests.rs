@@ -511,3 +511,16 @@ async fn only_servers_publish_global_mainline_copies() -> Test {
     );
     Ok(())
 }
+
+// spec: LP-21-R35
+#[test]
+fn a_sequence_never_goes_back() {
+    let mut seq = Sequence::with_clock(clock);
+    seq.take(10);
+    assert_eq!(seq.last(), Some(10));
+    seq.take(7);
+    assert_eq!(seq.last(), Some(10));
+    seq.take(12);
+    assert_eq!(seq.last(), Some(12));
+    assert_eq!(seq.peek(0), 13);
+}

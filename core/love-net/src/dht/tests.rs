@@ -319,6 +319,32 @@ const DAY: u64 = 86_400;
 
 // spec: LP-21-R18
 #[test]
+fn paired_rules_take_what_either_accepts_first() {
+    struct Other;
+    impl Rules for Other {
+        fn check(&self, _: &Id, _: &[u8], _: u64) -> Option<Accepted> {
+            Some(Accepted {
+                slot: [9; 32],
+                seq: 9,
+                expires: NOW + 9,
+            })
+        }
+    }
+    let v = value(1, 2, NOW + 10);
+    let accepted = TestRules.check(&[1; 32], &v, NOW);
+    assert!(accepted.is_some());
+    assert_eq!((NoRules, TestRules).check(&[1; 32], &v, NOW), accepted);
+    assert_eq!((TestRules, NoRules).check(&[1; 32], &v, NOW), accepted);
+    assert_eq!((NoRules, NoRules).check(&[1; 32], &v, NOW), None);
+    // The first set's answer wins.
+    assert_eq!((TestRules, Other).check(&[1; 32], &v, NOW), accepted);
+    let mut s = Store::default();
+    assert!(s.put(&(NoRules, TestRules), [1; 32], v.clone(), NOW));
+    assert_eq!(s.get(&[1; 32], NOW), vec![v]);
+}
+
+// spec: LP-21-R18
+#[test]
 fn store_takes_only_what_the_rules_accept() {
     let mut s = Store::default();
     assert!(!s.put(&NoRules, [1; 32], value(1, 1, NOW + 10), NOW));
