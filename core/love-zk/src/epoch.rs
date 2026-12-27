@@ -332,6 +332,18 @@ impl Finality {
         })
     }
 
+    /// Whether `envelope` is a vote held for `epoch` that counts for
+    /// finality: its anchor signed no other root for that epoch
+    /// (LP-31-R28).
+    #[must_use]
+    pub fn counts(&self, epoch: u64, envelope: &[u8]) -> bool {
+        self.votes.get(&epoch).is_some_and(|votes| {
+            votes
+                .values()
+                .any(|v| v.len() == 1 && v.values().any(|e| e == envelope))
+        })
+    }
+
     /// The epochs with votes held.
     #[must_use]
     pub fn epochs(&self) -> Vec<u64> {

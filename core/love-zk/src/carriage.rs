@@ -23,6 +23,9 @@ use crate::{
     smt::End,
 };
 
+/// The most epochs one catch-up fetches (LP-31-R37).
+pub const CATCH_UP_EPOCHS: usize = 64;
+
 /// The most bytes in a request message (LP-31-R31).
 pub const MAX_REQUEST: usize = 262_144;
 
@@ -233,7 +236,8 @@ impl Anchor {
     /// The anchor with node ID `me`, among the other anchors `peers` of
     /// its set, holding `registry` and counting votes with `finality`.
     /// `signed` is the signing record kept on durable storage
-    /// (LP-31-R35), empty the first time.
+    /// (LP-31-R35), empty the first time, and `first` the network's first
+    /// epoch, before which a catch-up fetches nothing (LP-31-R37).
     #[must_use]
     pub fn new(
         me: Digest,
@@ -241,6 +245,7 @@ impl Anchor {
         registry: Registry,
         finality: Finality,
         signed: BTreeMap<u64, Root>,
+        first: u64,
         (verify, sign, trust): (Verify, Sign, Trust),
     ) -> Self {
         Self {
@@ -257,16 +262,8 @@ impl Anchor {
             trust,
             turn: 0,
             tries: 0,
-            first: 0,
+            first,
         }
-    }
-
-    /// The same anchor, on a network whose first epoch is `first`: a
-    /// catch-up fetches no earlier epoch (LP-31-R37). It is 0 otherwise.
-    #[must_use]
-    pub const fn starting_at(mut self, first: u64) -> Self {
-        self.first = first;
-        self
     }
 
     /// The registry.
@@ -442,8 +439,8 @@ impl Anchor {
         let env = req.vote.clone().unwrap_or_default();
         let started = self.started(now);
         match self.finality.add(&env.0, started) {
-            Ok(_) => Self::status(status::OK),
-            Err(_) => Self::status(status::REFUSED),
+            Ok(epoch) if self.finality.counts(epoch, &env.0) => Self::status(status::OK),
+            _ => Self::status(status::REFUSED),
         }
     }
 
@@ -646,11 +643,13 @@ impl Anchor {
             return Vec::new();
         };
         self.tries = self.tries.wrapping_add(1);
-        // Every epoch after the latest one settled before it: an epoch
-        // missed here can have no final root known.
+        // Every epoch after the latest one settled before it, at most
+        // CATCH_UP_EPOCHS of them: an epoch missed here can have no final
+        // root known.
         let mut epochs: Vec<u64> = (self.first..=epoch)
             .rev()
             .take_while(|e| !self.settled.contains(e))
+            .take(CATCH_UP_EPOCHS)
             .collect();
         epochs.reverse();
         let out = epochs
@@ -750,7 +749,7 @@ impl Anchor {
         if let Some(c) = self
             .catching
             .as_mut()
-            .filter(|c| c.peer == peer && c.waiting.contains(&epoch))
+            .filter(|c| c.peer == peer && bits == 0 && c.waiting.contains(&epoch))
         {
             if !sound || c.batch.len() + regs.len() > MAX_CATCH_UP {
                 // Failed: the next poll starts again from another signer.
@@ -774,7 +773,8 @@ impl Anchor {
                     more = false;
                     continue;
                 };
-                if self.registry.merge(e, now).is_ok() {
+                // A registration of an entry already held is not kept twice.
+                if self.registry.merge(e, now) == Ok(true) {
                     self.keep(reg);
                 }
             }

@@ -161,6 +161,7 @@ fn anchor_with(
         Registry::new(E).unwrap(),
         Finality::with_check(set.clone(), NET, fake_check),
         signed,
+        1,
         (
             Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
             Box::new(move |epoch, r| signs.then(|| fake_record(&me, epoch, r))),
@@ -773,12 +774,24 @@ fn fetches_keep_only_sound_pages(a: &mut Anchor, peer: Digest) {
     let held = a.registrations(1).unwrap();
     assert_eq!(
         held.keys().copied().collect::<Vec<_>>(),
-        by_id(vec![good, other])
+        by_id(vec![good.clone(), other])
             .iter()
             .map(registration_id)
             .collect::<Vec<_>>()
     );
     assert!(a.answer(peer, &low, &page(Vec::new()), 0).is_empty());
+    // Another registration of an entry already held, with other proof
+    // bytes, is not kept.
+    let copy = (1..=255)
+        .map(|b| {
+            let mut r = good.clone();
+            r.reg.pi = Bytes(vec![b]);
+            r
+        })
+        .find(|r| registration_id(r)[0] < 0x80)
+        .unwrap();
+    a.answer(peer, &low, &page(vec![copy]), 0);
+    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(2));
 }
 
 #[test]
@@ -954,12 +967,24 @@ fn a_final_root_comes_with_a_quorum_and_a_proof() {
 /// Brings `to` the votes the anchors `from` hold for epochs 0 to 2.
 #[cfg(test)]
 fn bring_votes(anchors: &mut BTreeMap<Digest, Anchor>, from: &[Digest], to: Digest, now: u64) {
+    bring_votes_of(anchors, from, to, now, &[0, 1, 2]);
+}
+
+/// Brings `to` the votes the anchors `from` hold for `epochs`.
+#[cfg(test)]
+fn bring_votes_of(
+    anchors: &mut BTreeMap<Digest, Anchor>,
+    from: &[Digest],
+    to: Digest,
+    now: u64,
+    epochs: &[u64],
+) {
     for id in from {
         let roots = |e| RegistryRequest {
             epoch: Some(e),
             ..empty(op::ROOTS)
         };
-        for e in [0, 1, 2] {
+        for &e in epochs {
             let held = anchors
                 .get_mut(id)
                 .unwrap()
@@ -984,8 +1009,7 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     // epochs 1 and 2 from one anchor that signed the final root of epoch
     // 2, once at a time.
     bring_votes(&mut anchors, &ids[..3], d, now);
-    let x = anchors.remove(&d).unwrap().starting_at(1);
-    let x = anchors.entry(d).or_insert(x);
+    let x = anchors.get_mut(&d).unwrap();
     let out = x.poll(now);
     let fetches: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::FETCH).collect();
     assert_eq!(fetches.len(), 2);
@@ -1049,6 +1073,11 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     let other = ids[..3].iter().copied().find(|p| *p != peer).unwrap();
     for q in [&one, &two] {
         assert!(x.answer(other, q, &page(&[], false), now + wait).is_empty());
+    }
+    // Nor do the signer's answers to a fetch of part of a range.
+    for q in [&one, &two] {
+        let part = range(op::FETCH, q.epoch.unwrap(), [0; 32], 1);
+        x.answer(peer, &part, &page(&[], false), now + wait);
     }
     assert!(x.poll(now + wait).iter().all(|(_, q)| q.op != op::FETCH));
     let next = x.answer(peer, &one, &page(&ones[..1], true), now + wait);
@@ -1218,4 +1247,54 @@ fn messages_are_held_to_their_size_caps() {
     let larger = fill(MAX_RESPONSE - base - 920_000 + 1);
     assert!(b.answer(ids2[1], &whole, &larger, 0).is_empty());
     assert_eq!(b.registrations(1), None);
+}
+
+#[test]
+fn votes_count_once_per_anchor_and_root() {
+    // spec: LP-31-R36
+    let (ids, _, mut anchors) = net(2);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    let root = |n: u8| Root {
+        root: [n; 32],
+        count: 1,
+        trust: 3,
+    };
+    let vote = |n| RegistryRequest {
+        vote: Some(Bytes(fake_record(&ids[1], 1, root(n)))),
+        ..empty(op::VOTE)
+    };
+    let status = |a: &mut Anchor, n| a.handle(&vote(n), E).0.map(|r| r.status);
+    assert_eq!(status(a, 1), Some(status::OK));
+    assert_eq!(status(a, 1), Some(status::OK));
+    // A second root makes its anchor an equivocator: neither counts, and a
+    // third is not kept.
+    assert_eq!(status(a, 2), Some(status::REFUSED));
+    assert_eq!(status(a, 1), Some(status::REFUSED));
+    assert_eq!(status(a, 3), Some(status::REFUSED));
+}
+
+#[test]
+fn a_catch_up_fetches_at_most_its_epoch_limit() {
+    // spec: LP-31-R37
+    // A network long past its first epoch: a cut-off anchor that settled
+    // nothing fetches only the latest CATCH_UP_EPOCHS epochs.
+    let (ids, _, mut anchors) = net(4);
+    let d = ids[3];
+    let late = 100;
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    a.handle(&submit(&reg(1, late)), (late - 1) * E);
+    let mut rng = Rng(3);
+    let cut = move |a: &Digest, b: &Digest| *a == d || *b == d;
+    let now = late * E + E / 2 + 1;
+    run(&mut anchors, (late - 1) * E..now, &mut rng, &cut);
+    bring_votes_of(&mut anchors, &ids[..3], d, now, &[late]);
+    let x = anchors.get_mut(&d).unwrap();
+    let epochs: Vec<u64> = x
+        .poll(now)
+        .into_iter()
+        .filter(|(_, q)| q.op == op::FETCH)
+        .filter_map(|(_, q)| q.epoch)
+        .collect();
+    let limit = u64::try_from(carriage::CATCH_UP_EPOCHS).unwrap();
+    assert_eq!(epochs, (late + 1 - limit..=late).collect::<Vec<_>>());
 }

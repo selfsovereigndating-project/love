@@ -223,6 +223,11 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     let records = f.records(9);
     assert_eq!(records.len(), 5);
     assert!(quorum.iter().all(|q| records.contains(q)));
+    // A vote counts while its anchor signed one root; an equivocator's
+    // do not, nor any of another epoch.
+    assert!(quorum.iter().all(|q| f.counts(9, q)));
+    assert_eq!(records.iter().filter(|r| f.counts(9, r)).count(), 3);
+    assert!(!f.counts(8, &quorum[0]));
     assert!(f.signers(8, &root(1)).is_empty() && f.records(8).is_empty());
     assert_eq!(f.quorum(8, 3), None);
     // Votes must agree on the count and the trust-list state too.
