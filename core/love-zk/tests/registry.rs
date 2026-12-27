@@ -123,6 +123,16 @@ fn one_epoch_keeps_the_smaller_commitment() {
     };
     let r = registry(15, &[entry(8, a, 3), small_exp]);
     assert_eq!(r.active(&d(8), 3), Some(small_exp));
+    // Then by issuer: none first, then keys in increasing order.
+    let with = |i: u8| Entry {
+        issuer: Some(d(i)),
+        ..entry(9, a, 3)
+    };
+    let (lo_i, hi_i) = if d(10) < d(11) { (10, 11) } else { (11, 10) };
+    let r = registry(15, &[with(hi_i), entry(9, a, 3), with(lo_i)]);
+    assert_eq!(r.active(&d(9), 3), Some(entry(9, a, 3)));
+    let r = registry(15, &[with(hi_i), with(lo_i)]);
+    assert_eq!(r.active(&d(9), 3), Some(with(lo_i)));
 }
 
 #[test]
