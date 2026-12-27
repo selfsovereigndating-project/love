@@ -293,8 +293,10 @@ impl<W: Wire> Driver<W> {
     /// runs once per as many answers as it keeps.
     fn answered(&self, contact: &Contact, from: SocketAddr) {
         let now = (self.clock)();
+        // As the routing table does: an IPv4-mapped address is its IPv4
+        // address (LP-21-R10).
         let at = Contact {
-            addrs: vec![from],
+            addrs: vec![SocketAddr::new(from.ip().to_canonical(), from.port())],
             ..contact.clone()
         };
         let mut record = lock(&self.answered_at);

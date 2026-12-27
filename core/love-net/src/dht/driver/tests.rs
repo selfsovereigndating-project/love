@@ -788,6 +788,19 @@ async fn the_book_takes_the_address_a_server_answered_from() {
     let mut book = AddressBook::new(NET_ID, false);
     assert_eq!(d.learn(&mut book), 1);
     assert_eq!(book.entries()[0].0.quic, [from]);
+    // An answer reported from the IPv4-mapped form of an address is
+    // recorded at the IPv4 address, which the book accepts.
+    let mapped: SocketAddr = "[::ffff:61.2.1.1]:7002".parse().unwrap_or(from);
+    let mut net = Net::default();
+    net.honest(&server(2), Mode::Server, Some(mapped));
+    let d = driver(net, Mode::Client);
+    assert!(d.ping(&server(2)).await);
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.learn(&mut book), 1);
+    assert_eq!(
+        book.entries()[0].0.quic,
+        [SocketAddr::from(([61, 2, 1, 1], 7002))]
+    );
 }
 
 // spec: LP-21-R51
