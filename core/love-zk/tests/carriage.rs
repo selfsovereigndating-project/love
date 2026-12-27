@@ -117,6 +117,17 @@ fn reg(n: u32, epoch: u64) -> Registration {
     }
 }
 
+/// A registration whose canonical encoding is `len` bytes long, past 65 KiB.
+#[cfg(test)]
+fn sized(n: u32, epoch: u64, len: usize) -> Registration {
+    let mut r = reg(n, epoch);
+    r.reg.pi = Bytes(vec![0; 70_000]);
+    let base = r.encode().len() - 70_000;
+    r.reg.pi = Bytes(vec![0; len - base]);
+    assert_eq!(r.encode().len(), len);
+    r
+}
+
 #[cfg(test)]
 fn entry_of(r: &Registration) -> Entry {
     Entry {
@@ -519,6 +530,14 @@ fn a_submit_is_stored_once_and_passed_on() {
     let (resp, out) = a.handle(&submit(&r), 4);
     assert_eq!((resp.map(|r| r.status), out.len()), (Some(status::OK), 0));
     assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
+    // The next one goes on to the next peers in turn; the largest allowed
+    // registration is kept.
+    let (resp, out) = a.handle(&submit(&sized(6, 1, carriage::MAX_REGISTRATION)), 4);
+    assert_eq!(resp.map(|r| r.status), Some(status::OK));
+    let next: Vec<Digest> = out.iter().map(|(p, _)| *p).collect();
+    assert_eq!(next[1..], to[..2]);
+    assert!(!to.contains(&next[0]));
+    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(2));
     let mut forged = reg(2, 1);
     forged.reg.sys = 1;
     let mut huge = reg(5, 1);
@@ -588,6 +607,52 @@ fn sums_and_fetches_page_through_a_range() {
     assert_eq!(ids, inside.into_iter().copied().collect::<Vec<_>>());
     let f = a.handle(&range(op::FETCH, 2, [0; 32], 0), 0).0.unwrap();
     assert_eq!((f.regs, f.more), (Some(Vec::new()), Some(false)));
+}
+
+/// The size of a page that holds registrations of `sizes`.
+#[cfg(test)]
+fn page_of(sizes: &[usize]) -> Option<usize> {
+    let (ids, _, mut anchors) = net(1);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    let mut held = Vec::new();
+    for (n, len) in (0..).zip(sizes) {
+        let r = sized(n, 1, *len);
+        a.handle(&submit(&r), 0);
+        held.push(registration_id(&r));
+    }
+    held.sort_unstable();
+    let f = a.handle(&range(op::FETCH, 1, [0; 32], 0), 0).0.unwrap();
+    let got: Vec<Digest> = f
+        .regs
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(registration_id)
+        .collect();
+    assert_eq!(got, held[..got.len()]);
+    assert_eq!(f.more, Some(got.len() < held.len()));
+    assert!(f.encode().len() <= MAX_RESPONSE);
+    (got.len() == held.len()).then(|| f.encode().len())
+}
+
+#[test]
+fn a_page_holds_registrations_up_to_its_limit() {
+    // spec: LP-31-R34
+    // The response without registrations, and room for its array header to
+    // grow by 2 bytes.
+    let empty = RegistryResponse {
+        regs: Some(Vec::new()),
+        more: Some(true),
+        ..ok()
+    };
+    let room = MAX_RESPONSE - empty.encode().len() - 2;
+    let full = [230_000, 230_000, 230_000, 230_000, room - 920_000];
+    // Exactly full: every registration fits.
+    assert!(page_of(&full).is_some());
+    // One byte over: the last one waits for the next page.
+    let mut over = full;
+    over[4] += 1;
+    assert_eq!(page_of(&over), None);
 }
 
 /// Polls every anchor and delivers what they send, from `from` to `to`.
@@ -847,15 +912,10 @@ fn a_final_root_comes_with_a_quorum_and_a_proof() {
     assert_eq!(p.status, status::NOT_FINAL);
 }
 
-#[test]
-fn a_cut_off_anchor_catches_up_to_the_final_roots() {
-    // spec: LP-31-R37, LP-31-R29
-    let (ids, mut anchors, regs, mut rng) = partitioned();
-    let d = ids[3];
-    let now = 2 * E + E / 2 + 1;
-    // Votes reach it; it fetches epochs 1 and 2 from one anchor that
-    // signed the final root of epoch 2, once at a time.
-    for id in &ids[..3] {
+/// Brings `to` the votes the anchors `from` hold for epochs 1 and 2.
+#[cfg(test)]
+fn bring_votes(anchors: &mut BTreeMap<Digest, Anchor>, from: &[Digest], to: Digest, now: u64) {
+    for id in from {
         let roots = |e| RegistryRequest {
             epoch: Some(e),
             ..empty(op::ROOTS)
@@ -868,11 +928,22 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
                 .0
                 .unwrap();
             anchors
-                .get_mut(&d)
+                .get_mut(&to)
                 .unwrap()
                 .answer(*id, &roots(e), &held, now);
         }
     }
+}
+
+#[test]
+fn a_cut_off_anchor_catches_up_to_the_final_roots() {
+    // spec: LP-31-R37, LP-31-R29
+    let (ids, mut anchors, regs, mut rng) = partitioned();
+    let d = ids[3];
+    let now = 2 * E + E / 2 + 1;
+    // Votes reach it; it fetches epochs 1 and 2 from one anchor that
+    // signed the final root of epoch 2, once at a time.
+    bring_votes(&mut anchors, &ids[..3], d, now);
     let x = anchors.get_mut(&d).unwrap();
     let out = x.poll(now);
     let fetches: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::FETCH).collect();
@@ -895,7 +966,13 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     x.answer(peer, &one, &nothing, now);
     x.answer(peer, &two, &nothing, now);
     assert_eq!(x.registrations(1), None);
-    assert!(x.poll(now).iter().any(|(_, q)| q.op == op::FETCH));
+    let second: Vec<Digest> = x
+        .poll(now)
+        .into_iter()
+        .filter(|(_, q)| q.op == op::FETCH)
+        .map(|(p, _)| p)
+        .collect();
+    assert_eq!(second.len(), 2);
     // That fetch is lost; it waits, then asks again.
     let wait = carriage::CATCH_UP_WAIT;
     assert!(
@@ -906,6 +983,9 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     let out = x.poll(now + wait);
     let fetches: Vec<Outgoing> = out.into_iter().filter(|(_, q)| q.op == op::FETCH).collect();
     assert_eq!(fetches.len(), 2);
+    // Each attempt asks the next signer in turn.
+    let third = fetches[0].0;
+    assert!(peer != second[0] && second[0] != third && third != peer);
     // Epoch 1 comes in two pages; epoch 2 with a second registration of a
     // document within its cooldown, which the root does not need and which
     // is left out.

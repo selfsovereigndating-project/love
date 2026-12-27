@@ -211,6 +211,8 @@ pub struct Anchor {
     sign: Sign,
     trust: Trust,
     turn: usize,
+    /// Catch-up attempts so far: each asks the next signer.
+    tries: usize,
 }
 
 impl core::fmt::Debug for Anchor {
@@ -248,6 +250,7 @@ impl Anchor {
             sign,
             trust,
             turn: 0,
+            tries: 0,
         }
     }
 
@@ -285,8 +288,10 @@ impl Anchor {
     fn next_peers(&mut self, n: usize) -> Vec<Digest> {
         let len = self.peers.len();
         let n = n.min(len);
-        let picked = (0..n).map(|i| self.peers[(self.turn + i) % len]).collect();
-        self.turn = (self.turn + n) % len.max(1);
+        let picked = (0..n)
+            .map(|i| self.peers[self.turn.wrapping_add(i) % len])
+            .collect();
+        self.turn = self.turn.wrapping_add(n);
         picked
     }
 
@@ -393,15 +398,21 @@ impl Anchor {
             .map(|(_, reg)| reg)
             .collect();
         let mut regs = Vec::new();
-        // Room for the map, the status and `more`.
-        let mut room = MAX_RESPONSE - 64;
+        // The response without registrations, and the 2 bytes its array
+        // header can grow by: fewer than 65536 registrations fit.
+        let empty = RegistryResponse {
+            more: Some(true),
+            regs: Some(Vec::new()),
+            ..Self::status(status::OK)
+        };
+        let mut used = empty.encode().len() + 2;
         for reg in &rest {
-            let size = reg.encode().len() + 8;
+            let size = reg.encode().len();
             // Each registration fits (MAX_REGISTRATION), so the first does.
-            if size > room {
+            if used + size > MAX_RESPONSE {
                 break;
             }
-            room = room.saturating_sub(size);
+            used += size;
             regs.push((*reg).clone());
         }
         RegistryResponse {
@@ -604,10 +615,10 @@ impl Anchor {
             .into_iter()
             .filter(|s| *s != self.me)
             .collect();
-        let Some(&peer) = signers.get(self.turn % signers.len().max(1)) else {
+        let Some(&peer) = signers.get(self.tries % signers.len().max(1)) else {
             return Vec::new();
         };
-        self.turn = self.turn.wrapping_add(1);
+        self.tries = self.tries.wrapping_add(1);
         let waiting: BTreeSet<u64> = differing.keys().copied().collect();
         let out = waiting
             .iter()
