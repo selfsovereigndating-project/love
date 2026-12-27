@@ -1,6 +1,6 @@
 [package]
 name = "love-zk"
-description = "Love personhood (LP-31, LP-33): CSCA master lists and threshold-signed trust-list updates."
+description = "Love personhood (LP-31, LP-33): CSCA master lists, threshold-signed trust-list updates and the personhood registry."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,9 @@ der = { version = "0.8", features = ["alloc", "oid", "derive"] }
 love-crypto = { path = "../love-crypto" }
 love-proto = { path = "../love-proto" }
 x509-cert = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,410 @@
+//! The personhood registry (LP-31 §3): one active registration per
+//! document, the 90-day cooldown, expiry, and the sparse Merkle tree with
+//! its proofs. Roots do not depend on arrival order (P1.ZK.4).
+
+use love_crypto::hash::blake3;
+use love_zk::{
+    registry::{COOLDOWN, Entry, NEVER, Registry, RegistryError},
+    smt::{EMPTY, End, Proof, ProofError, Tree, leaf_hash, node_hash},
+};
+use proptest::prelude::*;
+
+#[cfg(test)]
+fn d(seed: u8) -> [u8; 32] {
+    blake3(&[seed])
+}
+
+#[cfg(test)]
+fn entry(n_doc: u8, c: u8, epoch: u64) -> Entry {
+    Entry {
+        n_doc: d(n_doc),
+        c: d(c),
+        epoch,
+        exp: NEVER,
+    }
+}
+
+#[cfg(test)]
+fn registry(epoch_len: u64, entries: &[Entry]) -> Registry {
+    let mut r = Registry::new(epoch_len).unwrap();
+    for e in entries {
+        r.insert(*e).unwrap();
+    }
+    r
+}
+
+#[cfg(test)]
+fn leaves(r: &Registry, epoch: u64) -> Vec<([u8; 32], [u8; 32])> {
+    r.tree(epoch)
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (*k, *v))
+        .collect()
+}
+
+#[test]
+fn epochs_start_at_multiples_of_their_length() {
+    // spec: LP-31-R18
+    assert_eq!(Registry::new(0), Err(RegistryError::EpochLength));
+    let r = Registry::new(15).unwrap();
+    assert_eq!(r.epoch_len(), 15);
+    assert_eq!(r.start(0), Ok(0));
+    assert_eq!(r.start(4), Ok(60));
+    assert_eq!(r.start(u64::MAX / 15), Ok(u64::MAX / 15 * 15));
+    assert_eq!(r.start(u64::MAX / 15 + 1), Err(RegistryError::EpochRange));
+    let mut r = Registry::new(15).unwrap();
+    assert_eq!(
+        r.insert(entry(1, 1, u64::MAX / 15 + 1)),
+        Err(RegistryError::EpochRange)
+    );
+    assert!(r.is_empty());
+    assert_eq!(r.tree(u64::MAX).err(), Some(RegistryError::EpochRange));
+    assert_eq!(RegistryError::EpochLength.to_string(), "epoch-length");
+    assert_eq!(RegistryError::EpochRange.to_string(), "epoch-range");
+}
+
+#[test]
+fn merging_is_a_set_union() {
+    // spec: LP-31-R19
+    let mut r = Registry::new(1).unwrap();
+    assert!(r.insert(entry(1, 1, 0)).unwrap());
+    assert!(!r.insert(entry(1, 1, 0)).unwrap());
+    let other_exp = Entry {
+        exp: 5,
+        ..entry(1, 1, 0)
+    };
+    assert!(r.insert(other_exp).unwrap());
+    assert!(r.insert(entry(2, 1, 0)).unwrap());
+    assert_eq!(r.len(), 3);
+    assert!(!r.is_empty());
+}
+
+#[test]
+fn a_replacement_waits_ninety_days_whatever_the_epoch_length() {
+    // spec: LP-31-R19
+    for len in [1, 15, 3600] {
+        let due = COOLDOWN / len;
+        let first = entry(1, 1, 10);
+        let early = entry(1, 2, 10 + due - 1);
+        let due_entry = entry(1, 3, 10 + due);
+        let r = registry(len, &[first, early, due_entry]);
+        assert_eq!(r.active(&d(1), 9), None);
+        assert_eq!(r.active(&d(1), 10), Some(first));
+        assert_eq!(r.active(&d(1), 10 + due - 1), Some(first), "{len}");
+        assert_eq!(r.active(&d(1), 10 + due), Some(due_entry), "{len}");
+        assert_eq!(leaves(&r, 10 + due - 1), vec![(d(1), d(1))]);
+        assert_eq!(leaves(&r, 10 + due), vec![(d(1), d(3))]);
+    }
+    assert_eq!(COOLDOWN, 7_776_000);
+}
+
+#[test]
+fn an_ignored_registration_does_not_restart_the_cooldown() {
+    // spec: LP-31-R19
+    let len = 3600;
+    let due = COOLDOWN / len;
+    let first = entry(1, 1, 0);
+    let ignored = entry(1, 2, 1);
+    let next = entry(1, 3, due);
+    let r = registry(len, &[first, ignored, next]);
+    assert_eq!(r.active(&d(1), due), Some(next));
+}
+
+#[test]
+fn one_epoch_keeps_the_smaller_commitment() {
+    // spec: LP-31-R19
+    let (a, b) = if d(1) < d(2) { (1, 2) } else { (2, 1) };
+    let r = registry(15, &[entry(7, b, 3), entry(7, a, 3)]);
+    assert_eq!(r.active(&d(7), 3), Some(entry(7, a, 3)));
+    let small_exp = Entry {
+        exp: 1000,
+        ..entry(8, a, 3)
+    };
+    let r = registry(15, &[entry(8, a, 3), small_exp]);
+    assert_eq!(r.active(&d(8), 3), Some(small_exp));
+}
+
+#[test]
+fn later_registrations_never_change_an_earlier_epoch() {
+    // spec: LP-31-R19
+    let before = registry(15, &[entry(1, 1, 0), entry(2, 2, 5)]);
+    let mut after = before.clone();
+    after.insert(entry(1, 9, COOLDOWN)).unwrap();
+    after.insert(entry(3, 3, 6)).unwrap();
+    for epoch in 0..=5 {
+        assert_eq!(
+            after.tree(epoch).unwrap().root(),
+            before.tree(epoch).unwrap().root()
+        );
+    }
+    assert_ne!(
+        after.tree(6).unwrap().root(),
+        before.tree(6).unwrap().root()
+    );
+}
+
+#[test]
+fn a_registration_changes_only_its_own_epoch_and_later() {
+    // spec: LP-31-R19
+    // A registration naming an epoch before the holder's displaces the
+    // holder from its own epoch on, without waiting for the cooldown; only
+    // epochs before it keep their trees. LP-31-R9 refuses such records at
+    // ingest, and final roots settle each epoch (#387).
+    let holder = entry(1, 1, 10);
+    let before = registry(15, &[holder]);
+    let mut after = before.clone();
+    let backdated = entry(1, 2, 5);
+    after.insert(backdated).unwrap();
+    for epoch in 0..5 {
+        assert_eq!(after.tree(epoch).unwrap(), before.tree(epoch).unwrap());
+    }
+    assert_eq!(after.active(&d(1), 5), Some(backdated));
+    assert_eq!(after.active(&d(1), 10), Some(backdated));
+    assert_eq!(before.active(&d(1), 10), Some(holder));
+}
+
+#[test]
+fn expired_documents_leave_the_tree_but_hold_the_cooldown() {
+    // spec: LP-31-R20
+    let len = 15;
+    let start = 4 * len;
+    let at_start = Entry {
+        exp: start,
+        ..entry(1, 1, 0)
+    };
+    let a_second_later = Entry {
+        exp: start + 1,
+        ..entry(2, 2, 0)
+    };
+    let r = registry(len, &[at_start, a_second_later, entry(1, 3, 3)]);
+    assert_eq!(leaves(&r, 3), vec![(d(1), d(1)), (d(2), d(2))]);
+    assert_eq!(leaves(&r, 4), vec![(d(2), d(2))]);
+    assert_eq!(r.active(&d(1), 4), Some(at_start));
+}
+
+#[test]
+fn small_trees_have_fixed_roots() {
+    // spec: LP-31-R21
+    let mut t = Tree::new();
+    assert!(t.is_empty());
+    assert_eq!(t.root(), EMPTY);
+    assert_eq!(EMPTY, [0; 32]);
+    t.insert(d(1), d(2));
+    assert!(!t.is_empty());
+    assert_eq!(t.root(), leaf_hash(&d(1), &d(2)));
+    let mut tagged = b"love/v1/registry-leaf".to_vec();
+    tagged.extend_from_slice(&d(1));
+    tagged.extend_from_slice(&d(2));
+    assert_eq!(leaf_hash(&d(1), &d(2)), blake3(&tagged));
+    let mut tagged = b"love/v1/registry-node".to_vec();
+    tagged.extend_from_slice(&d(1));
+    tagged.extend_from_slice(&d(2));
+    assert_eq!(node_hash(&d(1), &d(2)), blake3(&tagged));
+    // 0x00…, 0x40… and 0x80…: the first two split at bit 1, under the
+    // left child of the root.
+    let (k0, k1, k2) = ([0u8; 32], key(0x40), key(0x80));
+    let mut t = Tree::new();
+    for k in [k2, k0, k1] {
+        t.insert(k, d(9));
+    }
+    let left = node_hash(&leaf_hash(&k0, &d(9)), &leaf_hash(&k1, &d(9)));
+    assert_eq!(t.root(), node_hash(&left, &leaf_hash(&k2, &d(9))));
+    // Two keys under 0x40 and 0x60 both sit in the right half of the left
+    // child: the node above them has an empty sibling.
+    let mut t = Tree::new();
+    t.insert(key(0x40), d(9));
+    t.insert(key(0x60), d(9));
+    let pair = node_hash(&leaf_hash(&key(0x40), &d(9)), &leaf_hash(&key(0x60), &d(9)));
+    assert_eq!(t.root(), node_hash(&node_hash(&EMPTY, &pair), &EMPTY));
+    assert_eq!(t.len(), 2);
+    assert_eq!(t.get(&key(0x40)), Some(&d(9)));
+    t.insert(key(0x40), d(8));
+    assert_eq!(t.get(&key(0x40)), Some(&d(8)));
+    assert_eq!(t.len(), 2);
+}
+
+#[cfg(test)]
+fn key(first: u8) -> [u8; 32] {
+    let mut k = [0u8; 32];
+    k[0] = first;
+    k
+}
+
+#[test]
+fn proofs_show_members_and_non_members() {
+    // spec: LP-31-R22
+    let mut t = Tree::new();
+    let empty = t.prove(&d(1));
+    assert_eq!(empty.end, End::Empty);
+    assert_eq!(empty.verify(&EMPTY, &d(1)), Ok(None));
+    for i in 0..20 {
+        t.insert(d(i), d(100 + i));
+    }
+    let root = t.root();
+    for i in 0..40 {
+        let p = t.prove(&d(i));
+        let want = (i < 20).then(|| d(100 + i));
+        assert_eq!(p.verify(&root, &d(i)), Ok(want), "{i}");
+    }
+    // A non-member whose path ends in another leaf, and one that ends in an
+    // empty subtree.
+    let ends = (20..60).map(|i| t.prove(&d(i)).end).collect::<Vec<_>>();
+    assert!(ends.iter().any(|e| matches!(e, End::Leaf { .. })));
+    assert!(ends.contains(&End::Empty));
+}
+
+#[test]
+fn keys_differing_in_the_last_bit_need_256_hashes() {
+    // spec: LP-31-R22
+    let a = [0u8; 32];
+    let mut b = a;
+    b[31] = 1;
+    let mut t = Tree::new();
+    t.insert(a, d(1));
+    t.insert(b, d(2));
+    let root = t.root();
+    let p = t.prove(&b);
+    assert_eq!(p.siblings.len(), 256);
+    assert_eq!(p.verify(&root, &b), Ok(Some(d(2))));
+    assert_eq!(t.prove(&a).verify(&root, &a), Ok(Some(d(1))));
+    let mut long = p.clone();
+    long.siblings.push(EMPTY);
+    assert_eq!(long.verify(&root, &b), Err(ProofError::Invalid));
+}
+
+#[test]
+fn forged_proofs_fail() {
+    // spec: LP-31-R22
+    let mut t = Tree::new();
+    for i in 0..20 {
+        t.insert(d(i), d(100 + i));
+    }
+    let root = t.root();
+    let p = t.prove(&d(3));
+    assert!(!p.siblings.is_empty());
+    let mut changed = p.clone();
+    changed.siblings[0][0] ^= 1;
+    let mut short = p.clone();
+    short.siblings.pop();
+    let mut long = p.clone();
+    long.siblings.push(EMPTY);
+    let mut value = p.clone();
+    value.end = End::Leaf {
+        key: d(3),
+        value: d(99),
+    };
+    // The leaf of another key, which is off the path of d(3).
+    let off_path = Proof {
+        siblings: p.siblings.clone(),
+        end: t.prove(&d(4)).end,
+    };
+    let empty_end = Proof {
+        siblings: p.siblings.clone(),
+        end: End::Empty,
+    };
+    let too_many = Proof {
+        siblings: vec![EMPTY; 257],
+        end: End::Empty,
+    };
+    let too_many_leaf = Proof {
+        siblings: vec![EMPTY; 300],
+        end: End::Leaf {
+            key: d(3),
+            value: d(103),
+        },
+    };
+    for bad in [
+        changed,
+        short,
+        long,
+        value,
+        off_path,
+        empty_end,
+        too_many,
+        too_many_leaf,
+    ] {
+        assert_eq!(bad.verify(&root, &d(3)), Err(ProofError::Invalid));
+    }
+    assert_eq!(p.verify(&root, &d(4)), Err(ProofError::Invalid));
+    assert_eq!(p.verify(&EMPTY, &d(3)), Err(ProofError::Invalid));
+    assert_eq!(ProofError::Invalid.to_string(), "invalid-proof");
+}
+
+#[test]
+fn an_off_path_leaf_never_reaches_the_root() {
+    // spec: LP-31-R22
+    // A one-leaf tree: the root is the leaf's hash, so the hashes alone
+    // would match for any key. The key check must refuse it.
+    let mut t = Tree::new();
+    t.insert(key(0x80), d(1));
+    let p = t.prove(&key(0x80));
+    assert!(p.siblings.is_empty());
+    assert_eq!(p.verify(&t.root(), &key(0x00)), Ok(None));
+    // With one level, a leaf whose first bit differs from the key's is off
+    // the path even though the hashes would combine to the root.
+    t.insert(key(0x00), d(2));
+    let root = t.root();
+    let left = t.prove(&key(0x00));
+    let forged = Proof {
+        siblings: left.siblings.clone(),
+        end: End::Leaf {
+            key: key(0x00),
+            value: d(2),
+        },
+    };
+    assert_eq!(forged.verify(&root, &key(0x00)), Ok(Some(d(2))));
+    assert_eq!(forged.verify(&root, &key(0x80)), Err(ProofError::Invalid));
+}
+
+#[cfg(test)]
+fn arb_entries() -> impl Strategy<Value = Vec<Entry>> {
+    prop::collection::vec(
+        (0u8..12, any::<u8>(), 0u64..8, prop::option::of(0u64..200)),
+        0..40,
+    )
+    .prop_map(|v| {
+        v.into_iter()
+            .map(|(n, c, epoch, exp)| Entry {
+                n_doc: d(n),
+                c: d(c),
+                epoch: epoch * (COOLDOWN / 30 / 2),
+                exp: exp.map_or(NEVER, |e| e * 100_000),
+            })
+            .collect()
+    })
+}
+
+proptest! {
+    #[test]
+    fn arrival_order_does_not_change_any_root(
+        entries in arb_entries(),
+        seed in any::<u64>(),
+        split in any::<usize>(),
+    ) {
+        // spec: LP-31-R19, LP-31-R21
+        let mut shuffled = entries.clone();
+        let mut x = seed | 1;
+        for i in (1..shuffled.len()).rev() {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let j = usize::try_from(x % (i as u64 + 1)).unwrap();
+            shuffled.swap(i, j);
+        }
+        let a = registry(30, &entries);
+        // Two anchors that each saw part of the set, then merged.
+        let cut = if shuffled.is_empty() { 0 } else { split % shuffled.len() };
+        let (one, two) = shuffled.split_at(cut);
+        let mut b = registry(30, one);
+        for e in two.iter().chain(one) {
+            b.insert(*e).unwrap();
+        }
+        for epoch in [0, COOLDOWN / 30 / 2, COOLDOWN / 30, 4 * COOLDOWN / 30] {
+            let (ta, tb) = (a.tree(epoch).unwrap(), b.tree(epoch).unwrap());
+            prop_assert_eq!(ta.root(), tb.root());
+            for (k, v) in ta.iter() {
+                prop_assert_eq!(ta.prove(k).verify(&tb.root(), k), Ok(Some(*v)));
+            }
+        }
+    }
+}
