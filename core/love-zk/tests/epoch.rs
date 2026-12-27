@@ -228,6 +228,11 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     assert!(quorum.iter().all(|q| f.counts(9, q)));
     assert_eq!(records.iter().filter(|r| f.counts(9, r)).count(), 3);
     assert!(!f.counts(8, &quorum[0]));
+    assert!(!f.counts(9, b"not a record"));
+    // A record signed again over the same root, other bytes, counts too.
+    let again = vote(&keys[0], 9, root(1));
+    assert!(!records.contains(&again));
+    assert!(f.counts(9, &again));
     assert!(f.signers(8, &root(1)).is_empty() && f.records(8).is_empty());
     assert_eq!(f.quorum(8, 3), None);
     // Votes must agree on the count and the trust-list state too.

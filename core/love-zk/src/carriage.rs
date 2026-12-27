@@ -211,6 +211,8 @@ pub struct Anchor {
     registry: Registry,
     finality: Finality,
     regs: BTreeMap<u64, BTreeMap<Digest, Registration>>,
+    /// The ID of the registration held for each entry (LP-31-R32).
+    by_entry: BTreeMap<Entry, Digest>,
     signed: BTreeMap<u64, Root>,
     catching: Option<Catch>,
     settled: BTreeSet<u64>,
@@ -254,6 +256,7 @@ impl Anchor {
             registry,
             finality,
             regs: BTreeMap::new(),
+            by_entry: BTreeMap::new(),
             signed,
             catching: None,
             settled: BTreeSet::new(),
@@ -317,12 +320,22 @@ impl Anchor {
         })
     }
 
-    /// Stores a registration whose entry the registry holds.
-    fn keep(&mut self, reg: Registration) {
-        self.regs
-            .entry(reg.epoch)
-            .or_default()
-            .insert(registration_id(&reg), reg);
+    /// Stores a registration of `e`, an entry the registry holds: of two
+    /// registrations of one entry, the one with the lower ID (LP-31-R32).
+    /// Returns whether it is stored now.
+    fn keep(&mut self, reg: Registration, e: Entry) -> bool {
+        let id = registration_id(&reg);
+        let held = self.regs.entry(reg.epoch).or_default();
+        match self.by_entry.get(&e) {
+            Some(old) if *old <= id => return false,
+            Some(old) => {
+                held.remove(old);
+            }
+            None => {}
+        }
+        held.insert(id, reg);
+        self.by_entry.insert(e, id);
+        true
     }
 
     /// Whether a registration is held.
@@ -372,15 +385,16 @@ impl Anchor {
         if reg.encode().len() > MAX_REGISTRATION {
             return Self::status(status::REFUSED);
         }
-        let admitted =
-            (self.verify)(reg, now).is_some_and(|e| self.registry.admit(e, now) == Ok(true));
-        if !admitted {
+        let Some(e) = (self.verify)(reg, now).filter(|e| self.registry.admit(*e, now).is_ok())
+        else {
             return Self::status(status::REFUSED);
+        };
+        // Passed on only when it is the registration held for its entry.
+        if self.keep(reg.clone(), e) {
+            for peer in self.next_peers(FORWARD) {
+                out.push((peer, req.clone()));
+            }
         }
-        for peer in self.next_peers(FORWARD) {
-            out.push((peer, req.clone()));
-        }
-        self.keep(reg.clone());
         Self::status(status::OK)
     }
 
@@ -681,6 +695,15 @@ impl Anchor {
             || resp.status != status::OK
             || resp.encode().len() > MAX_RESPONSE
         {
+            // A failed answer to a catch-up fetch fails the catch-up.
+            if req.op == op::FETCH
+                && self
+                    .catching
+                    .as_ref()
+                    .is_some_and(|c| c.peer == peer && c.waiting.contains(&req.epoch.unwrap_or(0)))
+            {
+                self.catching = None;
+            }
             return Vec::new();
         }
         let epoch = req.epoch.unwrap_or(0);
@@ -773,9 +796,8 @@ impl Anchor {
                     more = false;
                     continue;
                 };
-                // A registration of an entry already held is not kept twice.
-                if self.registry.merge(e, now) == Ok(true) {
-                    self.keep(reg);
+                if self.registry.merge(e, now).is_ok() {
+                    self.keep(reg, e);
                 }
             }
         }
@@ -804,7 +826,7 @@ impl Anchor {
         if self.registry.catch_up(&entries, target, root).is_ok() {
             for (reg, e) in checked {
                 if self.registry.holds(&e) {
-                    self.keep(reg);
+                    self.keep(reg, e);
                 }
             }
             self.settled.extend(epochs);

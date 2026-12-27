@@ -541,6 +541,34 @@ fn a_submit_is_stored_once_and_passed_on() {
     assert_eq!(next[1..], to[..2]);
     assert!(!to.contains(&next[0]));
     assert_eq!(a.registrations(1).map(BTreeMap::len), Some(2));
+    // Another registration of the same entry is answered 0, but passed on
+    // only if it is now the one held, with the lower ID.
+    let copy = |b: u8| {
+        let mut c = r.clone();
+        c.reg.pi = Bytes(vec![b]);
+        c
+    };
+    let rid = registration_id(&r);
+    let (hi, lo) = (
+        (1..=255)
+            .map(copy)
+            .find(|c| registration_id(c) > rid)
+            .unwrap(),
+        (1..=255)
+            .map(copy)
+            .find(|c| registration_id(c) < rid)
+            .unwrap(),
+    );
+    for (c, passed) in [(hi, 0), (lo.clone(), carriage::FORWARD)] {
+        let (resp, out) = a.handle(&submit(&c), 4);
+        assert_eq!(
+            (resp.map(|r| r.status), out.len()),
+            (Some(status::OK), passed)
+        );
+    }
+    let held = a.registrations(1).unwrap();
+    assert_eq!(held.len(), 2);
+    assert!(held.contains_key(&registration_id(&lo)));
     let mut forged = reg(2, 1);
     forged.reg.sys = 1;
     let huge = sized(5, 1, carriage::MAX_REGISTRATION + 1);
@@ -780,18 +808,26 @@ fn fetches_keep_only_sound_pages(a: &mut Anchor, peer: Digest) {
             .collect::<Vec<_>>()
     );
     assert!(a.answer(peer, &low, &page(Vec::new()), 0).is_empty());
-    // Another registration of an entry already held, with other proof
-    // bytes, is not kept.
-    let copy = (1..=255)
+    // Other registrations of an entry already held, with other proof
+    // bytes: only the one with the lowest ID is held.
+    let copies: Vec<Registration> = (1..=255)
         .map(|b| {
             let mut r = good.clone();
             r.reg.pi = Bytes(vec![b]);
             r
         })
-        .find(|r| registration_id(r)[0] < 0x80)
-        .unwrap();
-    a.answer(peer, &low, &page(vec![copy]), 0);
-    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(2));
+        .filter(|r| registration_id(r)[0] < 0x80)
+        .collect();
+    let gid = registration_id(&good);
+    let higher = copies.iter().find(|r| registration_id(r) > gid).unwrap();
+    let lower = copies.iter().find(|r| registration_id(r) < gid).unwrap();
+    for copy in [higher, lower] {
+        a.answer(peer, &low, &page(vec![copy.clone()]), 0);
+    }
+    let held = a.registrations(1).unwrap();
+    assert_eq!(held.len(), 2);
+    assert!(held.contains_key(&registration_id(lower)));
+    assert!(!held.contains_key(&gid));
 }
 
 #[test]
@@ -999,6 +1035,42 @@ fn bring_votes_of(
     }
 }
 
+/// Answers that do not count as catch-up pages: from another anchor, to a
+/// fetch of part of a range, and failed answers to anything but the
+/// catch-up fetches of `peer`.
+#[cfg(test)]
+fn answers_that_do_not_count(
+    x: &mut Anchor,
+    peer: Digest,
+    other: Digest,
+    [one, two]: [&RegistryRequest; 2],
+    now: u64,
+) {
+    let page = |regs: &[Registration], more| RegistryResponse {
+        regs: Some(regs.to_vec()),
+        more: Some(more),
+        ..ok()
+    };
+    // Only the signer asked counts: another anchor's empty pages end
+    // nothing, so it keeps waiting for the signer.
+    for q in [&one, &two] {
+        assert!(x.answer(other, q, &page(&[], false), now).is_empty());
+    }
+    // Nor do the signer's answers to a fetch of part of a range, nor
+    // failed answers to anything but its catch-up fetches.
+    for q in [&one, &two] {
+        let part = range(op::FETCH, q.epoch.unwrap(), [0; 32], 1);
+        x.answer(peer, &part, &page(&[], false), now);
+    }
+    let busy = RegistryResponse {
+        status: status::BUSY,
+        ..ok()
+    };
+    x.answer(peer, &range(op::SUM, 1, [0; 32], 0), &busy, now);
+    x.answer(other, one, &busy, now);
+    x.answer(peer, &range(op::FETCH, 7, [0; 32], 0), &busy, now);
+}
+
 #[test]
 fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     // spec: LP-31-R37, LP-31-R29
@@ -1068,17 +1140,8 @@ fn a_cut_off_anchor_catches_up_to_the_final_roots() {
     twos.sort_by_key(registration_id);
     let (one, two) = (fetches[0].1.clone(), fetches[1].1.clone());
     let peer = fetches[0].0;
-    // Only the signer asked counts: another anchor's empty pages end
-    // nothing, so it keeps waiting for the signer.
     let other = ids[..3].iter().copied().find(|p| *p != peer).unwrap();
-    for q in [&one, &two] {
-        assert!(x.answer(other, q, &page(&[], false), now + wait).is_empty());
-    }
-    // Nor do the signer's answers to a fetch of part of a range.
-    for q in [&one, &two] {
-        let part = range(op::FETCH, q.epoch.unwrap(), [0; 32], 1);
-        x.answer(peer, &part, &page(&[], false), now + wait);
-    }
+    answers_that_do_not_count(x, peer, other, [&one, &two], now + wait);
     assert!(x.poll(now + wait).iter().all(|(_, q)| q.op != op::FETCH));
     let next = x.answer(peer, &one, &page(&ones[..1], true), now + wait);
     assert_eq!(next.len(), 1);
@@ -1192,6 +1255,13 @@ fn a_catch_up_fails_on_an_unsound_or_oversized_page() {
         let (peer, one) = fetch_one(x);
         assert!(x.answer(peer, &one, &page(&bad), now).is_empty());
     }
+    // A failed answer from the signer ends it too.
+    let (peer, one) = fetch_one(x);
+    let busy = RegistryResponse {
+        status: status::BUSY,
+        ..ok()
+    };
+    assert!(x.answer(peer, &one, &busy, now).is_empty());
     // Exactly as many as a catch-up can take go on to the next page; one
     // more stops it too.
     let (peer, one) = fetch_one(x);
