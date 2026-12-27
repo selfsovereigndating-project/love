@@ -573,3 +573,28 @@ fn entries_last_thirty_days_in_a_book_that_knows_its_network_kind() {
     assert_eq!(loaded.len(), 1);
     assert!(!loaded.devnet());
 }
+
+#[test]
+fn a_rejected_entry_leaves_the_book_as_it_was() {
+    // spec: LP-21-R51
+    let table = |ip: IpAddr| match ip {
+        IpAddr::V4(v4) if v4.octets()[..3] == [203, 0, 113] && v4.octets()[3] < 9 => Some(1),
+        IpAddr::V4(v4) if v4.octets()[..3] == [192, 0, 2] => Some(3),
+        _ => Some(2),
+    };
+    let mut book = AddressBook::new(NET, false);
+    assert!(book.learn(entry(1, "203.0.113.1:443"), 10, &table));
+    assert!(book.learn(entry(2, "203.0.113.2:443"), 10, &table));
+    for n in 3..7 {
+        assert!(book.learn(entry(n, &format!("198.51.{n}.1:443")), 10, &table));
+    }
+    assert!(book.learn(entry(7, "192.0.2.7:443"), 10, &table));
+    let before = book.clone();
+    // Server 7 moves to an address no single removal fits, its own old
+    // entry included: it keeps that entry.
+    assert!(!book.learn(entry(7, "203.0.113.9:443"), 99, &table));
+    assert_eq!(book, before);
+    // Into a full /24, seen earlier than the entries there: likewise.
+    assert!(!book.learn(entry(7, "203.0.113.3:443"), 5, &table));
+    assert_eq!(book, before);
+}

@@ -1,7 +1,7 @@
 //! Bootstrap entries, invites and the address book (LP-21 §6).
 //!
 //! A node that knows no server yet starts from bootstrap entries: its
-//! address book, an invite and its network's genesis list, in that order
+//! network's genesis list, its address book and an invite, in that order
 //! (LP-21-R49). This module checks entries and invites and keeps the
 //! address book; `love-net` pings the entries and joins the DHT.
 
@@ -30,8 +30,8 @@ pub const MAX_ANCHORS: usize = 8;
 pub const LINK: &str = "love://invite/";
 /// An invite link has at most this many characters (LP-21-R50).
 pub const MAX_LINK: usize = 2048;
-/// A node goes on to its next source while fewer entries than this have
-/// answered (LP-21-R49).
+/// A node tries an invite only while fewer entries of its genesis list and
+/// address book than this have answered (LP-21-R49).
 pub const MIN_ANSWERED: usize = 3;
 /// The address book's version (LP-21-R52).
 pub const BOOK_VERSION: u64 = 1;
@@ -365,26 +365,34 @@ impl AddressBook {
     /// Adds a server that answered at time `seen` (LP-21-R51), replacing any
     /// entry of its node; when it would break a limit, it replaces the entry
     /// seen longest ago among those it competes with, if it was seen later.
-    /// Returns whether it was added.
+    /// Returns whether it was added; if not, the book is as it was.
     pub fn learn(
         &mut self,
         entry: Entry,
         seen: Timestamp,
         asn: &dyn Fn(IpAddr) -> Option<u32>,
     ) -> bool {
-        self.entries.retain(|(e, _)| e.node != entry.node);
-        if let Some(competitors) = self.competitors(&entry, asn) {
+        let old = self
+            .entries
+            .iter()
+            .position(|(e, _)| e.node == entry.node)
+            .map(|at| self.entries.remove(at));
+        let room = match self.competitors(&entry, asn) {
+            None => true,
             // Entries are kept latest first, so the last is the oldest.
-            let Some(&oldest) = competitors.last() else {
-                return false;
-            };
-            if self.entries[oldest].1 >= seen {
-                return false;
-            }
-            self.entries.remove(oldest);
+            Some(competitors) => competitors
+                .last()
+                .filter(|&&oldest| self.entries[oldest].1 < seen)
+                .map(|&oldest| self.entries.remove(oldest))
+                .is_some(),
+        };
+        if room {
+            self.insert(entry, seen);
+        } else if let Some((old, at)) = old {
+            // Rejected: the node keeps the entry it had.
+            self.insert(old, at);
         }
-        self.insert(entry, seen);
-        true
+        room
     }
 }
 

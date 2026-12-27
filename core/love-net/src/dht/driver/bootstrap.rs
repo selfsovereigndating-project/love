@@ -9,21 +9,22 @@ use love_proto::{
 use super::{Driver, Wire};
 
 impl<W: Wire> Driver<W> {
-    /// Join the DHT (LP-21-R49): ping the entries of the address book, the
-    /// latest first, then of each of `sources` in turn (the invite's, then
-    /// the genesis list's), and look up this node's own ID through those
-    /// that answered, going on to the next source only while fewer than
-    /// [`MIN_ANSWERED`] entries in all have answered. No entry is pinged
-    /// twice, nor one of this node. Afterwards the servers that answered go
-    /// into `book` ([`Self::learn`]). Returns how many entries answered: the
-    /// bootstrap succeeded if any did.
-    pub async fn join(&self, book: &mut AddressBook, sources: &[&[Entry]]) -> usize {
+    /// Join the DHT (LP-21-R49): ping the entries of the `genesis` list, then
+    /// those of the address book, the latest first, then those of the
+    /// `invite` while fewer than [`MIN_ANSWERED`] entries have answered;
+    /// after each source, look up this node's own ID through those that
+    /// answered. The genesis list goes first so that its servers enter the
+    /// routing table before any other source can fill it. No
+    /// entry is pinged twice, nor one of this node. Afterwards the servers
+    /// that answered go into `book` ([`Self::learn`]). Returns how many
+    /// entries answered: the bootstrap succeeded if any did.
+    pub async fn join(&self, book: &mut AddressBook, invite: &[Entry], genesis: &[Entry]) -> usize {
         let stored: Vec<Entry> = book.entries().iter().map(|(e, _)| e.clone()).collect();
         let mut pinged: Vec<NodeId> = vec![self.dht().table().own()];
         let mut answered = 0;
-        for source in std::iter::once(stored.as_slice()).chain(sources.iter().copied()) {
-            if answered >= MIN_ANSWERED {
-                break;
+        for (source, always) in [(genesis, true), (stored.as_slice(), true), (invite, false)] {
+            if !always && answered >= MIN_ANSWERED {
+                continue;
             }
             let seeds: Vec<_> = source
                 .iter()

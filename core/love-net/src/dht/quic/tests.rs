@@ -561,8 +561,8 @@ async fn a_node_joins_through_an_invite_and_a_wrong_key_only_fails_the_dial() ->
     let good = bootstrap::parse_invite(&link, &net, true, 0)?;
     let mut book = AddressBook::new(net, true);
     let (failed, joined) = serving(&sb, async {
-        let failed = client.join(&mut book, &[&wrong]).await;
-        (failed, client.join(&mut book, &[&good]).await)
+        let failed = client.join(&mut book, &wrong, &[]).await;
+        (failed, client.join(&mut book, &good, &[]).await)
     })
     .await?;
     assert_eq!((failed, joined), (0, 1));

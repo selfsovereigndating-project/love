@@ -504,10 +504,10 @@ async fn a_cold_start_works_from_any_one_source_alone() {
     // From the genesis list alone, from an invite alone and from the
     // address book alone; servers 98 and 99 are not on the network.
     let alone = entries(&[98, 5, 99]);
-    for sources in [&[&[][..], &alone[..]][..], &[&alone[..]][..]] {
+    for (invite, genesis) in [(&[][..], &alone[..]), (&alone[..], &[][..])] {
         let d = unjoined(30);
         let mut book = AddressBook::new(NET_ID, false);
-        assert_eq!(d.join(&mut book, sources).await, 1);
+        assert_eq!(d.join(&mut book, invite, genesis).await, 1);
         assert_eq!(d.len(), K);
         assert_eq!(d.find_node(server(17).node).await[0], server(17));
     }
@@ -516,22 +516,22 @@ async fn a_cold_start_works_from_any_one_source_alone() {
     for e in &alone {
         assert!(book.learn(e.clone(), NOW - 60, &|_| None));
     }
-    assert_eq!(d.join(&mut book, &[]).await, 1);
+    assert_eq!(d.join(&mut book, &[], &[]).await, 1);
     assert_eq!(d.len(), K);
     // Nothing answers: the bootstrap fails and the book is unchanged.
     let d = unjoined(30);
     let mut empty = AddressBook::new(NET_ID, false);
     let dead = entries(&[98, 99]);
-    assert_eq!(d.join(&mut empty, &[&dead, &dead]).await, 0);
+    assert_eq!(d.join(&mut empty, &dead, &dead).await, 0);
     assert!(empty.is_empty());
 }
 
 // spec: LP-21-R49
 #[tokio::test]
-async fn sources_are_tried_in_order_until_three_entries_answered() {
-    // The book's three answer: neither the invite nor the genesis list is
-    // tried. Server 40 is alive but outside the network, so only a ping
-    // from its entry would reach it.
+async fn the_genesis_list_goes_first_and_the_invite_only_when_needed() {
+    // The genesis list's server 41 and the book's three answer: the invite
+    // is not tried. Servers 40 and 41 are alive but outside the network,
+    // so only a ping from their entries reaches them.
     let mut net = Net::default();
     for i in 1..=30 {
         net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
@@ -548,36 +548,42 @@ async fn sources_are_tried_in_order_until_three_entries_answered() {
     for (n, seen) in [(1, 10), (2, 20), (3, 30)] {
         book.learn(entry(&server(n)), seen, &|_| None);
     }
-    assert_eq!(
-        d.join(&mut book, &[&entries(&[40]), &entries(&[41])]).await,
-        3
+    assert_eq!(d.join(&mut book, &entries(&[40]), &entries(&[41])).await, 4);
+    assert_eq!(asked(&d, 40), 0);
+    // The genesis list's server entered the table first and stays there,
+    // full as its bucket is; so it is in the book too.
+    assert_eq!(d.len(), K);
+    assert!(d.closest(&OWN, K).contains(&server(41)));
+    assert!(
+        book.entries()
+            .iter()
+            .any(|(e, _)| e.node == server(41).node)
     );
-    assert_eq!((asked(&d, 40), asked(&d, 41)), (0, 0));
+    // Joining again, after a book filled from other sources, the same.
+    let again = d.join(&mut book, &[], &entries(&[41])).await;
+    assert!(again >= 1);
+    assert!(d.closest(&OWN, K).contains(&server(41)));
 }
 
 // spec: LP-21-R49
 #[tokio::test]
-async fn a_node_goes_on_while_fewer_than_three_answered() {
+async fn the_invite_is_tried_while_fewer_than_three_entries_answered() {
     let mut net = Net::default();
-    for i in [1, 2, 3, 4, 5] {
+    for i in [1, 2, 3, 4] {
         net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
     }
     let d = driver(net, Mode::Client);
     let mut book = AddressBook::new(NET_ID, false);
     book.learn(entry(&server(1)), 10, &|_| None);
     book.learn(entry(&server(99)), 20, &|_| None);
-    // Book: 1 of 2 answers; invite: 1 more; then 2 more from the next
-    // source make 4, and the last source is not tried.
-    let got = d
-        .join(
-            &mut book,
-            &[&entries(&[2]), &entries(&[3, 4]), &entries(&[5])],
-        )
-        .await;
-    assert_eq!(got, 4);
-    // Lookups ask the servers again; server 5's entry was never pinged.
+    // The genesis list's one and one of the book's two answer; the invite
+    // adds two more.
+    assert_eq!(
+        d.join(&mut book, &entries(&[2, 3]), &entries(&[4])).await,
+        4
+    );
+    // Lookups ask the servers again, so count only that each was asked.
     assert!(asked(&d, 2) > 0 && asked(&d, 3) > 0 && asked(&d, 4) > 0);
-    assert_eq!(asked(&d, 5), 0);
 }
 
 // spec: LP-21-R49
@@ -593,9 +599,8 @@ async fn no_entry_is_pinged_twice_nor_one_of_the_node_itself() {
         ..entry(&server(98))
     };
     let dead = entries(&[99, 97]);
-    let got = d
-        .join(&mut book, &[&[own, dead[0].clone()], &dead, &entries(&[1])])
-        .await;
+    let genesis = [&dead[..], &entries(&[1])].concat();
+    let got = d.join(&mut book, &[own, dead[0].clone()], &genesis).await;
     assert_eq!(got, 1);
     assert_eq!((asked(&d, 99), asked(&d, 97), asked(&d, 98)), (1, 1, 0));
     assert!(!lock(&d.wire.asked).contains(&OWN));
@@ -609,7 +614,8 @@ async fn no_entry_is_pinged_twice_nor_one_of_the_node_itself() {
         ..entry(&server(1))
     };
     assert_eq!(
-        d.join(&mut AddressBook::new(NET_ID, false), &[&[wt]]).await,
+        d.join(&mut AddressBook::new(NET_ID, false), &[wt], &[])
+            .await,
         0
     );
     assert!(lock(&d.wire.asked).is_empty());
@@ -620,7 +626,7 @@ async fn no_entry_is_pinged_twice_nor_one_of_the_node_itself() {
 async fn the_servers_that_answered_go_into_the_book() {
     let d = unjoined(30);
     let mut book = AddressBook::new(NET_ID, false);
-    assert_eq!(d.join(&mut book, &[&entries(&[5])]).await, 1);
+    assert_eq!(d.join(&mut book, &entries(&[5]), &[]).await, 1);
     // Every server is in its own /16, so the book takes all `k` the table
     // holds, seen now.
     assert_eq!(book.len(), K);
@@ -643,7 +649,7 @@ async fn the_servers_that_answered_go_into_the_book() {
     let devnet_entry = Entry::from_contact(&local, true).unwrap();
     let mut book = AddressBook::new(NET_ID, false);
     assert_eq!(
-        d.join(&mut book, &[std::slice::from_ref(&devnet_entry)])
+        d.join(&mut book, std::slice::from_ref(&devnet_entry), &[])
             .await,
         1
     );
@@ -677,6 +683,9 @@ async fn learning_uses_the_nodes_ip_to_asn_table() {
         clock(&time),
     );
     let mut book = AddressBook::new(NET_ID, false);
-    assert_eq!(d.join(&mut book, &[&entries(&[1, 2, 3, 4, 5, 6])]).await, 6);
+    assert_eq!(
+        d.join(&mut book, &entries(&[1, 2, 3, 4, 5, 6]), &[]).await,
+        6
+    );
     assert_eq!(book.len(), 4);
 }
