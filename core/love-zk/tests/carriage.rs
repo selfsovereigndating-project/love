@@ -836,11 +836,8 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     let (ids, set, mut anchors) = net(4);
     let a = anchors.get_mut(&ids[0]).unwrap();
     let ops = |out: &[Outgoing]| out.iter().map(|(_, q)| q.op).collect::<Vec<_>>();
-    // Roots of epoch 0, which ended unsigned here, are asked for too.
-    assert_eq!(
-        ops(&a.poll(E + E / 2 - 1)),
-        vec![op::SUM, op::SUM, op::ROOTS]
-    );
+    // Epoch 0 is before the network's first: no roots are asked for it.
+    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM, op::SUM]);
     assert!(a.signed().is_empty());
     let out = a.poll(E + E / 2);
     let votes: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::VOTE).collect();
@@ -858,9 +855,9 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     assert_eq!(a.registrations(1), None);
     // Signed: no more sums or votes for epoch 1, but roots until final.
     let out = a.poll(E + E / 2 + 1);
-    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS, op::ROOTS]);
+    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS]);
     let epochs: Vec<Option<u64>> = out.iter().map(|(_, q)| q.epoch).collect();
-    assert_eq!(epochs, vec![Some(2), Some(1), Some(0)]);
+    assert_eq!(epochs, vec![Some(2), Some(1)]);
     // Restarted with its signing record, it does not sign epoch 1 again.
     let signed = a.signed().clone();
     let mut again = anchor_with(ids[0], &ids, &set, signed.clone(), true);
@@ -871,6 +868,12 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     let mut broken = anchor_with(ids[0], &ids, &set, BTreeMap::new(), false);
     assert!(broken.poll(E + E / 2).iter().all(|(_, q)| q.op != op::VOTE));
     assert!(broken.signed().is_empty());
+    // Epoch 1 ended unsigned there: its roots are asked for all the same.
+    let out = broken.poll(2 * E + 1);
+    assert!(
+        out.iter()
+            .any(|(_, q)| q.op == op::ROOTS && q.epoch == Some(1))
+    );
 }
 
 #[test]
@@ -1365,6 +1368,22 @@ fn a_catch_up_fetches_at_most_its_epoch_limit() {
         .filter(|(_, q)| q.op == op::FETCH)
         .filter_map(|(_, q)| q.epoch)
         .collect();
-    let limit = u64::try_from(carriage::CATCH_UP_EPOCHS).unwrap();
+    let limit = carriage::CATCH_UP_EPOCHS;
     assert_eq!(epochs, (late + 1 - limit..=late).collect::<Vec<_>>());
+    // Votes of epochs that long past are refused.
+    let root = Root {
+        root: [1; 32],
+        count: 1,
+        trust: 3,
+    };
+    let old = |e| RegistryRequest {
+        vote: Some(Bytes(fake_record(&ids[0], e, root))),
+        ..empty(op::VOTE)
+    };
+    for (e, want) in [
+        (late - limit - 1, status::REFUSED),
+        (late - limit, status::OK),
+    ] {
+        assert_eq!(x.handle(&old(e), now).0.map(|r| r.status), Some(want));
+    }
 }

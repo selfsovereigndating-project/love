@@ -23,8 +23,9 @@ use crate::{
     smt::End,
 };
 
-/// The most epochs one catch-up fetches (LP-31-R37).
-pub const CATCH_UP_EPOCHS: usize = 64;
+/// The most epochs one catch-up fetches, and how many of the latest
+/// epochs an anchor keeps votes for (LP-31-R36, R37).
+pub const CATCH_UP_EPOCHS: u64 = 64;
 
 /// The most bytes in a request message (LP-31-R31).
 pub const MAX_REQUEST: usize = 262_144;
@@ -543,6 +544,10 @@ impl Anchor {
     /// [`Anchor::signed`] durably before sending them (LP-31-R35).
     pub fn poll(&mut self, now: Timestamp) -> Vec<Outgoing> {
         let started = self.started(now);
+        // Votes of epochs before the network's first or long past are
+        // dropped and refused from then on.
+        let floor = started.saturating_sub(CATCH_UP_EPOCHS).max(self.first);
+        self.finality.forget_before(floor);
         let mut out = Vec::new();
         for epoch in [started, started.saturating_add(1)] {
             if !self.signed.contains_key(&epoch) {
@@ -567,7 +572,7 @@ impl Anchor {
             .keys()
             .copied()
             .chain(ended.filter(|e| !self.signed.contains_key(e)))
-            .filter(|e| !self.settled.contains(e) && self.final_root(*e).is_none())
+            .filter(|e| *e >= floor && !self.settled.contains(e) && self.final_root(*e).is_none())
             .collect();
         for epoch in open {
             for peer in self.next_peers(1) {
@@ -663,7 +668,7 @@ impl Anchor {
         let mut epochs: Vec<u64> = (self.first..=epoch)
             .rev()
             .take_while(|e| !self.settled.contains(e))
-            .take(CATCH_UP_EPOCHS)
+            .take(usize::try_from(CATCH_UP_EPOCHS).unwrap_or(usize::MAX))
             .collect();
         epochs.reverse();
         let out = epochs
