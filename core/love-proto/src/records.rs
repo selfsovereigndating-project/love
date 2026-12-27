@@ -463,16 +463,17 @@ impl Record for MainlineEndpoint {
     }
 }
 
-/// Binary multiaddr. `multiaddr` (LP-21).
-pub type Multiaddr = Bytes;
-
-/// The `bootstrap-entry` rule. `bootstrap-entry` (LP-21).
+/// A server to start from (LP-21 §6). `bootstrap-entry` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BootstrapEntry {
     /// The `node` field.
     pub node: NodeId,
-    /// The `addrs` field.
-    pub addrs: Vec<Multiaddr>,
+    /// LP-20 Ed25519 endpoint key.
+    pub ep: [u8; 32],
+    /// 1 to 4 direct QUIC addresses.
+    pub addrs: Vec<SockAddr>,
+    /// At most 4 `WebTransport` addresses (LP-20-R22).
+    pub wt: Vec<SockAddr>,
 }
 
 impl FromValue for BootstrapEntry {
@@ -480,7 +481,9 @@ impl FromValue for BootstrapEntry {
         let mut r = MapReader::new(v);
         let s = Self {
             node: r.req("node"),
+            ep: r.req("ep"),
             addrs: r.non_empty("addrs"),
+            wt: r.req("wt"),
         };
         r.finish(s)
     }
@@ -490,7 +493,9 @@ impl ToValue for BootstrapEntry {
     fn to_value(&self) -> Value {
         MapWriter::new()
             .field("node", &self.node)
+            .field("ep", &self.ep)
             .field("addrs", &self.addrs)
+            .field("wt", &self.wt)
             .finish()
     }
 }
@@ -501,17 +506,21 @@ impl Record for BootstrapEntry {
     fn sample() -> Self {
         Self {
             node: [7; 32],
+            ep: [7; 32],
             addrs: vec![Bytes(vec![1, 2, 3])],
+            wt: vec![Bytes(vec![1, 2, 3])],
         }
     }
 }
 
-/// Invite link or QR code. `invite` (LP-21).
+/// Invite link or QR code (LP-21 §6.2). `invite` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Invite {
+    /// Version, 1.
+    pub v: u64,
     /// The `net` field.
     pub net: NetworkId,
-    /// The `anchors` field.
+    /// One to four anchors.
     pub anchors: Vec<BootstrapEntry>,
     /// The `exp` field.
     pub exp: Option<Timestamp>,
@@ -521,6 +530,7 @@ impl FromValue for Invite {
     fn from_value(v: &Value) -> Result<Self, SchemaError> {
         let mut r = MapReader::new(v);
         let s = Self {
+            v: r.req("v"),
             net: r.req("net"),
             anchors: r.non_empty("anchors"),
             exp: r.opt("exp"),
@@ -532,6 +542,7 @@ impl FromValue for Invite {
 impl ToValue for Invite {
     fn to_value(&self) -> Value {
         MapWriter::new()
+            .field("v", &self.v)
             .field("net", &self.net)
             .field("anchors", &self.anchors)
             .opt("exp", self.exp.as_ref())
@@ -544,9 +555,150 @@ impl Record for Invite {
 
     fn sample() -> Self {
         Self {
+            v: 1,
             net: [7; 32],
             anchors: vec![BootstrapEntry::sample()],
             exp: Some(1),
+        }
+    }
+}
+
+/// The value of the rendezvous item (LP-21 §6.4). `bootstrap-list` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BootstrapList {
+    /// Version, 1.
+    pub v: u64,
+    /// The `exp` field.
+    pub exp: Timestamp,
+    /// The `anchors` field.
+    pub anchors: Vec<BootstrapEntry>,
+}
+
+impl FromValue for BootstrapList {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            v: r.req("v"),
+            exp: r.req("exp"),
+            anchors: r.non_empty("anchors"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for BootstrapList {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("v", &self.v)
+            .field("exp", &self.exp)
+            .field("anchors", &self.anchors)
+            .finish()
+    }
+}
+
+impl Record for BootstrapList {
+    const NAME: &'static str = "bootstrap-list";
+
+    fn sample() -> Self {
+        Self {
+            v: 1,
+            exp: 1,
+            anchors: vec![BootstrapEntry::sample()],
+        }
+    }
+}
+
+/// A node's address book, as stored (LP-21 §6.6). `address-book` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AddressBook {
+    /// Version, 1.
+    pub v: u64,
+    /// The `net` field.
+    pub net: NetworkId,
+    /// The `servers` field.
+    pub servers: Vec<BookEntry>,
+}
+
+impl FromValue for AddressBook {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            v: r.req("v"),
+            net: r.req("net"),
+            servers: r.req("servers"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for AddressBook {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("v", &self.v)
+            .field("net", &self.net)
+            .field("servers", &self.servers)
+            .finish()
+    }
+}
+
+impl Record for AddressBook {
+    const NAME: &'static str = "address-book";
+
+    fn sample() -> Self {
+        Self {
+            v: 1,
+            net: [7; 32],
+            servers: vec![BookEntry::sample()],
+        }
+    }
+}
+
+/// A server in the address book. `book-entry` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BookEntry {
+    /// The `node` field.
+    pub node: NodeId,
+    /// LP-20 Ed25519 endpoint key.
+    pub ep: [u8; 32],
+    /// The address it last answered from.
+    pub addr: SockAddr,
+    /// When it last answered.
+    pub seen: Timestamp,
+}
+
+impl FromValue for BookEntry {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            node: r.req("node"),
+            ep: r.req("ep"),
+            addr: r.req("addr"),
+            seen: r.req("seen"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for BookEntry {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("node", &self.node)
+            .field("ep", &self.ep)
+            .field("addr", &self.addr)
+            .field("seen", &self.seen)
+            .finish()
+    }
+}
+
+impl Record for BookEntry {
+    const NAME: &'static str = "book-entry";
+
+    fn sample() -> Self {
+        Self {
+            node: [7; 32],
+            ep: [7; 32],
+            addr: Bytes(vec![1, 2, 3]),
+            seen: 1,
         }
     }
 }
@@ -1569,6 +1721,10 @@ pub struct Genesis {
     pub reset: Option<Timestamp>,
     /// The `bootstrap` field.
     pub bootstrap: Vec<BootstrapEntry>,
+    /// DNS names with TXT seeds (LP-21 §6.3).
+    pub seeds: Vec<String>,
+    /// Ed25519 key of the Mainline bootstrap list (LP-21 §6.4).
+    pub rendezvous: Option<[u8; 32]>,
     /// The `algs` field.
     pub algs: Vec<AlgPolicy>,
     /// Seconds from UTC midnight (LP-32).
@@ -1597,6 +1753,8 @@ impl FromValue for Genesis {
             anchors: r.req("anchors"),
             reset: r.opt("reset"),
             bootstrap: r.non_empty("bootstrap"),
+            seeds: r.req("seeds"),
+            rendezvous: r.opt("rendezvous"),
             algs: r.non_empty("algs"),
             epoch_offset: r.req("epoch-offset"),
             epoch: r.req("epoch"),
@@ -1621,6 +1779,8 @@ impl ToValue for Genesis {
             .field("anchors", &self.anchors)
             .opt("reset", self.reset.as_ref())
             .field("bootstrap", &self.bootstrap)
+            .field("seeds", &self.seeds)
+            .opt("rendezvous", self.rendezvous.as_ref())
             .field("algs", &self.algs)
             .field("epoch-offset", &self.epoch_offset)
             .field("epoch", &self.epoch)
@@ -1646,6 +1806,8 @@ impl Record for Genesis {
             anchors: AnchorRules::sample(),
             reset: Some(1),
             bootstrap: vec![BootstrapEntry::sample()],
+            seeds: vec!["sample".to_owned()],
+            rendezvous: Some([7; 32]),
             algs: vec![AlgPolicy::sample()],
             epoch_offset: -2,
             epoch: 1,
@@ -3127,6 +3289,9 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<MainlineEndpoint>(),
         round_trip::<BootstrapEntry>(),
         round_trip::<Invite>(),
+        round_trip::<BootstrapList>(),
+        round_trip::<AddressBook>(),
+        round_trip::<BookEntry>(),
         round_trip::<AnchorAdvert>(),
         round_trip::<AnchorCaps>(),
         round_trip::<CompositeKey>(),
@@ -3198,6 +3363,9 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (MainlineEndpoint::NAME, MainlineEndpoint::sample().encode()),
         (BootstrapEntry::NAME, BootstrapEntry::sample().encode()),
         (Invite::NAME, Invite::sample().encode()),
+        (BootstrapList::NAME, BootstrapList::sample().encode()),
+        (AddressBook::NAME, AddressBook::sample().encode()),
+        (BookEntry::NAME, BookEntry::sample().encode()),
         (AnchorAdvert::NAME, AnchorAdvert::sample().encode()),
         (AnchorCaps::NAME, AnchorCaps::sample().encode()),
         (CompositeKey::NAME, CompositeKey::sample().encode()),
@@ -3272,6 +3440,9 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         MainlineEndpoint::NAME => Some(re_encode::<MainlineEndpoint>(bytes)),
         BootstrapEntry::NAME => Some(re_encode::<BootstrapEntry>(bytes)),
         Invite::NAME => Some(re_encode::<Invite>(bytes)),
+        BootstrapList::NAME => Some(re_encode::<BootstrapList>(bytes)),
+        AddressBook::NAME => Some(re_encode::<AddressBook>(bytes)),
+        BookEntry::NAME => Some(re_encode::<BookEntry>(bytes)),
         AnchorAdvert::NAME => Some(re_encode::<AnchorAdvert>(bytes)),
         AnchorCaps::NAME => Some(re_encode::<AnchorCaps>(bytes)),
         CompositeKey::NAME => Some(re_encode::<CompositeKey>(bytes)),
@@ -3341,6 +3512,9 @@ pub const RECORD_NAMES: &[&str] = &[
     MainlineEndpoint::NAME,
     BootstrapEntry::NAME,
     Invite::NAME,
+    BootstrapList::NAME,
+    AddressBook::NAME,
+    BookEntry::NAME,
     AnchorAdvert::NAME,
     AnchorCaps::NAME,
     CompositeKey::NAME,

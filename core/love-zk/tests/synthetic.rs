@@ -55,8 +55,13 @@ fn net_with(kind: Kind, registration: u64, trust_list: Vec<TrustAnchor>) -> Netw
         reset: None,
         bootstrap: vec![BootstrapEntry {
             node: [1; 32],
-            addrs: vec![Bytes(b"/dns/anchor.invalid/udp/443/quic-v1".to_vec())],
+            ep: [2; 32],
+            // 192.0.2.1:443, a documentation address (RFC 5737).
+            addrs: vec![Bytes(vec![192, 0, 2, 1, 1, 187])],
+            wt: Vec::new(),
         }],
+        seeds: Vec::new(),
+        rendezvous: None,
         algs: vec![AlgPolicy {
             alg: -50,
             sunset: None,

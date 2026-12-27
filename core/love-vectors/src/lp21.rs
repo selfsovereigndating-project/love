@@ -28,14 +28,27 @@
 //!   output `{"target_hex", "signed_hex", "seq", "exp", "relays", "quic"}`
 //!   for a copy valid for that key (LP-21 §5.4), `signed_hex` being the
 //!   buffer BEP 44 signs.
+//! - `bootstrap.invite`: input `{"text", "now", "devnet"}`, the text form
+//!   of an invite; output `{"net_hex", "exp", "anchors"}` for a valid one
+//!   (LP-21 §6.2), `exp` `null` when it has none. Each anchor is
+//!   `{"node_hex", "ep_hex", "addrs", "wt"}`.
+//! - `bootstrap.seed`: input `{"records", "devnet"}`, the TXT records of a
+//!   seed as text strings; output `{"entries"}`, the entries a reader takes
+//!   (LP-21 §6.3).
+//! - `bootstrap.list`: input `{"net_hex", "devnet", "now", "key_hex",
+//!   "k_hex", "seq", "v_hex", "sig_hex"}`, a BEP 44 item found under the
+//!   target of rendezvous key `key`; output `{"target_hex", "signed_hex",
+//!   "seq", "exp", "anchors"}` for a valid one (LP-21 §6.4).
 //!
 //! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
-//! [`EndpointError::code`] (LP-21 §5), or `invalid-input`.
+//! [`EndpointError::code`] (LP-21 §5) and [`BootstrapError::code`]
+//! (LP-21 §6), or `invalid-input`.
 
 use std::net::{IpAddr, SocketAddr};
 
 use love_proto::{
     Record,
+    bootstrap::{self, BootstrapError, Entry, Scope},
     dht::{self, Asn, Contact, Error, Op, Prefix, Request, Response},
     endpoint::{
         self, EndpointError, Host,
@@ -59,6 +72,9 @@ pub fn register(registry: &mut Registry) {
     registry.register("endpoint.relay", endpoint_relay);
     registry.register("endpoint.local", endpoint_local);
     registry.register("mainline.check", mainline_check);
+    registry.register("bootstrap.invite", bootstrap_invite);
+    registry.register("bootstrap.seed", bootstrap_seed);
+    registry.register("bootstrap.list", bootstrap_list);
 }
 
 const INVALID: &str = "invalid-input";
@@ -252,5 +268,74 @@ fn mainline_check(input: &Value) -> Result<Value, String> {
         "exp": copy.exp,
         "relays": copy.reach.relays,
         "quic": written(&copy.reach.quic),
+    }))
+}
+
+fn flag(input: &Value, name: &str) -> Result<bool, String> {
+    input.get(name).and_then(Value::as_bool).ok_or_else(invalid)
+}
+
+fn number(input: &Value, name: &str) -> Result<u64, String> {
+    input.get(name).and_then(Value::as_u64).ok_or_else(invalid)
+}
+
+fn boot_code(e: BootstrapError) -> String {
+    e.code().to_owned()
+}
+
+fn entry(e: &Entry) -> Value {
+    json!({
+        "node_hex": hex::encode(e.node),
+        "ep_hex": hex::encode(e.ep),
+        "addrs": written(&e.addrs),
+        "wt": written(&e.wt),
+    })
+}
+
+fn bootstrap_invite(input: &Value) -> Result<Value, String> {
+    let (now, devnet) = (number(input, "now")?, flag(input, "devnet")?);
+    let invite = bootstrap::read_invite(text(input, "text")?, now, devnet).map_err(boot_code)?;
+    Ok(json!({
+        "net_hex": hex::encode(invite.net),
+        "exp": invite.exp,
+        "anchors": invite.anchors.iter().map(entry).collect::<Vec<_>>(),
+    }))
+}
+
+fn bootstrap_seed(input: &Value) -> Result<Value, String> {
+    let devnet = flag(input, "devnet")?;
+    let records = input
+        .get("records")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?
+        .iter()
+        .map(|r| r.as_str().map(str::to_owned).ok_or_else(invalid))
+        .collect::<Result<Vec<_>, _>>()?;
+    let entries = bootstrap::seed_entries(&records, Scope::of(devnet));
+    Ok(json!({ "entries": entries.iter().map(entry).collect::<Vec<_>>() }))
+}
+
+fn bootstrap_list(input: &Value) -> Result<Value, String> {
+    let (net, key) = (id(input, "net_hex")?, id(input, "key_hex")?);
+    let devnet = flag(input, "devnet")?;
+    let item = Item {
+        k: id(input, "k_hex")?,
+        seq: number(input, "seq")?,
+        v: bytes(input, "v_hex")?,
+        sig: <[u8; 64]>::try_from(bytes(input, "sig_hex")?).map_err(|_| invalid())?,
+    };
+    let list = bootstrap::check_list(&item, &key, &net, devnet, number(input, "now")?)
+        .map_err(boot_code)?;
+    let signed = mainline::signable(
+        &bootstrap::salt(&net),
+        item.seq,
+        &mainline::bencode(&item.v),
+    );
+    Ok(json!({
+        "target_hex": hex::encode(bootstrap::target(&key, &net)),
+        "signed_hex": hex::encode(signed),
+        "seq": list.seq,
+        "exp": list.exp,
+        "anchors": list.anchors.iter().map(entry).collect::<Vec<_>>(),
     }))
 }

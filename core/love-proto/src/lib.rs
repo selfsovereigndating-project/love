@@ -10,6 +10,8 @@
 //! - [`dht`] holds the LP-21 DHT wire rules: node IDs, keys, distance,
 //!   address groups and the request and response messages.
 //! - [`endpoint`] checks and signs endpoint records (LP-21 §5).
+//! - [`bootstrap`] holds what a node starts from: bootstrap entries,
+//!   invites, DNS seeds and the rendezvous item (LP-21 §6).
 //! - [`webtransport`] derives the outer WebTransport certificate of an
 //!   anchor (LP-20 browser carriers).
 //! - [`lifetime`] decides expiry, replacement and tombstones (LP-10 §5).
@@ -17,6 +19,7 @@
 //! - [`records`] holds the Rust types generated from the CDDL in the LPs by
 //!   `tools/cddl_gen.py`; do not edit it by hand.
 
+pub mod bootstrap;
 pub mod codec;
 pub mod cose;
 pub mod dht;

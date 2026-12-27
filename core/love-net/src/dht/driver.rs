@@ -4,6 +4,7 @@
 //! targets [`crate::Listener`] is one, over LP-20 QUIC streams.
 
 use std::{
+    collections::HashSet,
     future::Future,
     net::SocketAddr,
     sync::{Mutex, MutexGuard, PoisonError},
@@ -12,11 +13,14 @@ use std::{
 use futures_util::{StreamExt, stream::FuturesUnordered};
 #[cfg(not(target_arch = "wasm32"))]
 use love_proto::dht::Prefix;
-use love_proto::{dht::bucket, records::NodeId};
+use love_proto::{
+    dht::bucket,
+    records::{NetworkId, NodeId},
+};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::HashMap;
 
-use super::{Admit, AsnTable, Contact, Dht, Id, Lookup, Mode, Op, Request, Response, Rules};
+use super::{Admit, AsnTable, Book, Contact, Dht, Id, Lookup, Mode, Op, Request, Response, Rules};
 use crate::Error;
 
 /// Largest request frame: a put of the largest value, its key and their
@@ -79,6 +83,8 @@ pub struct Driver<W> {
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// When each bucket was last looked up in, in seconds since 1970.
     looked_up: Mutex<Vec<u64>>,
+    /// The address book, if the node keeps one (LP-21 §6.6).
+    book: Mutex<Option<Book>>,
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
@@ -164,6 +170,7 @@ impl<W: Wire> Driver<W> {
             rules,
             clock,
             looked_up: Mutex::new(vec![now; 256]),
+            book: Mutex::new(None),
             #[cfg(not(target_arch = "wasm32"))]
             max_served: MAX_SERVED,
             #[cfg(not(target_arch = "wasm32"))]
@@ -219,6 +226,41 @@ impl<W: Wire> Driver<W> {
         })
     }
 
+    /// This driver, keeping `book` as its address book: every server that
+    /// answers over a direct path enters or refreshes it (LP-21-R55).
+    #[must_use]
+    pub fn with_book(self, book: Book) -> Self {
+        *lock(&self.book) = Some(book);
+        self
+    }
+
+    /// A copy of the address book, for the node to store (LP-21-R56),
+    /// without the servers silent for 30 days (LP-21-R55).
+    #[must_use]
+    pub fn book(&self) -> Option<Book> {
+        let now = (self.clock)();
+        lock(&self.book).as_mut().map(|book| {
+            book.expire(now);
+            book.clone()
+        })
+    }
+
+    /// The contacts of the address book of network `net`, most recent
+    /// first, without the servers silent for 30 days (LP-21-R55). A book of
+    /// another network is replaced by an empty one of `net` (LP-21-R56).
+    pub(crate) fn book_of(&self, net: &NetworkId) -> Vec<Contact> {
+        let now = (self.clock)();
+        let mut slot = lock(&self.book);
+        let Some(book) = slot.as_mut() else {
+            return Vec::new();
+        };
+        if book.net() != *net {
+            *book = Book::new(*net);
+        }
+        book.expire(now);
+        book.contacts()
+    }
+
     /// The time of this node's clock, in seconds since 1970.
     #[must_use]
     pub fn now(&self) -> u64 {
@@ -269,6 +311,11 @@ impl<W: Wire> Driver<W> {
         let answer = self.wire.send(contact, request).await?;
         let response = Response::decode(op, &answer.response).or(Err(Error::Binding))?;
         if let Some(from) = answer.from {
+            if let Some(book) = lock(&self.book).as_mut() {
+                let now = (self.clock)();
+                book.expire(now);
+                book.admit(contact.node, contact.ep, from, now, &*self.asn);
+            }
             self.admit(contact, from).await;
         }
         Ok(response)
@@ -302,18 +349,28 @@ impl<W: Wire> Driver<W> {
     }
 
     /// Join the DHT through `seeds`: ping each, then look up this node's own
-    /// ID to fill the routing table. Returns how many seeds answered.
+    /// ID to fill the routing table. Returns how many distinct servers
+    /// answered.
     pub async fn bootstrap(&self, seeds: &[Contact]) -> usize {
-        let answered = seeds
+        let mut answered = HashSet::new();
+        self.join(seeds, &mut answered).await;
+        answered.len()
+    }
+
+    /// As [`Driver::bootstrap`], adding the node IDs that answered to
+    /// `answered` and pinging none already in it.
+    pub(crate) async fn join(&self, seeds: &[Contact], answered: &mut HashSet<NodeId>) {
+        let fresh: Vec<NodeId> = seeds
             .iter()
-            .map(|seed| self.ping(seed))
+            .filter(|seed| !answered.contains(&seed.node))
+            .map(|seed| async move { self.ping(seed).await.then_some(seed.node) })
             .collect::<FuturesUnordered<_>>()
-            .filter(|&ok| std::future::ready(ok))
-            .count()
+            .filter_map(std::future::ready)
+            .collect()
             .await;
+        answered.extend(fresh);
         let own = self.dht().table().own();
         self.find_node(own).await;
-        answered
     }
 
     /// Run one lookup for `target` with `request` (LP-21-R13 to LP-21-R16).

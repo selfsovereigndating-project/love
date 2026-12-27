@@ -1,0 +1,841 @@
+{
+  "format": "love-vector/1",
+  "lp": 21,
+  "vectors": [
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": [
+                "203.0.113.1:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": [
+                "203.0.113.2:443"
+              ]
+            }
+          ],
+          "exp": 1800086400,
+          "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c"
+        }
+      },
+      "id": "LP-21/invite-two-anchors",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/URQXMALDMV4HAGTLJMRYAY3OMV2FQICMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRTWC3TDNBXXE44CURRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFI2IYTFOBMCBAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCMJ3XJAKGZMAHCAQBXNSG433EMVMCAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCMVQWIZDSOOAUNSYAOEBBCUI"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": [
+                "203.0.113.1:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": [
+                "203.0.113.2:443"
+              ]
+            }
+          ],
+          "exp": 1800086400,
+          "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c"
+        }
+      },
+      "id": "LP-21/invite-lower-case",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "love:i/urqxmaldmv4hagtljmryay3omv2fqicmjrgeytcmjrgeytcmjrgeytcmjrgeytcmjrgeytcmjrgeytcmjrtwc3tdnbxxe44currgk4cyecaydambqgaydambqgaydambqgaydambqgaydambqgaydambqgaycytxosaunsyaoeaqdo3enzxwizkyeaaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqczlbmrshe44bi3fqa4ibcfi2iytfobmcbaucqkbifaucqkbifaucqkbifaucqkbifaucqkbifaucqkbifaucmj3xjakgzmahcaqbxnsg433emvmcaaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcmvqwizdsooaunsyaoebbcui"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "expired",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-expired",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/URQXMALDMV4HAGTLJHI76Y3OMV2FQICMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRTWC3TDNBXXE44BURRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFIQ"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "addrs": [
+                "192.168.1.7:4433"
+              ],
+              "ep_hex": "8787878787878787878787878787878787878787878787878787878787878787",
+              "node_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+              "wt": []
+            }
+          ],
+          "exp": null,
+          "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c"
+        }
+      },
+      "id": "LP-21/invite-devnet-lan",
+      "input": {
+        "devnet": true,
+        "now": 1800000000,
+        "text": "LOVE:I/UNQXMALDNZSXIWBAJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGGOYLOMNUG64TTQGSGEZLQLAQIPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB3CO52IAZDON5SGKWBAA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DWKYLEMRZHHAKGYCUACBYRKE"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "non-global",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-lan",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/UNQXMALDNZSXIWBAJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGGOYLOMNUG64TTQGSGEZLQLAQIPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB3CO52IAZDON5SGKWBAA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DWKYLEMRZHHAKGYCUACBYRKE"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-other-prefix",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:B/URQXMALDMV4HAGTLJMRYAY3OMV2FQICMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRTWC3TDNBXXE44CURRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFI2IYTFOBMCBAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCMJ3XJAKGZMAHCAQBXNSG433EMVMCAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCMVQWIZDSOOAUNSYAOEBBCUI"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-padding",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/URQXMALDMV4HAGTLJMRYAY3OMV2FQICMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRTWC3TDNBXXE44CURRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFI2IYTFOBMCBAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCMJ3XJAKGZMAHCAQBXNSG433EMVMCAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCMVQWIZDSOOAUNSYAOEBBCUI="
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-version-2",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/UNQXMATDNZSXIWBAJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGGOYLOMNUG64TTQGSGEZLQLAQIDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDALCO52ICRWLABYQCAN3MRXG6ZDFLAQACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCALFMFSGI4TTQFDMWADRAEIVC"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-five-anchors",
+      "input": {
+        "devnet": false,
+        "now": 1800000000,
+        "text": "LOVE:I/UNQXMALDNZSXIWBAJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGGOYLOMNUG64TTQWSGEZLQLAQIDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDALCO52ICRWLABYQCAN3MRXG6ZDFLAQACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCALFMFSGI4TTQFDMWADRAEIVDJDCMVYFQIECQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQJRHO5EBI3FQA4ICAG5WI3TPMRSVQIACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJSWCZDEOJZYCRWLABYQEEKRURRGK4CYECBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYGYTXOSAUNSYAOEBQDO3ENZXWIZKYEABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGZLBMRSHE44BI3FQA4IDCFI2IYTFOBMCBBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEMJ3XJAKGZMAHCBABXNSG433EMVMCABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEMVQWIZDSOOAUNSYAOECBCUNEMJSXAWBAQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCWE53UQFDMWADRAUA3WZDON5SGKWBAAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCWKYLEMRZHHAKGZMAHCBIRKE"
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R49",
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": [
+                "203.0.113.1:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": [
+                "203.0.113.2:443"
+              ]
+            }
+          ]
+        }
+      },
+      "id": "LP-21/seed-mixed",
+      "input": {
+        "devnet": false,
+        "records": [
+          "v=spf1 -all",
+          "LOVE:B/URRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFIQ",
+          "love:b/urrgk4cyecbifaucqkbifaucqkbifaucqkbifaucqkbifaucqkbifaucqkbieytxosaunsyaoebado3enzxwizkyeabaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaezlbmrshe44bi3fqa4iccfiq",
+          "LOVE:B/AE",
+          "LOVE:B/URRGK4CYECBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYGYTXOSAGI3TPMRSVQIADAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDANSWCZDEOJZYCRWAVAAQGEKR"
+        ]
+      },
+      "operation": "bootstrap.seed",
+      "spec": [
+        "LP-21-R47",
+        "LP-21-R51"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": [
+                "203.0.113.1:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": [
+                "203.0.113.2:443"
+              ]
+            },
+            {
+              "addrs": [
+                "192.168.1.3:4433"
+              ],
+              "ep_hex": "8383838383838383838383838383838383838383838383838383838383838383",
+              "node_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+              "wt": []
+            }
+          ]
+        }
+      },
+      "id": "LP-21/seed-devnet",
+      "input": {
+        "devnet": true,
+        "records": [
+          "v=spf1 -all",
+          "LOVE:B/URRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFIQ",
+          "love:b/urrgk4cyecbifaucqkbifaucqkbifaucqkbifaucqkbifaucqkbifaucqkbieytxosaunsyaoebado3enzxwizkyeabaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaezlbmrshe44bi3fqa4iccfiq",
+          "LOVE:B/AE",
+          "LOVE:B/URRGK4CYECBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYGYTXOSAGI3TPMRSVQIADAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDANSWCZDEOJZYCRWAVAAQGEKR"
+        ]
+      },
+      "operation": "bootstrap.seed",
+      "spec": [
+        "LP-21-R47",
+        "LP-21-R51"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": [
+                "203.0.113.1:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": [
+                "203.0.113.2:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.3:4433"
+              ],
+              "ep_hex": "8383838383838383838383838383838383838383838383838383838383838383",
+              "node_hex": "0303030303030303030303030303030303030303030303030303030303030303",
+              "wt": [
+                "203.0.113.3:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.4:4433"
+              ],
+              "ep_hex": "8484848484848484848484848484848484848484848484848484848484848484",
+              "node_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "wt": [
+                "203.0.113.4:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.5:4433"
+              ],
+              "ep_hex": "8585858585858585858585858585858585858585858585858585858585858585",
+              "node_hex": "0505050505050505050505050505050505050505050505050505050505050505",
+              "wt": [
+                "203.0.113.5:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.6:4433"
+              ],
+              "ep_hex": "8686868686868686868686868686868686868686868686868686868686868686",
+              "node_hex": "0606060606060606060606060606060606060606060606060606060606060606",
+              "wt": [
+                "203.0.113.6:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.7:4433"
+              ],
+              "ep_hex": "8787878787878787878787878787878787878787878787878787878787878787",
+              "node_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+              "wt": [
+                "203.0.113.7:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.8:4433"
+              ],
+              "ep_hex": "8888888888888888888888888888888888888888888888888888888888888888",
+              "node_hex": "0808080808080808080808080808080808080808080808080808080808080808",
+              "wt": [
+                "203.0.113.8:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.9:4433"
+              ],
+              "ep_hex": "8989898989898989898989898989898989898989898989898989898989898989",
+              "node_hex": "0909090909090909090909090909090909090909090909090909090909090909",
+              "wt": [
+                "203.0.113.9:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.10:4433"
+              ],
+              "ep_hex": "8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a",
+              "node_hex": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+              "wt": [
+                "203.0.113.10:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.11:4433"
+              ],
+              "ep_hex": "8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b",
+              "node_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+              "wt": [
+                "203.0.113.11:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.12:4433"
+              ],
+              "ep_hex": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "node_hex": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+              "wt": [
+                "203.0.113.12:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.13:4433"
+              ],
+              "ep_hex": "8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d8d",
+              "node_hex": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+              "wt": [
+                "203.0.113.13:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.14:4433"
+              ],
+              "ep_hex": "8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e",
+              "node_hex": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+              "wt": [
+                "203.0.113.14:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.15:4433"
+              ],
+              "ep_hex": "8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f8f",
+              "node_hex": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+              "wt": [
+                "203.0.113.15:443"
+              ]
+            },
+            {
+              "addrs": [
+                "203.0.113.16:4433"
+              ],
+              "ep_hex": "9090909090909090909090909090909090909090909090909090909090909090",
+              "node_hex": "1010101010101010101010101010101010101010101010101010101010101010",
+              "wt": [
+                "203.0.113.16:443"
+              ]
+            }
+          ]
+        }
+      },
+      "id": "LP-21/seed-at-most-16",
+      "input": {
+        "devnet": false,
+        "records": [
+          "LOVE:B/URRGK4CYECAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYCYTXOSAUNSYAOEAQDO3ENZXWIZKYEAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCZLBMRSHE44BI3FQA4IBCFIQ",
+          "LOVE:B/URRGK4CYECBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIEYTXOSAUNSYAOEBADO3ENZXWIZKYEABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEZLBMRSHE44BI3FQA4ICCFIQ",
+          "LOVE:B/URRGK4CYECBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYGYTXOSAUNSYAOEBQDO3ENZXWIZKYEABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGZLBMRSHE44BI3FQA4IDCFIQ",
+          "LOVE:B/URRGK4CYECCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIIYTXOSAUNSYAOECADO3ENZXWIZKYEACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIZLBMRSHE44BI3FQA4IECFIQ",
+          "LOVE:B/URRGK4CYECCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYKYTXOSAUNSYAOECQDO3ENZXWIZKYEACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKZLBMRSHE44BI3FQA4IFCFIQ",
+          "LOVE:B/URRGK4CYECDINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DIMYTXOSAUNSYAOEDADO3ENZXWIZKYEADAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMZLBMRSHE44BI3FQA4IGCFIQ",
+          "LOVE:B/URRGK4CYECDYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYOYTXOSAUNSYAOEDQDO3ENZXWIZKYEADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZLBMRSHE44BI3FQA4IHCFIQ",
+          "LOVE:B/URRGK4CYECEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIQYTXOSAUNSYAOEEADO3ENZXWIZKYEAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQZLBMRSHE44BI3FQA4IICFIQ",
+          "LOVE:B/URRGK4CYECEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYTCMJRGEYSYTXOSAUNSYAOEEQDO3ENZXWIZKYEAEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSZLBMRSHE44BI3FQA4IJCFIQ",
+          "LOVE:B/URRGK4CYECFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIVCUKRKFIUYTXOSAUNSYAOEFADO3ENZXWIZKYEAFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUZLBMRSHE44BI3FQA4IKCFIQ",
+          "LOVE:B/URRGK4CYECFYXC4LROFYXC4LROFYXC4LROFYXC4LROFYXC4LROFYXC4LROFYWYTXOSAUNSYAOEFQDO3ENZXWIZKYEAFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWCYLBMFQWZLBMRSHE44BI3FQA4ILCFIQ",
+          "LOVE:B/URRGK4CYECGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIYYTXOSAUNSYAOEGADO3ENZXWIZKYEAGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYZLBMRSHE44BI3FQA4IMCFIQ",
+          "LOVE:B/URRGK4CYECGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY3DMNRWGY2YTXOSAUNSYAOEGQDO3ENZXWIZKYEAGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2ZLBMRSHE44BI3FQA4INCFIQ",
+          "LOVE:B/URRGK4CYECHI5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI5DUOR2HI4YTXOSAUNSYAOEHADO3ENZXWIZKYEAHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4ZLBMRSHE44BI3FQA4IOCFIQ",
+          "LOVE:B/URRGK4CYECHY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY7D4PR6HY6YTXOSAUNSYAOEHQDO3ENZXWIZKYEAHQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6DYPB4HQ6ZLBMRSHE44BI3FQA4IPCFIQ",
+          "LOVE:B/URRGK4CYECIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJAYTXOSAUNSYAOEIADO3ENZXWIZKYEAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAZLBMRSHE44BI3FQA4IQCFIQ",
+          "LOVE:B/URRGK4CYECIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZCYTXOSAUNSYAOEIQDO3ENZXWIZKYEAIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCZLBMRSHE44BI3FQA4IRCFIQ"
+        ]
+      },
+      "operation": "bootstrap.seed",
+      "spec": [
+        "LP-21-R47",
+        "LP-21-R51"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "addrs": [
+                "203.0.113.1:4433"
+              ],
+              "ep_hex": "8181818181818181818181818181818181818181818181818181818181818181",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "wt": []
+            },
+            {
+              "addrs": [
+                "203.0.113.2:4433"
+              ],
+              "ep_hex": "8282828282828282828282828282828282828282828282828282828282828282",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "wt": []
+            }
+          ],
+          "exp": 1800604800,
+          "seq": 5,
+          "signed_hex": "343a73616c7434313a6c6f76652f626f6f744c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c333a736571693565313a763231323aa3617601636578701a6b530c8067616e63686f727382a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151",
+          "target_hex": "e2d0686e4978fcd242a76621ba3b3804c0fa6c29"
+        }
+      },
+      "id": "LP-21/list-two-anchors",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 5,
+        "sig_hex": "8a928af6994d6ada7ca72063bedeb4ea567e0f3f2b06064eff10e32c4054b674dffc6ccc7c149b1c6e09c2b572524173e5d8691a11353878bb06e35bb2a15503",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727382a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "wrong-node",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-other-key",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 5,
+        "sig_hex": "8a928af6994d6ada7ca72063bedeb4ea567e0f3f2b06064eff10e32c4054b674dffc6ccc7c149b1c6e09c2b572524173e5d8691a11353878bb06e35bb2a15503",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727382a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "signature",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-bad-signature",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 5,
+        "sig_hex": "8a928af6994d6ada7ca62063bedeb4ea567e0f3f2b06064eff10e32c4054b674dffc6ccc7c149b1c6e09c2b572524173e5d8691a11353878bb06e35bb2a15503",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727382a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "signature",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-other-network",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 5,
+        "sig_hex": "c1c70c33c033fbe4b5b0bdf177f0994a698536237317d9e5022bd0b7cc151eae1f342d366d0830e36d2c026ece6eaf46d4434189fea76fc4b65b21696997290d",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727381a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-not-cbor",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "42095bd06842a7b56814f3461deaa208236fe08555e82162a10fa2a9aaa5a14fae16510782ed492848f174ac820ed48dc9a06962630f4442a38c1ff6e7a84103",
+        "v_hex": "48656c6c6f20576f726c6421"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-seq-too-big",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 9223372036854775808,
+        "sig_hex": "8a928af6994d6ada7ca72063bedeb4ea567e0f3f2b06064eff10e32c4054b674dffc6ccc7c149b1c6e09c2b572524173e5d8691a11353878bb06e35bb2a15503",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727382a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-too-big",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "f789dc36ccd78eacb53c192096c70b2472b07209128f1ac942e5c4c391ffde0aeb6a63dc3d40c8e560697109781f85ee9030e433be664dc24afc257db674cd0d",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f72738ba46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151a46265705820828282828282828282828282828282828282828282828282828282828282828262777480646e6f6465582002020202020202020202020202020202020202020202020202020202020202026561646472738146cb0071021151a46265705820838383838383838383838383838383838383838383838383838383838383838362777480646e6f6465582003030303030303030303030303030303030303030303030303030303030303036561646472738146cb0071031151a46265705820848484848484848484848484848484848484848484848484848484848484848462777480646e6f6465582004040404040404040404040404040404040404040404040404040404040404046561646472738146cb0071041151a46265705820858585858585858585858585858585858585858585858585858585858585858562777480646e6f6465582005050505050505050505050505050505050505050505050505050505050505056561646472738146cb0071051151a46265705820868686868686868686868686868686868686868686868686868686868686868662777480646e6f6465582006060606060606060606060606060606060606060606060606060606060606066561646472738146cb0071061151a46265705820878787878787878787878787878787878787878787878787878787878787878762777480646e6f6465582007070707070707070707070707070707070707070707070707070707070707076561646472738146cb0071071151a46265705820888888888888888888888888888888888888888888888888888888888888888862777480646e6f6465582008080808080808080808080808080808080808080808080808080808080808086561646472738146cb0071081151a46265705820898989898989898989898989898989898989898989898989898989898989898962777480646e6f6465582009090909090909090909090909090909090909090909090909090909090909096561646472738146cb0071091151a462657058208a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a62777480646e6f646558200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a6561646472738146cb00710a1151a462657058208b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b62777480646e6f646558200b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b6561646472738146cb00710b1151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-webtransport",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "3db37cc5cbdefc3ec06bbb81c83f6fe77430c1bcb44b92a2fb27709e593002d3be78ab851e776a5ff565dafaf7516534346f6ee4d3f4cbd334b1ddf6deae4e09",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727381a4626570582081818181818181818181818181818181818181818181818181818181818181816277748146cb00710101bb646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-version-2",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "7537dccac487fa29ac0729d8e05ea9a441092de13b580b343ed2276c67ced5039504b853c6d126aee0e32d7e144f718caa168151f1a1f496f2658f6e56ee8e07",
+        "v_hex": "a3617602636578701a6b530c8067616e63686f727381a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "expired",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-expired",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "654fd9136de6ed2f87190a7c112f0742b113db85645fa3891eb21f446b408bb7ddb94dfdc1f3ee028a6f4e542b1dda7342d22e47f0aa38867c5fc500a4915808",
+        "v_hex": "a3617601636578701a6b49d20067616e63686f727381a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "expired",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-too-far",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "728b34669f5e40e80f3a6a6ac2102171da6ed1bcb11fecccd00b03dfde23a8264b2d1ec875706fc9e3e496f90ea3663ba802a4daba7822e773093e0a6fa5ca03",
+        "v_hex": "a3617601636578701a6b715f0167616e63686f727381a46265705820818181818181818181818181818181818181818181818181818181818181818162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016561646472738146cb0071011151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "addrs": [
+                "192.168.1.4:4433"
+              ],
+              "ep_hex": "8484848484848484848484848484848484848484848484848484848484848484",
+              "node_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "wt": []
+            }
+          ],
+          "exp": 1800604800,
+          "seq": 1,
+          "signed_hex": "343a73616c7434313a6c6f76652f626f6f744c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c333a736571693165313a763131373aa3617601636578701a6b530c8067616e63686f727381a46265705820848484848484848484848484848484848484848484848484848484848484848462777480646e6f6465582004040404040404040404040404040404040404040404040404040404040404046561646472738146c0a801041151",
+          "target_hex": "e2d0686e4978fcd242a76621ba3b3804c0fa6c29"
+        }
+      },
+      "id": "LP-21/list-devnet-lan",
+      "input": {
+        "devnet": true,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "fb52505062c9ce79049b54b6ace602816d45348b54b10dfe34dc8f5540a6b5560d1a94696e1bfc098db06c5e75453ac2d0c7e02264d2d31718b1a3e21d243202",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727381a46265705820848484848484848484848484848484848484848484848484848484848484848462777480646e6f6465582004040404040404040404040404040404040404040404040404040404040404046561646472738146c0a801041151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    },
+    {
+      "expected": {
+        "error": "non-global",
+        "outcome": "reject"
+      },
+      "id": "LP-21/list-lan",
+      "input": {
+        "devnet": false,
+        "k_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "key_hex": "8320a51977d8c38ca8a4927c670df5821e449761945e15e9efb26a1509d230ea",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000,
+        "seq": 1,
+        "sig_hex": "fb52505062c9ce79049b54b6ace602816d45348b54b10dfe34dc8f5540a6b5560d1a94696e1bfc098db06c5e75453ac2d0c7e02264d2d31718b1a3e21d243202",
+        "v_hex": "a3617601636578701a6b530c8067616e63686f727381a46265705820848484848484848484848484848484848484848484848484848484848484848462777480646e6f6465582004040404040404040404040404040404040404040404040404040404040404046561646472738146c0a801041151"
+      },
+      "operation": "bootstrap.list",
+      "spec": [
+        "LP-21-R52",
+        "LP-21-R53"
+      ]
+    }
+  ]
+}

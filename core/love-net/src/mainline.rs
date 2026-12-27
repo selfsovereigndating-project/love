@@ -291,15 +291,24 @@ impl Mainline {
     /// up, then writes it to the closest nodes that handed out a token
     /// (LP-21-R43). Returns how many acknowledged it.
     pub async fn put(&mut self, net: &NetworkId, item: &Item) -> usize {
+        self.put_salted(&mainline::salt(net), item).await
+    }
+
+    /// Puts `item` under `salt` (BEP 44 `put`), such as a network's
+    /// rendezvous item (LP-21-R53): looks its target, SHA-1 of the key and
+    /// the salt, up, then writes it to the closest nodes that handed out a
+    /// token. Returns how many acknowledged it.
+    pub async fn put_salted(&mut self, salt: &[u8], item: &Item) -> usize {
         let id = self.fresh_id();
-        let lookup = self.lookup(&mainline::target(&item.k, net), &id).await;
-        let salt = mainline::salt(net);
+        let mut data = item.k.to_vec();
+        data.extend_from_slice(salt);
+        let lookup = self.lookup(&love_crypto::hash::sha1(&data), &id).await;
         let queries: Vec<_> = lookup
             .closest
             .iter()
             .map(|(addr, token)| {
                 let tid = self.tid();
-                (*addr, tid, krpc::put(tid, &id, token, &salt, item))
+                (*addr, tid, krpc::put(tid, &id, token, salt, item))
             })
             .collect();
         self.ask(&queries).await.iter().flatten().count()

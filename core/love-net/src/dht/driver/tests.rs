@@ -13,7 +13,7 @@ use std::{
 use love_proto::dht::{Contact, Id, K, Prefix, Request, Response, bucket};
 
 use super::*;
-use crate::dht::{Accepted, Mode, NoAsn, NoRules, Rules};
+use crate::dht::{Accepted, Book, Mode, NoAsn, NoRules, Rules};
 
 const NOW: u64 = 1_800_000_000;
 
@@ -133,7 +133,7 @@ fn driver(net: Net, mode: Mode) -> Driver<Net> {
     )
 }
 
-// spec: LP-21-R4
+// spec: LP-21-R4, LP-21-R55
 #[tokio::test]
 async fn only_a_direct_valid_answer_admits_a_server() {
     let (direct, relayed, garbage, gone) = (server(1), server(2), server(3), server(4));
@@ -141,7 +141,7 @@ async fn only_a_direct_valid_answer_admits_a_server() {
     net.honest(&direct, Mode::Server, Some(direct.addrs[0]));
     net.honest(&relayed, Mode::Server, None);
     net.says(&garbage, Response::Stored(true).encode());
-    let d = driver(net, Mode::Client);
+    let d = driver(net, Mode::Client).with_book(Book::new([5; 32]));
     assert!(d.is_empty());
     assert_eq!(d.request(&direct, &Request::Ping).await, Ok(Response::Pong));
     assert!(d.ping(&relayed).await);
@@ -152,9 +152,11 @@ async fn only_a_direct_valid_answer_admits_a_server() {
     assert!(!d.ping(&gone).await);
     // Only the server that answered directly joined, at the address its
     // answer came from.
-    assert_eq!(d.closest(&OWN, K), vec![direct]);
+    assert_eq!(d.closest(&OWN, K), vec![direct.clone()]);
     assert_eq!(d.len(), 1);
     assert!(!d.is_empty());
+    // So did its address book (LP-21-R55).
+    assert_eq!(d.book().map(|b| b.contacts()), Some(vec![direct]));
 }
 
 // spec: LP-21-R4

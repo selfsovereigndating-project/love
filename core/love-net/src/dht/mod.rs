@@ -15,6 +15,7 @@ pub use love_proto::dht::{
 };
 use love_proto::records::NodeId;
 
+mod book;
 mod driver;
 mod lookup;
 #[cfg(not(target_arch = "wasm32"))]
@@ -22,6 +23,7 @@ mod quic;
 mod store;
 mod table;
 
+pub use book::{BOOK_PER_ASN, BOOK_PER_PREFIX, BOOK_SIZE, BOOK_STALE, Book};
 pub use driver::{
     Answer, Driver, MAX_CHECKED, MAX_CHECKED_PER_PREFIX, MAX_REQUEST, MAX_RESPONSE, MAX_SERVED,
     MAX_SERVED_PER_PREFIX, MAX_STREAMS, REFRESH_AFTER, Wire, in_bucket,

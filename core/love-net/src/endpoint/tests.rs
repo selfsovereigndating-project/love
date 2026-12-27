@@ -524,3 +524,46 @@ fn a_sequence_never_goes_back() {
     assert_eq!(seq.last(), Some(12));
     assert_eq!(seq.peek(0), 13);
 }
+
+// spec: LP-21-R48, LP-21-R50, LP-21-R55
+#[tokio::test]
+async fn an_invite_alone_starts_a_node_over_quic() -> Test {
+    use crate::bootstrap::{Entry, NoDns, NoMainline, Source, Sources, invite, read_invite};
+    use crate::dht::Book;
+    let (a, s) = (node(1)?, node(3)?);
+    let (la, ls) = (
+        a.listen(RelayMap::empty()).await?,
+        s.listen(RelayMap::empty()).await?,
+    );
+    let client = dht(&la, Mode::Client).with_book(Book::new(NET));
+    let anchor = dht(&ls, Mode::Server);
+    let entry = Entry {
+        node: s.id(),
+        ep: ep(&s),
+        addrs: vec![loopback(&ls)],
+        wt: Vec::new(),
+    };
+    // A loopback anchor: an invite to a devnet.
+    let text = invite(&NET, &[entry], None)?;
+    let sources = Sources {
+        net: NET,
+        devnet: true,
+        invite: Vec::new(),
+        genesis: Vec::new(),
+        lan: Vec::new(),
+        seeds: Vec::new(),
+        rendezvous: None,
+    }
+    .with_invite(&read_invite(&text, NOW, true)?);
+    let report = serving(&anchor, client.start(&sources, &NoDns, &mut NoMainline)).await?;
+    assert_eq!(report.used, vec![Source::Invite]);
+    assert_eq!(report.answered, 1);
+    // The book holds the anchor at the address it answered from, which
+    // may be any of the host's own.
+    let book = client.book().ok_or("no book")?.contacts();
+    let want = contact(&s, &ls);
+    assert_eq!(book.len(), 1);
+    assert_eq!((book[0].node, book[0].ep), (want.node, want.ep));
+    assert_eq!(book[0].addrs[0].port(), want.addrs[0].port());
+    Ok(())
+}
