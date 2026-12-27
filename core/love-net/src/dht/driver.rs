@@ -19,6 +19,10 @@ use std::collections::HashMap;
 use super::{Admit, AsnTable, Contact, Dht, Id, Lookup, Mode, Op, Request, Response, Rules};
 use crate::Error;
 
+/// Most servers whose last answer a driver remembers before it forgets
+/// those no longer in its routing table.
+pub const MAX_ANSWERED: usize = 4096;
+
 /// Largest request frame: a put of the largest value, its key and their
 /// encoding fit with room to spare.
 pub const MAX_REQUEST: u32 = 16 * 1024;
@@ -79,6 +83,11 @@ pub struct Driver<W> {
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// When each bucket was last looked up in, in seconds since 1970.
     looked_up: Mutex<Vec<u64>>,
+    /// When each server last answered at a direct address, for the
+    /// address book (LP-21-R51); pruned to the routing table.
+    answered_at: Mutex<std::collections::HashMap<NodeId, u64>>,
+    /// Most entries in `answered_at` before it is pruned.
+    pub(crate) max_answered: usize,
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
@@ -164,6 +173,8 @@ impl<W: Wire> Driver<W> {
             rules,
             clock,
             looked_up: Mutex::new(vec![now; 256]),
+            answered_at: Mutex::default(),
+            max_answered: MAX_ANSWERED,
             #[cfg(not(target_arch = "wasm32"))]
             max_served: MAX_SERVED,
             #[cfg(not(target_arch = "wasm32"))]
@@ -270,8 +281,29 @@ impl<W: Wire> Driver<W> {
         let response = Response::decode(op, &answer.response).or(Err(Error::Binding))?;
         if let Some(from) = answer.from {
             self.admit(contact, from).await;
+            self.answered(contact.node);
         }
         Ok(response)
+    }
+
+    /// Note that `node` has just answered at a direct address. The record
+    /// keeps only nodes in the routing table once it grows past
+    /// `max_answered`, [`MAX_ANSWERED`] unless a test sets it.
+    fn answered(&self, node: NodeId) {
+        let now = (self.clock)();
+        let mut at = lock(&self.answered_at);
+        at.insert(node, now);
+        if at.len() > self.max_answered {
+            let dht = self.dht();
+            let own = dht.table().own();
+            let table: Vec<NodeId> = dht
+                .table()
+                .closest(&own, usize::MAX)
+                .iter()
+                .map(|c| c.node)
+                .collect();
+            at.retain(|n, _| table.contains(n));
+        }
     }
 
     /// Admit `contact`, which has just answered from `from`. A full bucket
@@ -290,6 +322,8 @@ impl<W: Wire> Driver<W> {
         if alive {
             // Seen again: it becomes the bucket's most recent.
             admit(&mut dht, &oldest, oldest.addrs[0]);
+            drop(dht);
+            self.answered(oldest.node);
         } else {
             dht.table_mut().remove(&oldest.node);
             admit(&mut dht, contact, from);

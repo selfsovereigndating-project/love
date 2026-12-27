@@ -689,3 +689,62 @@ async fn learning_uses_the_nodes_ip_to_asn_table() {
     );
     assert_eq!(book.len(), 4);
 }
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn the_book_takes_when_each_server_last_answered() {
+    let mut net = Net::default();
+    for i in 1..=3 {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        net,
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.join(&mut book, &entries(&[1, 2, 3]), &[]).await, 3);
+    let seen = |book: &AddressBook, n: u8| {
+        book.entries()
+            .iter()
+            .find(|(e, _)| e.node == server(n).node)
+            .map(|(_, s)| *s)
+    };
+    assert_eq!(seen(&book, 1), Some(NOW));
+    // A day later only server 2 answers again: learning moves it alone.
+    time.store(NOW + 86_400, Ordering::Relaxed);
+    assert!(d.ping(&server(2)).await);
+    assert_eq!(d.learn(&mut book), 3);
+    assert_eq!(seen(&book, 2), Some(NOW + 86_400));
+    assert_eq!((seen(&book, 1), seen(&book, 3)), (Some(NOW), Some(NOW)));
+    assert_eq!(book.entries()[0].0.node, server(2).node);
+}
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn the_driver_forgets_answers_of_servers_not_in_its_table() {
+    let mut net = Net::default();
+    for i in 1..=2 {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    let mut d = driver(net, Mode::Client);
+    d.max_answered = 2;
+    assert!(d.ping(&server(1)).await);
+    // An answer of a node the table does not hold, then one more answer:
+    // past `max_answered`, the record keeps only the table's nodes.
+    lock(&d.answered_at).insert([9; 32], NOW);
+    assert_eq!(lock(&d.answered_at).len(), 2);
+    assert!(d.ping(&server(2)).await);
+    let mut kept: Vec<_> = lock(&d.answered_at).keys().copied().collect();
+    kept.sort_unstable();
+    assert_eq!(kept, [server(1).node, server(2).node]);
+    // Learning prunes it too, and adds only the table's servers.
+    lock(&d.answered_at).insert([8; 32], NOW);
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.learn(&mut book), 2);
+    assert!(!lock(&d.answered_at).contains_key(&[8; 32]));
+}

@@ -44,20 +44,25 @@ impl<W: Wire> Driver<W> {
     }
 
     /// Put every server in the routing table, each of which answered this
-    /// node at a direct address, into `book` with this node's time
-    /// (LP-21-R51). Returns how many it added.
+    /// node at a direct address, into `book`, each with the time it last
+    /// answered (LP-21-R51). Returns how many it added.
     pub fn learn(&self, book: &mut AddressBook) -> usize {
-        let now = self.now();
         let contacts = {
             let dht = self.dht();
             dht.table().closest(&dht.table().own(), usize::MAX)
         };
+        let answered: Vec<(Entry, u64)> = {
+            let mut at = super::lock(&self.answered_at);
+            at.retain(|node, _| contacts.iter().any(|c| c.node == *node));
+            contacts
+                .iter()
+                .filter_map(|c| Entry::from_contact(c, book.devnet()).zip(at.get(&c.node).copied()))
+                .collect()
+        };
         let asn = |ip| self.asn.asn(ip);
-        let devnet = book.devnet();
-        contacts
-            .iter()
-            .filter_map(|c| Entry::from_contact(c, devnet))
-            .filter(|entry| book.learn(entry.clone(), now, &asn))
+        answered
+            .into_iter()
+            .filter(|(entry, seen)| book.learn(entry.clone(), *seen, &asn))
             .count()
     }
 }
