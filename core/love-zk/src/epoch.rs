@@ -212,19 +212,39 @@ impl Finality {
     }
 
     /// Checks a signed `epoch-root` and records its vote; returns its
-    /// epoch.
+    /// epoch. At most two roots are kept per anchor and epoch: a second
+    /// one already rules the anchor out (LP-31-R28).
     ///
     /// # Errors
     /// As [`check`].
     pub fn add(&mut self, envelope: &[u8]) -> Result<u64, EpochError> {
         let (epoch, anchor, vote) = check(&self.set, &self.net, envelope)?;
-        self.votes
+        let votes = self
+            .votes
             .entry(epoch)
             .or_default()
             .entry(anchor)
-            .or_default()
-            .insert(vote);
+            .or_default();
+        if votes.len() < 2 {
+            votes.insert(vote);
+        }
         Ok(epoch)
+    }
+
+    /// Drops the votes of every epoch before `epoch`, for example once
+    /// `epoch` is final.
+    pub fn forget_before(&mut self, epoch: u64) {
+        self.votes = self.votes.split_off(&epoch);
+    }
+
+    /// The number of votes held, counting each anchor's roots per epoch.
+    #[must_use]
+    pub fn held(&self) -> usize {
+        self.votes
+            .values()
+            .flat_map(BTreeMap::values)
+            .map(BTreeSet::len)
+            .sum()
     }
 
     /// The final root of `epoch`, if any (LP-31-R28): the root that

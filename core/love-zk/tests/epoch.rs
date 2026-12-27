@@ -205,6 +205,11 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     assert_eq!(f.final_root(9), None);
     f.add(&vote(&keys[3], 9, root(1))).unwrap();
     assert_eq!(f.final_root(9), Some(root(1)));
+    // An anchor's further roots for an epoch are not kept: two rule it out.
+    assert_eq!(f.held(), 5);
+    f.add(&vote(&keys[2], 9, root(3))).unwrap();
+    assert_eq!(f.held(), 5);
+    assert_eq!(f.final_root(9), Some(root(1)));
     // Votes must agree on the count and the trust-list state too.
     let mut g = Finality::new(set(&keys), NET);
     g.add(&vote(&keys[0], 9, root(1))).unwrap();
@@ -241,6 +246,12 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     }
     f.add(&vote(&keys[0], 15, root(6))).unwrap();
     assert_eq!(f.final_root(10), None);
+    assert_eq!(f.latest_final(), Some((12, root(5))));
+    // Old epochs can be dropped once a later one is final.
+    assert_eq!(f.held(), 9);
+    f.forget_before(12);
+    assert_eq!(f.held(), 4);
+    assert_eq!(f.final_root(9), None);
     assert_eq!(f.latest_final(), Some((12, root(5))));
     assert_eq!(Finality::new(set(&keys), NET).latest_final(), None);
 }

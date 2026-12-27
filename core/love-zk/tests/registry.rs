@@ -303,13 +303,27 @@ fn sealed_epochs_take_entries_only_to_reach_a_final_root() {
     );
     assert_eq!(r, before);
     assert_eq!(
-        r.catch_up(&[entry(5, 5, u64::MAX)], 10, &final_root),
+        r.catch_up(&[entry(5, 5, u64::MAX)], u64::MAX, &final_root),
         Err(RegistryError::EpochRange)
     );
     assert_eq!(
         r.catch_up(&[], u64::MAX, &final_root),
         Err(RegistryError::EpochRange)
     );
+    // Catching up to an earlier final root cannot smuggle in a backdated
+    // entry for a later sealed epoch: that root would not cover it.
+    let early = r.tree(5).unwrap().root();
+    assert_eq!(
+        r.catch_up(&[entry(1, 9, 8)], 5, &early),
+        Err(RegistryError::WrongEpoch)
+    );
+    assert_eq!(
+        r.catch_up(&[entry(1, 9, 6)], 5, &early).err(),
+        Some(RegistryError::WrongEpoch)
+    );
+    assert_eq!(r, before);
+    assert_eq!(r.catch_up(&[], 5, &early), Ok(()));
+    assert_eq!(r.active(&d(1), 10), Some(holder));
     assert_eq!(r.catch_up(&[entry(4, 4, 10)], 10, &final_root), Ok(()));
     assert_eq!(r.tree(10).unwrap().root(), final_root);
     other.seal(3);

@@ -197,7 +197,9 @@ impl Registry {
     /// (LP-31-R29). Nothing is added otherwise.
     ///
     /// # Errors
-    /// [`RegistryError::RootMismatch`] if the root differs, and as
+    /// [`RegistryError::WrongEpoch`] if an entry names an epoch after
+    /// `epoch`, which the root check could not cover;
+    /// [`RegistryError::RootMismatch`] if the root differs; and as
     /// [`Registry::insert`] and [`Registry::tree`].
     pub fn catch_up(
         &mut self,
@@ -205,6 +207,9 @@ impl Registry {
         epoch: u64,
         root: &Digest,
     ) -> Result<(), RegistryError> {
+        if entries.iter().any(|e| e.epoch > epoch) {
+            return Err(RegistryError::WrongEpoch);
+        }
         let mut next = self.clone();
         for e in entries {
             next.insert(*e)?;
