@@ -328,6 +328,39 @@ fn limits_refuse_rather_than_evict() {
 }
 
 #[test]
+fn remembered_ids_count_against_the_capacity() {
+    // spec: LP-51-R14, LP-51-R16
+    let key = inbox(1);
+    let limits = Limits {
+        capacity: 4096 + REMEMBERED_COST - 1,
+        ..Limits::default()
+    };
+    let mut m = Mailboxes::new(NET, OWN, limits);
+    let e = |fill| envelope(key.address(), NOW + 100, 2048, fill);
+    store(&mut m, &e(1), None, NOW);
+    ack(&mut m, &key, vec![id(&e(1))], NOW);
+    assert_eq!((m.bytes(), m.remembered()), (0, 1));
+    assert!(matches!(
+        store(&mut m, &e(2), None, NOW),
+        Response::Stored(_)
+    ));
+    assert_eq!(store(&mut m, &e(3), None, NOW), Response::Full);
+    // Once the ID is forgotten at its exp, the room comes back.
+    m.expire(NOW + 100);
+    assert_eq!((m.bytes(), m.remembered()), (0, 0));
+    let later = envelope(key.address(), NOW + 300, 2048, 4);
+    assert!(matches!(
+        store(&mut m, &later, None, NOW + 100),
+        Response::Stored(_)
+    ));
+    let more = envelope(key.address(), NOW + 300, 2048, 5);
+    assert!(matches!(
+        store(&mut m, &more, None, NOW + 100),
+        Response::Stored(_)
+    ));
+}
+
+#[test]
 fn each_prefix_group_has_an_hourly_budget() {
     // spec: LP-51-R16
     let limits = Limits {

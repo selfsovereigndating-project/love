@@ -152,13 +152,14 @@ pub fn check_auth(
     let payload = cose::unverified_payload(auth).or(Err(MailboxError::Malformed))?;
     let record = MailboxAuth::decode(&payload).or(Err(MailboxError::Malformed))?;
     let public = public_key(&record.key)?;
-    cose::verify::<MailboxAuth>(&public, net, auth).or(Err(MailboxError::Signature))?;
+    // The cheap checks first: verifying costs a composite signature check.
     if record.anchor != *anchor {
         return Err(MailboxError::WrongAnchor);
     }
     if record.time.abs_diff(now) > AUTH_SKEW {
         return Err(MailboxError::Stale);
     }
+    cose::verify::<MailboxAuth>(&public, net, auth).or(Err(MailboxError::Signature))?;
     address(net, &record.key)
 }
 

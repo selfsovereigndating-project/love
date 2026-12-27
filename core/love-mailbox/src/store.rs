@@ -3,7 +3,7 @@
 //! encoded request. Streams, timeouts and the prefix group of each
 //! connection belong to the caller.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use love_proto::{
     Record,
@@ -23,6 +23,9 @@ pub const MAX_INBOX_BYTES: usize = 16 * 1024 * 1024;
 /// Most bytes of bodies an anchor accepts per hour from one prefix group
 /// (LP-51-R16).
 pub const MAX_GROUP_BYTES: usize = 64 * 1024 * 1024;
+/// What the remembered ID of an acknowledged envelope counts against an
+/// anchor's capacity, in bytes (LP-51-R16).
+pub const REMEMBERED_COST: usize = 64;
 /// Bytes of bodies an anchor holds in all unless its operator sets
 /// another limit.
 pub const DEFAULT_CAPACITY: usize = 2 * 1024 * 1024 * 1024;
@@ -52,7 +55,8 @@ pub struct Limits {
     pub envelopes: usize,
     /// Most bytes of bodies per inbox.
     pub inbox_bytes: usize,
-    /// Most bytes of bodies in all.
+    /// Most bytes of bodies in all, counting each remembered ID as
+    /// [`REMEMBERED_COST`] bytes.
     pub capacity: usize,
     /// Most bytes of bodies accepted per hour from one prefix group.
     pub group_bytes: usize,
@@ -77,8 +81,12 @@ pub struct Mailboxes {
     limits: Limits,
     /// Each inbox's envelopes and their IDs, oldest first.
     inboxes: HashMap<Address, VecDeque<(EnvelopeId, MailboxEnvelope)>>,
+    /// Every envelope held, by `exp`, so expiry pops only what expired.
+    expiries: BTreeSet<(Timestamp, Address, EnvelopeId)>,
     /// The IDs of envelopes deleted on an ack, until their `exp`.
     acked: HashMap<EnvelopeId, Timestamp>,
+    /// The same IDs by `exp`.
+    forget: BTreeSet<(Timestamp, EnvelopeId)>,
     /// Bytes of bodies held in all.
     bytes: usize,
     /// The hour, in hours since 1970, whose stores `accepted` counts.
@@ -98,7 +106,9 @@ impl Mailboxes {
             own,
             limits,
             inboxes: HashMap::new(),
+            expiries: BTreeSet::new(),
             acked: HashMap::new(),
+            forget: BTreeSet::new(),
             bytes: 0,
             hour: 0,
             accepted: HashMap::new(),
@@ -183,13 +193,14 @@ impl Mailboxes {
         let group = self.accepted.entry(from).or_default();
         if count >= self.limits.envelopes
             || inbox_bytes + size > self.limits.inbox_bytes
-            || self.bytes + size > self.limits.capacity
+            || self.bytes + self.acked.len() * REMEMBERED_COST + size > self.limits.capacity
             || *group + size > self.limits.group_bytes
         {
             return Response::Full;
         }
         *group += size;
         self.bytes += size;
+        self.expiries.insert((envelope.exp, envelope.to, id));
         self.inboxes
             .entry(envelope.to)
             .or_default()
@@ -222,41 +233,49 @@ impl Mailboxes {
 
     /// LP-51-R14.
     fn ack(&mut self, inbox: &Address, ids: &[EnvelopeId]) -> Response {
-        let Some(held) = self.inboxes.get_mut(inbox) else {
-            return Response::Deleted(0);
-        };
         let mut deleted = 0;
-        held.retain(|(id, envelope)| {
-            let keep = !ids.contains(id);
-            if !keep {
+        for id in ids {
+            if let Some(envelope) = self.remove(inbox, id) {
                 deleted += 1;
-                self.bytes -= envelope.body.0.len();
+                self.expiries.remove(&(envelope.exp, *inbox, *id));
                 self.acked.insert(*id, envelope.exp);
+                self.forget.insert((envelope.exp, *id));
             }
-            keep
-        });
-        if held.is_empty() {
-            self.inboxes.remove(inbox);
         }
         Response::Deleted(deleted)
     }
 
+    /// Takes the envelope `id` out of the inbox `inbox`, if held there.
+    fn remove(&mut self, inbox: &Address, id: &EnvelopeId) -> Option<MailboxEnvelope> {
+        let held = self.inboxes.get_mut(inbox)?;
+        let (_, envelope) = held
+            .iter()
+            .position(|(i, _)| i == id)
+            .and_then(|at| held.remove(at))?;
+        if held.is_empty() {
+            self.inboxes.remove(inbox);
+        }
+        self.bytes -= envelope.body.0.len();
+        Some(envelope)
+    }
+
     /// Drops the envelopes and acked IDs whose `exp` is at or before `now`
-    /// (LP-51-R14, LP-51-R15).
+    /// (LP-51-R14, LP-51-R15). Only what expired is visited.
     pub fn expire(&mut self, now: Timestamp) {
-        let mut freed = 0;
-        self.inboxes.retain(|_, held| {
-            held.retain(|(_, envelope)| {
-                let live = envelope.exp > now;
-                if !live {
-                    freed += envelope.body.0.len();
-                }
-                live
-            });
-            !held.is_empty()
-        });
-        self.bytes -= freed;
-        self.acked.retain(|_, exp| *exp > now);
+        while let Some(&(exp, inbox, id)) = self.expiries.first() {
+            if exp > now {
+                break;
+            }
+            self.expiries.pop_first();
+            self.remove(&inbox, &id);
+        }
+        while let Some(&(exp, id)) = self.forget.first() {
+            if exp > now {
+                break;
+            }
+            self.forget.pop_first();
+            self.acked.remove(&id);
+        }
     }
 }
 

@@ -373,6 +373,8 @@ fn malformed_inputs_are_invalid() {
         ("mailbox.address", json!({"net_hex": "00", "key_hex": "00"})),
         ("mailbox.address", json!({"net_hex": net, "key_hex": "zz"})),
         ("mailbox.address", json!({"net_hex": net})),
+        ("mailbox.rank", json!({"inbox_hex": d, "nodes": []})),
+        ("mailbox.rank", json!({"net_hex": net, "nodes": []})),
         ("mailbox.rank", json!({"net_hex": net, "inbox_hex": d})),
         (
             "mailbox.rank",
@@ -387,6 +389,7 @@ fn malformed_inputs_are_invalid() {
             json!({"net_hex": net, "inbox_hex": d, "nodes": ["00"]}),
         ),
         ("mailbox.envelope", json!({"envelope_hex": "00"})),
+        ("mailbox.envelope", json!({"now": 1})),
         ("mailbox.envelope", json!({"now": -1, "envelope_hex": "00"})),
         (
             "mailbox.auth",
