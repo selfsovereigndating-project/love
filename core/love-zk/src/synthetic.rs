@@ -843,6 +843,11 @@ const P256_OID: [u8; 8] = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 /// canonical key encoding, type 1, then the curve's OID, x and y, each
 /// prefixed by its length as a 4-byte big-endian integer. `None` if `point`
 /// is not a 65-byte uncompressed point.
+///
+/// The point is hashed as given: the caller must have checked that it is a
+/// valid P-256 point (coordinates below the field prime, on the curve), as
+/// [`entry`] does by verifying signatures under it before hashing. A
+/// revocation set built from untrusted keys must validate them first.
 #[must_use]
 pub fn dsc_key_hash(point: &[u8]) -> Option<Digest> {
     let (x, y) = point
