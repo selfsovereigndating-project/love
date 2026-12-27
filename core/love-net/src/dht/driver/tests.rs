@@ -496,7 +496,7 @@ fn asked(d: &Driver<Net>, n: u8) -> usize {
         .count()
 }
 
-use love_proto::bootstrap::{AddressBook, Entry};
+use love_proto::bootstrap::{AddressBook, Entry, MIN_ANSWERED};
 
 // spec: LP-21-R49
 #[tokio::test]
@@ -584,6 +584,23 @@ async fn the_invite_is_tried_while_fewer_than_three_entries_answered() {
     );
     // Lookups ask the servers again, so count only that each was asked.
     assert!(asked(&d, 2) > 0 && asked(&d, 3) > 0 && asked(&d, 4) > 0);
+}
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn three_answers_are_enough_to_skip_the_invite() {
+    let mut net = Net::default();
+    for i in [1, 2, 3, 4] {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    let d = driver(net, Mode::Client);
+    let mut book = AddressBook::new(NET_ID, false);
+    book.learn(entry(&server(1)), 10, &|_| None);
+    book.learn(entry(&server(2)), 20, &|_| None);
+    // The genesis list's one and the book's two answer: exactly three.
+    assert_eq!(MIN_ANSWERED, 3);
+    assert_eq!(d.join(&mut book, &entries(&[4]), &entries(&[3])).await, 3);
+    assert_eq!(asked(&d, 4), 0);
 }
 
 // spec: LP-21-R49
@@ -825,4 +842,188 @@ async fn a_relayed_answer_to_an_eviction_ping_does_not_count_for_the_book() {
     lock(&d.answered_at).clear();
     assert!(d.ping(&newcomer).await);
     assert!(lock(&d.answered_at).contains_key(&server(1).node));
+}
+
+/// TXT records by name, and the names asked.
+#[derive(Default)]
+struct Dns(HashMap<String, Vec<Vec<u8>>>, Mutex<Vec<String>>);
+
+impl crate::bootstrap::Txt for Dns {
+    async fn txt(&self, name: &str) -> Vec<Vec<u8>> {
+        lock(&self.1).push(name.to_owned());
+        self.0.get(name).cloned().unwrap_or_default()
+    }
+}
+
+impl Dns {
+    fn seed(mut self, name: &str, ns: &[u8]) -> Self {
+        let mut records: Vec<Vec<u8>> = entries(ns)
+            .iter()
+            .map(|e| love_proto::bootstrap::seed(e).into_bytes())
+            .collect();
+        // Records that hold no entry are ignored.
+        records.push(b"v=spf1 -all".to_vec());
+        records.push(b"love-entry=!!".to_vec());
+        self.0.insert(name.to_owned(), records);
+        self
+    }
+}
+
+/// Rendezvous items by target, and how many lookups were made.
+#[derive(Default)]
+struct Ml(
+    HashMap<[u8; 20], Vec<love_proto::endpoint::mainline::Item>>,
+    usize,
+);
+
+impl crate::bootstrap::Rendezvous for Ml {
+    async fn items(&mut self, target: &[u8; 20]) -> Vec<love_proto::endpoint::mainline::Item> {
+        self.1 += 1;
+        self.0.get(target).cloned().unwrap_or_default()
+    }
+}
+
+fn rendezvous_key() -> love_crypto::ed25519::SigningKey {
+    love_crypto::ed25519::SigningKey::from_seed(&[0x44; 32])
+}
+
+/// A Mainline holding a valid list of `ns`, and an expired one with a
+/// higher `seq` that is ignored.
+fn listing(
+    ns: &[u8],
+) -> Result<(Ml, love_proto::endpoint::mainline::Item), love_proto::bootstrap::BootstrapError> {
+    use love_proto::bootstrap::{sign_list, target};
+    let key = rendezvous_key();
+    let item = sign_list(&key, &NET_ID, &entries(ns), 5, NOW + 3600)?;
+    let stale = sign_list(&key, &NET_ID, &entries(ns), 9, NOW)?;
+    let mut ml = Ml::default();
+    ml.0.insert(
+        target(&key.public_key(), &NET_ID),
+        vec![stale, item.clone()],
+    );
+    Ok((ml, item))
+}
+
+// spec: LP-21-R49, LP-21-R53
+#[tokio::test]
+async fn dns_seeds_alone_are_enough() {
+    use crate::bootstrap::{Fallback, NoMainline};
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let dns = Dns::default().seed("seed.example.org", &[98, 5]);
+    let seeds = ["gone.example.org".to_owned(), "seed.example.org".to_owned()];
+    let fallback = Fallback {
+        seeds: &seeds,
+        dns: &dns,
+        rendezvous: None,
+        mainline: &mut NoMainline,
+    };
+    let joined = d.join_with(&mut book, &[], &[], fallback).await;
+    assert_eq!(joined.answered, 1);
+    assert_eq!(joined.list, None);
+    assert_eq!(d.len(), K);
+    assert!(!book.is_empty());
+    assert_eq!(lock(&dns.1).len(), 2);
+}
+
+// spec: LP-21-R49, LP-21-R55
+#[tokio::test]
+async fn the_rendezvous_list_alone_is_enough() -> Result<(), love_proto::bootstrap::BootstrapError>
+{
+    use crate::bootstrap::{Fallback, NoDns};
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let (mut ml, item) = listing(&[98, 5])?;
+    let fallback = Fallback {
+        seeds: &[],
+        dns: &NoDns,
+        rendezvous: Some((NET_ID, rendezvous_key().public_key())),
+        mainline: &mut ml,
+    };
+    let joined = d.join_with(&mut book, &[], &[], fallback).await;
+    assert_eq!(joined.answered, 1);
+    assert_eq!(joined.list, Some(item));
+    assert_eq!(d.len(), K);
+    // Under another key, or with none to find, nothing is taken.
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let (mut ml, _) = listing(&[5])?;
+    let fallback = Fallback {
+        seeds: &[],
+        dns: &NoDns,
+        rendezvous: Some((NET_ID, [1; 32])),
+        mainline: &mut ml,
+    };
+    let joined = d.join_with(&mut book, &[], &[], fallback).await;
+    assert_eq!(joined, crate::bootstrap::Joined::default());
+    Ok(())
+}
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn seeds_and_the_rendezvous_list_wait_for_fewer_than_three_answers()
+-> Result<(), love_proto::bootstrap::BootstrapError> {
+    use crate::bootstrap::Fallback;
+    let key = rendezvous_key().public_key();
+    // Three genesis entries answer: no seed and no list is asked.
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let dns = Dns::default().seed("a.example.org", &[4, 5, 6]);
+    let (mut ml, _) = listing(&[7])?;
+    let seeds = ["a.example.org".to_owned(), "b.example.org".to_owned()];
+    let fallback = Fallback {
+        seeds: &seeds,
+        dns: &dns,
+        rendezvous: Some((NET_ID, key)),
+        mainline: &mut ml,
+    };
+    let joined = d
+        .join_with(&mut book, &[], &entries(&[1, 2, 3]), fallback)
+        .await;
+    assert_eq!(joined.answered, 3);
+    assert!(lock(&dns.1).is_empty());
+    assert_eq!(ml.1, 0);
+    // One answers: the first seed adds three, so the second seed and the
+    // list are not asked.
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let (mut ml, _) = listing(&[7])?;
+    let fallback = Fallback {
+        seeds: &seeds,
+        dns: &dns,
+        rendezvous: Some((NET_ID, key)),
+        mainline: &mut ml,
+    };
+    let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
+    assert_eq!(joined.answered, 4);
+    assert_eq!(*lock(&dns.1), vec!["a.example.org".to_owned()]);
+    assert_eq!((ml.1, joined.list), (0, None));
+    // Seeds that give fewer leave the list to be asked.
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let few = Dns::default().seed("a.example.org", &[1]);
+    let (mut ml, item) = listing(&[7])?;
+    let fallback = Fallback {
+        seeds: &seeds,
+        dns: &few,
+        rendezvous: Some((NET_ID, key)),
+        mainline: &mut ml,
+    };
+    let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
+    assert_eq!(joined.answered, 2);
+    assert_eq!(lock(&few.1).len(), 2);
+    assert_eq!((ml.1, joined.list), (1, Some(item)));
+    // A list asked for but not found adds nothing.
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    let mut none = Ml::default();
+    let fallback = Fallback {
+        seeds: &seeds,
+        dns: &few,
+        rendezvous: Some((NET_ID, key)),
+        mainline: &mut none,
+    };
+    let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
+    assert_eq!((joined.answered, none.1, joined.list), (1, 1, None));
+    Ok(())
 }

@@ -61,6 +61,8 @@ fn net_with(kind: Kind, registration: u64, trust_list: Vec<TrustAnchor>) -> Netw
             quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
             wt: Vec::new(),
         }],
+        seeds: Vec::new(),
+        rendezvous: None,
         algs: vec![AlgPolicy {
             alg: -50,
             sunset: None,

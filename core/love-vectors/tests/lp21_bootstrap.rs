@@ -15,7 +15,7 @@ use love_proto::{
     Record,
     bootstrap::{self, LINK, MAX_AGE},
     dht,
-    records::{AddressBook, BookEntry, BootstrapEntry, Invite},
+    records::{AddressBook, BookEntry, BootstrapEntry, BootstrapList, Invite},
     schema::Bytes,
 };
 use love_vectors::{Registry, Verdict, load_dir, lp21, run_vector};
@@ -71,6 +71,10 @@ const R47: &[&str] = &["LP-21-R47"];
 const R50: &[&str] = &["LP-21-R50"];
 #[cfg(test)]
 const R52: &[&str] = &["LP-21-R52"];
+#[cfg(test)]
+const R53: &[&str] = &["LP-21-R53"];
+#[cfg(test)]
+const R55: &[&str] = &["LP-21-R54", "LP-21-R55"];
 
 #[cfg(test)]
 fn entry_case(id: &str, devnet: bool, bytes: &[u8]) -> Value {
@@ -249,10 +253,151 @@ fn book_cases() -> Vec<Value> {
 }
 
 #[cfg(test)]
+fn seed_case(id: &str, devnet: bool, records: &[String]) -> Value {
+    vector(
+        id,
+        R53,
+        "bootstrap.seed",
+        &json!({"devnet": devnet, "records": records}),
+    )
+}
+
+#[cfg(test)]
+fn seed_text(record: &BootstrapEntry) -> String {
+    format!("love-entry={}", URL_SAFE_NO_PAD.encode(record.encode()))
+}
+
+#[cfg(test)]
+fn seed_cases() -> Vec<Value> {
+    let one = record(1, &["203.0.113.1:4433"], &[]);
+    let lan = record(2, &["10.0.0.2:4433"], &[]);
+    let records = vec![
+        "v=spf1 -all".to_owned(),
+        seed_text(&one),
+        seed_text(&one).to_uppercase(),
+        "love-entry=!!".to_owned(),
+        format!("love-entry={}", URL_SAFE.encode(one.encode())),
+        seed_text(&lan),
+        seed_text(&record(3, &[], &[])),
+    ];
+    let many: Vec<String> = (1..=20)
+        .map(|n| seed_text(&record(n, &[&format!("203.0.113.{n}:4433")], &[])))
+        .collect();
+    vec![
+        seed_case("seed-records", false, &records),
+        seed_case("seed-devnet", true, &records),
+        seed_case("seed-at-most-16", false, &many),
+        seed_case("seed-empty", false, &[]),
+    ]
+}
+
+#[cfg(test)]
+fn rendezvous_key() -> love_crypto::ed25519::SigningKey {
+    love_crypto::ed25519::SigningKey::from_seed(&[0x52; 32])
+}
+
+/// An item over any value, signed under the rendezvous salt.
+#[cfg(test)]
+fn raw_item(seq: u64, v: &[u8]) -> love_proto::endpoint::mainline::Item {
+    use love_proto::endpoint::mainline;
+    let key = rendezvous_key();
+    love_proto::endpoint::mainline::Item {
+        k: key.public_key(),
+        seq,
+        v: v.to_vec(),
+        sig: key.sign(&mainline::signable(
+            &bootstrap::salt(&NET),
+            seq,
+            &mainline::bencode(v),
+        )),
+    }
+}
+
+#[cfg(test)]
+fn list_value(exp: u64, anchors: Vec<BootstrapEntry>) -> Vec<u8> {
+    BootstrapList { exp, anchors }.encode()
+}
+
+#[cfg(test)]
+fn list_case(
+    id: &str,
+    devnet: bool,
+    key: [u8; 32],
+    item: &love_proto::endpoint::mainline::Item,
+) -> Value {
+    let input = json!({"net_hex": hex::encode(NET), "devnet": devnet, "now": NOW,
+                       "key_hex": hex::encode(key), "k_hex": hex::encode(item.k),
+                       "seq": item.seq, "v_hex": hex::encode(&item.v),
+                       "sig_hex": hex::encode(item.sig)});
+    vector(id, R55, "bootstrap.list", &input)
+}
+
+#[cfg(test)]
+fn list_cases() -> Vec<Value> {
+    let key = rendezvous_key().public_key();
+    let anchors = vec![
+        record(1, &["203.0.113.1:4433"], &[]),
+        record(2, &["10.0.0.2:4433"], &[]),
+    ];
+    let good = raw_item(7, &list_value(NOW + 3600, anchors.clone()));
+    let mut forged = good.clone();
+    forged.sig[0] ^= 1;
+    let twice = vec![anchors[0].clone(), record(1, &["203.0.113.9:4433"], &[])];
+    vec![
+        list_case("list-valid", false, key, &good),
+        list_case("list-devnet", true, key, &good),
+        list_case("list-other-key", false, [0x53; 32], &good),
+        list_case("list-forged", false, key, &forged),
+        list_case(
+            "list-expired",
+            false,
+            key,
+            &raw_item(7, &list_value(NOW, anchors.clone())),
+        ),
+        list_case(
+            "list-beyond-30-days",
+            false,
+            key,
+            &raw_item(
+                7,
+                &list_value(NOW + bootstrap::LIST_TTL + 1, anchors.clone()),
+            ),
+        ),
+        list_case(
+            "list-at-30-days",
+            false,
+            key,
+            &raw_item(7, &list_value(NOW + bootstrap::LIST_TTL, anchors)),
+        ),
+        list_case(
+            "list-webtransport",
+            false,
+            key,
+            &raw_item(
+                7,
+                &list_value(
+                    NOW + 60,
+                    vec![record(1, &["203.0.113.1:4433"], &["203.0.113.1:443"])],
+                ),
+            ),
+        ),
+        list_case(
+            "list-same-node-twice",
+            false,
+            key,
+            &raw_item(7, &list_value(NOW + 60, twice)),
+        ),
+        list_case("list-malformed", false, key, &raw_item(7, &[0xa0])),
+    ]
+}
+
+#[cfg(test)]
 fn cases() -> Vec<Value> {
     let mut cases = entry_cases();
     cases.extend(invite_cases());
     cases.extend(book_cases());
+    cases.extend(seed_cases());
+    cases.extend(list_cases());
     cases
 }
 
@@ -266,7 +411,7 @@ fn write() {
 
 #[test]
 fn every_bootstrap_vector_passes() {
-    // spec: LP-21-R47, LP-21-R50, LP-21-R52
+    // spec: LP-21-R47, LP-21-R50, LP-21-R52, LP-21-R53, LP-21-R54, LP-21-R55
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         write();
     }
@@ -276,7 +421,7 @@ fn every_bootstrap_vector_passes() {
         .iter()
         .filter(|v| v.operation.starts_with("bootstrap."))
         .collect();
-    assert_eq!(ours.len(), 25);
+    assert_eq!(ours.len(), 39);
     let r = registry();
     for v in ours {
         assert_eq!(run_vector(&r, v), Verdict::Passed, "{}", v.id);
@@ -297,10 +442,17 @@ fn every_bootstrap_vector_passes() {
         "non-global",
         "wrong-network",
         "expired",
+        "wrong-node",
+        "signature",
     ] {
         assert!(codes.contains(&code), "{code}");
     }
 }
+
+#[cfg(test)]
+const KEY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+#[cfg(test)]
+const SIG: &str = "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
 #[test]
 fn malformed_bootstrap_inputs_are_invalid() {
@@ -347,6 +499,54 @@ fn malformed_bootstrap_inputs_are_invalid() {
         (
             "bootstrap.book",
             json!({"net_hex": net, "devnet": false, "book_hex": "a0"}),
+        ),
+        ("bootstrap.seed", json!({"devnet": false})),
+        ("bootstrap.seed", json!({"devnet": false, "records": [1]})),
+        ("bootstrap.seed", json!({"records": []})),
+        (
+            "bootstrap.list",
+            json!({"net_hex": "00", "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0", "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": "00",
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0", "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": "00", "seq": 1, "v_hex": "a0", "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "v_hex": "a0", "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0", "sig_hex": "00"}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0"}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "now": NOW, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0", "sig_hex": SIG}),
+        ),
+        (
+            "bootstrap.list",
+            json!({"net_hex": net, "devnet": false, "key_hex": KEY,
+                   "k_hex": KEY, "seq": 1, "v_hex": "a0", "sig_hex": SIG}),
         ),
     ] {
         assert_eq!(

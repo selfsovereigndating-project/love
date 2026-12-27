@@ -38,6 +38,14 @@
 //! - `bootstrap.book`: input `{"net_hex", "devnet", "now", "book_hex"}`, a
 //!   stored `address-book`; output `{"entries"}`, those LP-21-R52 keeps,
 //!   latest first, each as `bootstrap.entry` outputs it with its `"seen"`.
+//! - `bootstrap.seed`: input `{"devnet", "records"}`, the TXT records of
+//!   one seed as text strings; output `{"entries"}`, those LP-21-R53 takes,
+//!   each as `bootstrap.entry` outputs it.
+//! - `bootstrap.list`: input `{"net_hex", "devnet", "now", "key_hex",
+//!   "k_hex", "seq", "v_hex", "sig_hex"}`, a BEP 44 item found under the
+//!   target of rendezvous key `key`; output `{"target_hex", "signed_hex",
+//!   "seq", "exp", "anchors"}` for a valid item (LP-21-R54, R55), the
+//!   anchors as `bootstrap.entry` outputs them.
 //!
 //! Errors are `malformed` and `invalid` (LP-21 §2.2), the codes of
 //! [`EndpointError::code`] (LP-21 §5) and [`BootstrapError::code`]
@@ -74,6 +82,8 @@ pub fn register(registry: &mut Registry) {
     registry.register("bootstrap.entry", bootstrap_entry);
     registry.register("bootstrap.invite", bootstrap_invite);
     registry.register("bootstrap.book", bootstrap_book);
+    registry.register("bootstrap.seed", bootstrap_seed);
+    registry.register("bootstrap.list", bootstrap_list);
 }
 
 const INVALID: &str = "invalid-input";
@@ -324,4 +334,46 @@ fn bootstrap_book(input: &Value) -> Result<Value, String> {
         v
     });
     Ok(json!({ "entries": entries.collect::<Vec<_>>() }))
+}
+
+fn bootstrap_seed(input: &Value) -> Result<Value, String> {
+    let records = input
+        .get("records")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?
+        .iter()
+        .map(|r| r.as_str().map(str::as_bytes).ok_or_else(invalid))
+        .collect::<Result<Vec<_>, _>>()?;
+    let found = bootstrap::seed_entries(&records, flag(input, "devnet")?);
+    Ok(json!({ "entries": found.iter().map(entry).collect::<Vec<_>>() }))
+}
+
+fn bootstrap_list(input: &Value) -> Result<Value, String> {
+    let (net, key) = (id(input, "net_hex")?, id(input, "key_hex")?);
+    let item = Item {
+        k: id(input, "k_hex")?,
+        seq: number(input, "seq")?,
+        v: bytes(input, "v_hex")?,
+        sig: <[u8; 64]>::try_from(bytes(input, "sig_hex")?).map_err(|_| invalid())?,
+    };
+    let list = bootstrap::check_list(
+        &item,
+        &key,
+        &net,
+        flag(input, "devnet")?,
+        number(input, "now")?,
+    )
+    .map_err(bootstrap_code)?;
+    let signed = mainline::signable(
+        &bootstrap::salt(&net),
+        item.seq,
+        &mainline::bencode(&item.v),
+    );
+    Ok(json!({
+        "target_hex": hex::encode(bootstrap::target(&key, &net)),
+        "signed_hex": hex::encode(signed),
+        "seq": list.seq,
+        "exp": list.exp,
+        "anchors": list.anchors.iter().map(entry).collect::<Vec<_>>(),
+    }))
 }

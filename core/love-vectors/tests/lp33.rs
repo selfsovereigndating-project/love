@@ -415,6 +415,8 @@ fn genesis(kind: u64) -> love_proto::records::Genesis {
             quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
             wt: Vec::new(),
         }],
+        seeds: Vec::new(),
+        rendezvous: None,
         algs: vec![AlgPolicy {
             alg: love_proto::cose::sig_alg_id(key.alg()),
             sunset: None,

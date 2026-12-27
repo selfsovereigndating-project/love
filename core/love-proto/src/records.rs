@@ -643,6 +643,46 @@ impl Record for BookEntry {
     }
 }
 
+/// The value of the rendezvous item (§6.2). `bootstrap-list` (LP-21).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BootstrapList {
+    /// The `exp` field.
+    pub exp: Timestamp,
+    /// Of distinct nodes, with no wt.
+    pub anchors: Vec<BootstrapEntry>,
+}
+
+impl FromValue for BootstrapList {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            exp: r.req("exp"),
+            anchors: r.non_empty("anchors"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for BootstrapList {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("exp", &self.exp)
+            .field("anchors", &self.anchors)
+            .finish()
+    }
+}
+
+impl Record for BootstrapList {
+    const NAME: &'static str = "bootstrap-list";
+
+    fn sample() -> Self {
+        Self {
+            exp: 1,
+            anchors: vec![BootstrapEntry::sample()],
+        }
+    }
+}
+
 /// An anchor's role announcement. `anchor-advert` (LP-21).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnchorAdvert {
@@ -1671,6 +1711,10 @@ pub struct Genesis {
     pub reset: Option<Timestamp>,
     /// The `bootstrap` field.
     pub bootstrap: Vec<BootstrapEntry>,
+    /// DNS TXT seeds of bootstrap entries, at most 8 (LP-21 §6.1).
+    pub seeds: Vec<String>,
+    /// Ed25519 key of the Mainline rendezvous list (LP-21 §6.2).
+    pub rendezvous: Option<[u8; 32]>,
     /// The `algs` field.
     pub algs: Vec<AlgPolicy>,
     /// Seconds from UTC midnight (LP-32).
@@ -1699,6 +1743,8 @@ impl FromValue for Genesis {
             anchors: r.req("anchors"),
             reset: r.opt("reset"),
             bootstrap: r.non_empty("bootstrap"),
+            seeds: r.req("seeds"),
+            rendezvous: r.opt("rendezvous"),
             algs: r.non_empty("algs"),
             epoch_offset: r.req("epoch-offset"),
             epoch: r.req("epoch"),
@@ -1723,6 +1769,8 @@ impl ToValue for Genesis {
             .field("anchors", &self.anchors)
             .opt("reset", self.reset.as_ref())
             .field("bootstrap", &self.bootstrap)
+            .field("seeds", &self.seeds)
+            .opt("rendezvous", self.rendezvous.as_ref())
             .field("algs", &self.algs)
             .field("epoch-offset", &self.epoch_offset)
             .field("epoch", &self.epoch)
@@ -1748,6 +1796,8 @@ impl Record for Genesis {
             anchors: AnchorRules::sample(),
             reset: Some(1),
             bootstrap: vec![BootstrapEntry::sample()],
+            seeds: vec!["sample".to_owned()],
+            rendezvous: Some([7; 32]),
             algs: vec![AlgPolicy::sample()],
             epoch_offset: -2,
             epoch: 1,
@@ -3355,6 +3405,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<Invite>(),
         round_trip::<AddressBook>(),
         round_trip::<BookEntry>(),
+        round_trip::<BootstrapList>(),
         round_trip::<AnchorAdvert>(),
         round_trip::<AnchorCaps>(),
         round_trip::<CompositeKey>(),
@@ -3430,6 +3481,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (Invite::NAME, Invite::sample().encode()),
         (AddressBook::NAME, AddressBook::sample().encode()),
         (BookEntry::NAME, BookEntry::sample().encode()),
+        (BootstrapList::NAME, BootstrapList::sample().encode()),
         (AnchorAdvert::NAME, AnchorAdvert::sample().encode()),
         (AnchorCaps::NAME, AnchorCaps::sample().encode()),
         (CompositeKey::NAME, CompositeKey::sample().encode()),
@@ -3508,6 +3560,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         Invite::NAME => Some(re_encode::<Invite>(bytes)),
         AddressBook::NAME => Some(re_encode::<AddressBook>(bytes)),
         BookEntry::NAME => Some(re_encode::<BookEntry>(bytes)),
+        BootstrapList::NAME => Some(re_encode::<BootstrapList>(bytes)),
         AnchorAdvert::NAME => Some(re_encode::<AnchorAdvert>(bytes)),
         AnchorCaps::NAME => Some(re_encode::<AnchorCaps>(bytes)),
         CompositeKey::NAME => Some(re_encode::<CompositeKey>(bytes)),
@@ -3581,6 +3634,7 @@ pub const RECORD_NAMES: &[&str] = &[
     Invite::NAME,
     AddressBook::NAME,
     BookEntry::NAME,
+    BootstrapList::NAME,
     AnchorAdvert::NAME,
     AnchorCaps::NAME,
     CompositeKey::NAME,
