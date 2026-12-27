@@ -520,3 +520,53 @@ fn connections_are_grouped_by_prefix() {
     assert_eq!(super::prefix_of(public), Some(Prefix::V4([203, 0, 113])));
     assert_eq!(super::prefix_of(Ipv4Addr::LOCALHOST.into()), None);
 }
+
+// spec: LP-21-R48, LP-21-R49, LP-21-R50
+#[tokio::test]
+async fn a_node_joins_through_an_invite_and_a_wrong_key_only_fails_the_dial() -> Test {
+    use love_proto::{
+        bootstrap::{self, AddressBook},
+        records::Invite,
+    };
+    let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+    let (la, lb, lc) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+        c.listen(RelayMap::empty()).await?,
+    );
+    let (client, sb) = (dht(&la, Mode::Client), dht(&lb, Mode::Server));
+    let net = [42; 32];
+    let bob = bootstrap::Entry::from_contact(&contact(&b, &lb), true).ok_or("entry")?;
+    // Carol's address with Bob's node ID, then Bob's address with Carol's
+    // endpoint key: neither binds.
+    let mut wrong_node = bootstrap::Entry::from_contact(&contact(&c, &lc), true).ok_or("entry")?;
+    wrong_node.node = bob.node;
+    wrong_node.ep = *b.peer().endpoint.as_bytes();
+    let wrong_key = bootstrap::Entry {
+        node: [9; 32],
+        ep: *c.peer().endpoint.as_bytes(),
+        ..bob.clone()
+    };
+    let link = bootstrap::invite_link(&Invite {
+        net,
+        anchors: vec![wrong_node.record(), wrong_key.record()],
+        exp: None,
+    });
+    let wrong = bootstrap::parse_invite(&link, &net, true, 0)?;
+    let link = bootstrap::invite_link(&Invite {
+        net,
+        anchors: vec![bob.record()],
+        exp: None,
+    });
+    let good = bootstrap::parse_invite(&link, &net, true, 0)?;
+    let mut book = AddressBook::new(net, true);
+    let (failed, joined) = serving(&sb, async {
+        let failed = client.join(&mut book, &wrong, &[]).await;
+        (failed, client.join(&mut book, &good, &[]).await)
+    })
+    .await?;
+    assert_eq!((failed, joined), (0, 1));
+    assert_eq!(book.len(), 1);
+    assert_eq!(book.entries()[0].0.node, b.id());
+    Ok(())
+}

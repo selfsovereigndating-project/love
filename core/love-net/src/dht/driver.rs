@@ -19,6 +19,10 @@ use std::collections::HashMap;
 use super::{Admit, AsnTable, Contact, Dht, Id, Lookup, Mode, Op, Request, Response, Rules};
 use crate::Error;
 
+/// Most servers whose last answer a driver remembers before it forgets
+/// those no longer in its routing table.
+pub const MAX_ANSWERED: usize = 4096;
+
 /// Largest request frame: a put of the largest value, its key and their
 /// encoding fit with room to spare.
 pub const MAX_REQUEST: u32 = 16 * 1024;
@@ -79,6 +83,12 @@ pub struct Driver<W> {
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// When each bucket was last looked up in, in seconds since 1970.
     looked_up: Mutex<Vec<u64>>,
+    /// Each server that answered at a direct address, at that address,
+    /// and when it last did, for the address book (LP-21-R51), whether or
+    /// not the routing table holds it.
+    answered_at: Mutex<std::collections::HashMap<NodeId, (Contact, u64)>>,
+    /// How many of the latest answers `answered_at` keeps when pruned.
+    pub(crate) max_answered: usize,
     /// Most connections served at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) max_served: usize,
@@ -164,6 +174,8 @@ impl<W: Wire> Driver<W> {
             rules,
             clock,
             looked_up: Mutex::new(vec![now; 256]),
+            answered_at: Mutex::default(),
+            max_answered: MAX_ANSWERED,
             #[cfg(not(target_arch = "wasm32"))]
             max_served: MAX_SERVED,
             #[cfg(not(target_arch = "wasm32"))]
@@ -270,8 +282,31 @@ impl<W: Wire> Driver<W> {
         let response = Response::decode(op, &answer.response).or(Err(Error::Binding))?;
         if let Some(from) = answer.from {
             self.admit(contact, from).await;
+            self.answered(contact, from);
         }
         Ok(response)
+    }
+
+    /// Note that `contact` has just answered at the direct address `from`.
+    /// Past twice `max_answered` entries ([`MAX_ANSWERED`] unless a test
+    /// sets it), the record keeps the `max_answered` latest, so pruning
+    /// runs once per as many answers as it keeps.
+    fn answered(&self, contact: &Contact, from: SocketAddr) {
+        let now = (self.clock)();
+        // As the routing table does: an IPv4-mapped address is its IPv4
+        // address (LP-21-R10).
+        let at = Contact {
+            addrs: vec![SocketAddr::new(from.ip().to_canonical(), from.port())],
+            ..contact.clone()
+        };
+        let mut record = lock(&self.answered_at);
+        record.insert(contact.node, (at, now));
+        if record.len() > 2 * self.max_answered {
+            let mut latest: Vec<_> = record.drain().collect();
+            latest.sort_unstable_by(|(_, (_, a)), (_, (_, b))| b.cmp(a));
+            latest.truncate(self.max_answered);
+            record.extend(latest);
+        }
     }
 
     /// Admit `contact`, which has just answered from `from`. A full bucket
@@ -285,11 +320,18 @@ impl<W: Wire> Driver<W> {
             return;
         };
         let ping = self.wire.send(&oldest, &Request::Ping.encode()).await;
-        let alive = ping.is_ok_and(|a| Response::decode(Op::Ping, &a.response).is_ok());
+        let (alive, direct) = ping.map_or((false, None), |a| {
+            (Response::decode(Op::Ping, &a.response).is_ok(), a.from)
+        });
         let mut dht = self.dht();
         if alive {
             // Seen again: it becomes the bucket's most recent.
             admit(&mut dht, &oldest, oldest.addrs[0]);
+            drop(dht);
+            // Only an answer at a direct address counts for the book.
+            if let Some(at) = direct {
+                self.answered(&oldest, at);
+            }
         } else {
             dht.table_mut().remove(&oldest.node);
             admit(&mut dht, contact, from);
@@ -398,6 +440,8 @@ impl<W: Wire> Driver<W> {
         stale.len()
     }
 }
+
+mod bootstrap;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

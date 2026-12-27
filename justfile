@@ -84,7 +84,7 @@ mutants base="origin/main":
 mutants-all:
     cargo mutants --config mutants.toml --workspace
 
-# Fuzz one target of core/love-proto/fuzz (decode, dht or krpc) from its
+# Fuzz one target of core/love-proto/fuzz (bootstrap, decode, dht or krpc) from its
 # corpus for `seconds` of one CPU (docs/quality.md §2.3: nightly, at least
 # one CPU-hour per target). Debug assertions and overflow checks are on, so
 # integer overflow in a decoder is a crash too. A crash, a hang or running

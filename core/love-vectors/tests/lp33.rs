@@ -409,7 +409,10 @@ fn genesis(kind: u64) -> love_proto::records::Genesis {
         reset: (kind == 1).then_some(1_805_587_200),
         bootstrap: vec![BootstrapEntry {
             node: [1; 32],
-            addrs: vec![Bytes(b"/dns/anchor.invalid/udp/443/quic-v1".to_vec())],
+            ep: [2; 32],
+            // 203.0.113.1:443, a documentation address.
+            quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
+            wt: Vec::new(),
         }],
         algs: vec![AlgPolicy {
             alg: love_proto::cose::sig_alg_id(key.alg()),
