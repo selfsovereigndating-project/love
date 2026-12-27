@@ -642,10 +642,16 @@ fn finality_vectors() -> Vec<Value> {
             vec![by(0, 1), by(1, 1)],
         ),
         (
-            "final-n3",
-            "Three anchors, two sign",
+            "final-n3-short",
+            "Three anchors, two sign: not final, as two quorums must share more than one anchor",
             3,
             vec![by(0, 1), by(2, 1)],
+        ),
+        (
+            "final-n3",
+            "Three anchors, all three sign",
+            3,
+            vec![by(0, 1), by(1, 1), by(2, 1)],
         ),
         (
             "final-n4-short",

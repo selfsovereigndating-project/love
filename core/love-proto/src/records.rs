@@ -1291,7 +1291,7 @@ impl Record for PersonhoodBinding {
     }
 }
 
-/// Signed by an anchor; final at two thirds of the anchor set (LP-31-R28). `epoch-root` (LP-31).
+/// Signed by an anchor; final at more than two thirds of the anchor set (LP-31-R28). `epoch-root` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EpochRoot {
     /// The `hdr` field.

@@ -165,10 +165,10 @@ fn malformed_and_foreign_records_are_refused() {
 }
 
 #[test]
-fn quorum_is_two_thirds_rounded_up() {
+fn quorum_is_more_than_two_thirds() {
     // spec: LP-31-R27, LP-31-R28
     let keys = (1..=6).map(anchor).collect::<Vec<_>>();
-    for (n, q) in [(1, 1), (2, 2), (3, 2), (4, 3), (5, 4), (6, 4)] {
+    for (n, q) in [(1, 1), (2, 2), (3, 3), (4, 3), (5, 4), (6, 5)] {
         let s = set(&keys[..n]);
         assert_eq!((s.len(), s.quorum()), (n, q));
         let mut f = Finality::new(s, NET);

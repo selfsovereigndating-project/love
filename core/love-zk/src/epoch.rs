@@ -2,7 +2,7 @@
 //!
 //! Each anchor of the network's anchor set signs, once per epoch, the root
 //! of its registry tree as an `epoch-root` record. A root is final once
-//! ⌈2n/3⌉ distinct anchors of the n in the set have signed records that
+//! ⌊2n/3⌋ + 1 distinct anchors of the n in the set have signed records that
 //! agree on the root, the leaf count and the reference trust-list state. An
 //! anchor that signs two different roots for one epoch counts for neither.
 
@@ -113,11 +113,12 @@ impl AnchorSet {
         self.keys.is_empty()
     }
 
-    /// The number of distinct anchors that make a root final: ⌈2n/3⌉
-    /// (LP-31-R28), and at least one, so an empty set finalises nothing.
+    /// The number of distinct anchors that make a root final: ⌊2n/3⌋ + 1
+    /// (LP-31-R28), so any two quorums share more than n/3 anchors, and an
+    /// empty set finalises nothing.
     #[must_use]
     pub fn quorum(&self) -> usize {
-        (2 * self.len()).div_ceil(3).max(1)
+        2 * self.len() / 3 + 1
     }
 
     /// Whether the anchor with node ID `node` is in the set.
@@ -267,7 +268,7 @@ impl Finality {
     }
 
     /// The final root of `epoch`, if any (LP-31-R28): the root that
-    /// ⌈2n/3⌉ distinct anchors signed, none of the anchors that signed two
+    /// ⌊2n/3⌋ + 1 distinct anchors signed, none of the anchors that signed two
     /// different roots counting.
     #[must_use]
     pub fn final_root(&self, epoch: u64) -> Option<Root> {
