@@ -666,6 +666,7 @@ fn a_genesis_lists_at_most_eight_seeds_that_are_dns_names() {
         "x.home.arpa",
         "203.0.113.1",
         "seed.example.org:53",
+        "seed.example.org:443",
         "seed.example.org/x",
         "",
         "-a.example.org",

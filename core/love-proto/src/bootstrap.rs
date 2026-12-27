@@ -460,6 +460,8 @@ pub fn seeds(listed: &[String]) -> Vec<String> {
     }
     listed
         .iter()
+        // A bare name: no port, even 443, which a relay URL may carry.
+        .filter(|s| !s.contains(':'))
         .filter(|s| {
             matches!(endpoint::relay(&format!("https://{s}/")),
                 Some((host @ Host::Name(_), 443)) if !endpoint::local_host(&host))
