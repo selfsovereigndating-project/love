@@ -537,3 +537,52 @@ fn a_member_refuses_an_external_commit() {
         ProcessedMessageContent::StagedCommitMessage(_)
     ));
 }
+
+/// Eve, who is no member, asks to join by a proposal of her own. Only
+/// members speak in a Love group.
+// spec: LP-52-R9
+#[test]
+fn a_join_proposal_is_refused() {
+    let (alice, eve) = (Person::new(1), Person::new(3));
+    let known = kels(&[&alice, &eve]);
+    let (a_dev, e_dev) = (alice.primary(), eve.primary());
+    let mut a = a_dev.create(&known);
+    let proposal = JoinProposal::new::<openmls_memory_storage::MemoryStorage>(
+        e_dev.key_package(),
+        a.group_id().clone(),
+        a.epoch(),
+        &e_dev.signer,
+    )
+    .unwrap();
+    assert_eq!(
+        a_dev.receive(&mut a, &proposal, &known),
+        Err(GroupError::Stale)
+    );
+}
+
+/// Alice's client has not learnt that her phone was revoked; Bob's has, and
+/// refuses the phone's leaf in her Welcome and in her commit.
+// spec: LP-52-R7
+// spec: LP-52-R8
+#[test]
+fn a_revoked_device_is_refused_in_a_welcome_and_a_commit() {
+    let (mut alice, bob) = (Person::new(1), Person::new(2));
+    let phone_key = alice.delegate(11);
+    let before = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let phone = Device::new(&alice, &phone_key);
+    alice.revoke(&phone_key);
+    let after = kels(&[&alice, &bob]);
+    let refused = Err(GroupError::Credential(CredentialError::UnknownDevice));
+
+    let mut a = a_dev.create(&before);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev, &phone], &before);
+    let joined = group::join(&b_dev.provider, welcome_of(&welcome), announced(), &after);
+    assert_eq!(joined.err(), refused.clone().err());
+
+    let mut a = a_dev.create(&before);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev], &before);
+    let mut b = b_dev.join(&welcome, &after);
+    let (commit, _) = a_dev.add(&mut a, &[&phone], &before);
+    assert_eq!(b_dev.receive(&mut b, &commit, &after), refused);
+}

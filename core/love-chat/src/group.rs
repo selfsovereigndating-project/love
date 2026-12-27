@@ -11,7 +11,7 @@ use love_proto::{
 use openmls::prelude::{
     BasicCredential, Capabilities, Credential, CredentialWithKey, KeyPackage, LeafNode,
     LeafNodeIndex, Member as Leaf, MlsGroup, MlsGroupJoinConfig, MlsMessageOut,
-    ProcessedMessageContent, ProtocolMessage, StagedCommit, StagedWelcome, Welcome,
+    ProcessedMessageContent, ProtocolMessage, Sender, StagedCommit, StagedWelcome, Welcome,
 };
 use openmls_traits::storage::{CURRENT_VERSION, StorageProvider};
 
@@ -293,10 +293,12 @@ fn check_commit(
         .collect();
     // Members who stay were checked when they came in, and a device revoked
     // since must not block the commit that removes it: count their people.
-    let kept: BTreeSet<Aid> = group
+    // A member whose credential does not parse, which no checked path lets
+    // in, counts as one more person.
+    let kept: BTreeSet<Option<Aid>> = group
         .members()
         .filter(|m| !removed.contains(&m.index))
-        .filter_map(|m| record(&m.credential).map(|r| r.aid))
+        .map(|m| record(&m.credential).map(|r| r.aid))
         .collect();
     // Update proposals travel only by reference (RFC 9420 §12.4), and
     // `receive` keeps no proposal, so a commit renews leaves only through
@@ -306,7 +308,10 @@ fn check_commit(
         .map(|p| p.add_proposal().key_package().leaf_node().clone())
         .collect();
     nodes.extend(commit.update_path_leaf_node().cloned());
-    let new = people(nodes.iter().map(node), net, kels)?;
+    let new: BTreeSet<Option<Aid>> = people(nodes.iter().map(node), net, kels)?
+        .into_iter()
+        .map(Some)
+        .collect();
     if kept.union(&new).count() > 2 {
         return Err(GroupError::Members);
     }
@@ -334,13 +339,14 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     let processed = group
         .process_message(provider, message)
         .map_err(|_| GroupError::Commit)?;
-    // The sender's leaf, found by its credential, which names its MLS key
-    // and so one leaf only. Love's provider refuses external commits, so
-    // every sender that gets here is a member.
-    let fresh = group
-        .members()
-        .find(|m| &m.credential == processed.credential())
-        .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok());
+    // Only members may speak in a Love group, and only from leaves whose
+    // devices still stand.
+    let fresh = match processed.sender() {
+        Sender::Member(leaf) => group
+            .member_at(*leaf)
+            .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok()),
+        _ => false,
+    };
     if !fresh {
         return Err(GroupError::Stale);
     }
