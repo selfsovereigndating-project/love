@@ -6,6 +6,8 @@ use love_chat::{
 };
 use love_crypto::{Error, hpke, kdf};
 use love_proto::records::AlgPolicy;
+
+const NET: [u8; 32] = [5; 32];
 use openmls_traits::{
     crypto::OpenMlsCrypto as _,
     random::OpenMlsRand as _,
@@ -36,22 +38,23 @@ fn the_suite_is_the_one_in_lp_52() {
 fn genesis_must_announce_the_suite() {
     let policy = |alg, sunset| AlgPolicy { alg, sunset };
     let other = policy(-65537, None);
-    assert_eq!(check_announced(&[], 0), Err(SuiteError::NotAnnounced));
+    assert_eq!(check_announced(&NET, &[], 0), Err(SuiteError::NotAnnounced));
     assert_eq!(
-        check_announced(core::slice::from_ref(&other), 0),
+        check_announced(&NET, core::slice::from_ref(&other), 0),
         Err(SuiteError::NotAnnounced)
     );
     assert_eq!(
-        check_announced(&[other, policy(ALG_ID, None)], u64::MAX).err(),
+        check_announced(&NET, &[other, policy(ALG_ID, None)], u64::MAX).err(),
         None
     );
     assert_eq!(ALG_ID, -65801, "LP-10 §6");
     let ending = [policy(ALG_ID, Some(100))];
-    assert_eq!(check_announced(&ending, 99).err(), None);
-    assert_eq!(check_announced(&ending, 100), Err(SuiteError::Sunset));
+    let announced = check_announced(&NET, &ending, 99).unwrap();
+    assert_eq!(announced.net(), &NET, "bound to its network");
+    assert_eq!(check_announced(&NET, &ending, 100), Err(SuiteError::Sunset));
     // With two entries for the suite, the stricter one counts.
     let twice = [policy(ALG_ID, None), policy(ALG_ID, Some(100))];
-    assert_eq!(check_announced(&twice, 100), Err(SuiteError::Sunset));
+    assert_eq!(check_announced(&NET, &twice, 100), Err(SuiteError::Sunset));
     assert_ne!(
         SuiteError::NotAnnounced.to_string(),
         SuiteError::Sunset.to_string()

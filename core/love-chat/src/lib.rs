@@ -5,11 +5,13 @@
 //!
 //! - [`suite`] names the only cipher suite Love uses and reads its
 //!   announcement in a network's genesis.
+//! - [`device`] ties each leaf to a device in its owner's key event log.
 //! - [`group`] creates and joins groups with that suite, on networks that
-//!   announce it.
+//!   announce it, adds and removes devices, and exports secrets.
 //! - [`provider`] is the cryptography behind `OpenMLS`: `love-crypto`, for that
 //!   suite and nothing else.
 
+pub mod device;
 pub mod group;
 pub mod provider;
 pub mod suite;
