@@ -556,7 +556,8 @@ impl Anchor {
                 }
             }
         }
-        let half = self.registry.epoch_len() / 2;
+        // Rounded up: never before half an epoch has passed.
+        let half = self.registry.epoch_len().div_ceil(2);
         let due = self
             .registry
             .start(started)
