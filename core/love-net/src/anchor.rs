@@ -10,6 +10,7 @@
 
 pub use love_proto::anchor::{
     Caps, Change, LIVE, Machine, Policy, Reason, Refusal, Role, Service, Status, Timing, Uptime,
+    Usage,
 };
 use love_proto::records::Timestamp;
 
@@ -84,7 +85,8 @@ impl Anchor {
             mains,
             uptime: self.uptime.permille(now),
             sources: dht.sources(),
-            full: dht.full(),
+            // A node without caps may not serve (LP-21-R68).
+            full: dht.full() || dht.used().is_none(),
         };
         let change = self.machine.step(now, &status);
         dht.set_mode(if self.machine.role().serves_dht() {

@@ -1185,7 +1185,55 @@ fn caps_apply_before_a_put_is_stored() {
         monthly: u64::try_from(ping.len()).unwrap(),
     }));
     assert_eq!(d.answer(&ping), None);
-    assert_eq!(d.used(), Some((u64::try_from(ping.len()).unwrap(), 0)));
+    assert_eq!(
+        d.used().map(|u| u.total()),
+        Some(u64::try_from(ping.len()).unwrap())
+    );
+    // In client mode the node serves nobody: nothing is counted.
+    d.set_caps(Some(Caps {
+        storage: big,
+        rate: big,
+        monthly: big,
+    }));
+    d.set_mode(Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+    assert_eq!(
+        d.used().map(|u| u.total()),
+        Some(u64::try_from(ping.len()).unwrap())
+    );
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_resume_the_month_counted() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let caps = Caps {
+        storage: 0,
+        rate: 1 << 30,
+        monthly: 100,
+    };
+    // A restart keeps a full month full, and the storage cap applies.
+    let month = love_proto::anchor::month_start(NOW);
+    d.resume_caps(caps, Usage::resume(month, 100, 40, NOW));
+    assert!(d.full());
+    assert_eq!(d.used(), Some(Usage::resume(month, 100, 40, NOW)));
+    let put = Request::Put([7; 32], vec![1]).encode();
+    d.resume_caps(
+        Caps {
+            monthly: 1 << 30,
+            ..caps
+        },
+        Usage::new(NOW),
+    );
+    assert_eq!(d.answer(&put), Some(Response::Stored(false).encode()));
 }
 
 // spec: LP-21-R68
@@ -1210,10 +1258,11 @@ fn caps_bound_what_the_server_answers() {
         rate: size,
         monthly: 3 * size,
     }));
-    assert_eq!(d.used(), Some((0, 0)));
+    let used = |d: &Driver<Net>| d.used().map(|u| (u.total(), u.relayed()));
+    assert_eq!(used(&d), Some((0, 0)));
     assert!(d.answer(&ping).is_some());
     // The rate allows one answer every second, over ten.
-    assert_eq!(d.used(), Some((size, 0)));
+    assert_eq!(used(&d), Some((size, 0)));
     assert!(d.answer(&ping).is_some());
     // New caps keep the month's count.
     d.set_caps(Some(Caps {
@@ -1221,7 +1270,7 @@ fn caps_bound_what_the_server_answers() {
         rate: size,
         monthly: 2 * size,
     }));
-    assert_eq!(d.used(), Some((2 * size, 0)));
+    assert_eq!(used(&d), Some((2 * size, 0)));
     assert!(d.answer(&ping).is_none());
     assert!(d.full());
     d.set_caps(None);

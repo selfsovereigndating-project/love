@@ -27,7 +27,7 @@
 //! Seeds are named by the genesis list, so they need no uptime; homes
 //! withdraw consent after `--consent-ms` and carry `--load` bytes a second
 //! of extra service traffic while they are anchors, against a monthly cap
-//! of `--monthly` bytes (0: none).
+//! of `--monthly` bytes (0: a month too large to fill).
 use std::{
     collections::HashMap, future::pending, net::SocketAddr, process::ExitCode, time::Duration,
 };
@@ -305,13 +305,13 @@ async fn anchor_node(args: &AnchorArgs) -> Res<()> {
         listed: args.role == "seed",
         timing,
     });
-    if args.monthly > 0 {
-        dht.set_caps(Some(Caps {
-            storage: u64::MAX,
-            rate: 1 << 30,
-            monthly: args.monthly,
-        }));
-    }
+    // An anchor needs caps (LP-21-R68); 0 stands for a month too large to
+    // fill.
+    dht.set_caps(Some(Caps {
+        storage: u64::MAX,
+        rate: 1 << 30,
+        monthly: if args.monthly > 0 { args.monthly } else { u64::MAX },
+    }));
     let mains = args.role != "phone";
     let start = Instant::now();
     let work = async {
@@ -356,7 +356,7 @@ async fn anchor_node(args: &AnchorArgs) -> Res<()> {
             "final role={} contacts={} homes={homes} used={}",
             anchor.role().name(),
             dht.len(),
-            dht.used().map_or(0, |(total, _)| total)
+            dht.used().map_or(0, |usage| usage.total())
         );
     };
     tokio::select! {

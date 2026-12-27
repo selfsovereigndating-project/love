@@ -452,6 +452,16 @@ fn store_holds_values_within_its_storage_cap() {
     s.set_max_bytes(5);
     assert!(!s.put(&TestRules, [4; 32], value(1, 3, NOW + 20), NOW + 10));
     assert_eq!(s.len(), 3);
+    // Values that expire give their bytes back, however they go.
+    assert!(s.get(&[2; 32], NOW + 20).is_empty());
+    assert_eq!(s.bytes(), 20);
+    s.expire(NOW + 20);
+    assert_eq!((s.len(), s.bytes()), (0, 0));
+    // So do values that expire under the key a put goes to.
+    s.set_max_bytes(u64::MAX);
+    assert!(s.put(&TestRules, [5; 32], value(1, 0, NOW + 30), NOW + 20));
+    assert!(s.put(&TestRules, [5; 32], value(2, 0, NOW + 40), NOW + 30));
+    assert_eq!((s.len(), s.bytes()), (1, 10));
 }
 
 // ------------------------------------------------------------ requests

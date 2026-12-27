@@ -230,9 +230,10 @@ impl Health {
         .is_ok()
     }
 
-    /// Answer `request` from `dht` if the caps allow it: the request is
-    /// counted before it can change the store, the response before it is
-    /// given back.
+    /// Answer `request` from `dht` if it is in server mode and the caps
+    /// allow it: the request is counted before it can change the store,
+    /// the response before it is given back. A node in client mode serves
+    /// nobody, so it counts nothing.
     fn answer(
         &self,
         dht: &Mutex<Dht>,
@@ -240,7 +241,7 @@ impl Health {
         request: &[u8],
         now: u64,
     ) -> Option<Vec<u8>> {
-        if !self.counted(request.len(), now) {
+        if lock(dht).mode() == Mode::Client || !self.counted(request.len(), now) {
             return None;
         }
         let response = lock(dht).handle(request, rules, now)?;
@@ -253,10 +254,12 @@ impl Health {
             .is_some_and(|(caps, usage)| usage.full(caps, now))
     }
 
-    fn used(&self) -> Option<(u64, u64)> {
-        lock(&self.usage)
-            .as_ref()
-            .map(|(_, usage)| (usage.total(), usage.relayed()))
+    fn used(&self) -> Option<Usage> {
+        lock(&self.usage).as_ref().map(|(_, usage)| usage.clone())
+    }
+
+    fn resume_caps(&self, caps: Caps, usage: Usage) {
+        *lock(&self.usage) = Some((caps, usage));
     }
 }
 
@@ -413,7 +416,7 @@ impl<W: Wire> Driver<W> {
     /// reachability, as on a devnet (LP-21-R64). Forgets the evidence
     /// gathered so far.
     pub fn set_devnet(&self, devnet: bool) {
-        *lock(&self.health.reach) = Reach::new(devnet);
+        lock(&self.health.reach).set_devnet(devnet);
     }
 
     /// Note that this node sent a packet to `ip`: requests do so
@@ -492,11 +495,18 @@ impl<W: Wire> Driver<W> {
         self.health.full((self.clock)())
     }
 
-    /// The bytes of service traffic and of relayed traffic counted this
-    /// month, while caps are set.
+    /// The service traffic counted this month, while caps are set: to keep
+    /// across restarts (LP-21-R68).
     #[must_use]
-    pub fn used(&self) -> Option<(u64, u64)> {
+    pub fn used(&self) -> Option<Usage> {
         self.health.used()
+    }
+
+    /// Set the operator's caps with the traffic counted before a restart
+    /// (LP-21-R68). A count from an earlier month starts the month afresh.
+    pub fn resume_caps(&self, caps: Caps, usage: Usage) {
+        self.dht().set_storage(caps.storage);
+        self.health.resume_caps(caps, usage);
     }
 
     /// The encoded answer to an encoded request from another node, or

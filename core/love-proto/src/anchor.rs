@@ -267,6 +267,14 @@ impl Reach {
         }
     }
 
+    /// Count addresses exempt from the diversity limits, or stop counting
+    /// them. Forgets the evidence gathered so far, but not the addresses
+    /// the node sent to.
+    pub fn set_devnet(&mut self, devnet: bool) {
+        self.devnet = devnet;
+        self.evidence.clear();
+    }
+
     /// Record that the node sent a packet to `ip` at `now`: it dialed it,
     /// or answered or wrote to it.
     pub fn sent(&mut self, ip: IpAddr, now: Timestamp) {

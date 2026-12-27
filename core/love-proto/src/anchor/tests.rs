@@ -226,6 +226,13 @@ fn reach_exempt_addresses_count_on_devnets_only() {
         assert!(dev.accepted(IpAddr::V4(Ipv4Addr::new(192, 168, 1, host)), true, None, T0));
     }
     assert!(dev.reachable(T0));
+    // Switching forgets the evidence, not the addresses sent to.
+    dev.sent(ip("198.51.100.9"), T0);
+    dev.set_devnet(false);
+    assert_eq!(dev.sources(T0), 0);
+    assert!(!dev.accepted(ip("198.51.100.9"), true, None, T0));
+    assert!(dev.accepted(ip("203.0.113.9"), true, None, T0));
+    assert!(!dev.accepted(ip("192.168.1.9"), true, None, T0));
 }
 
 #[test]

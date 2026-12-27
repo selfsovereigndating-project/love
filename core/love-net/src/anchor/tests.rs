@@ -41,7 +41,16 @@ fn setup() -> (Driver<Pong>, Arc<AtomicU64>) {
         Box::new(NoRules),
         Box::new(move || clock.load(Ordering::Relaxed)),
     );
+    dht.set_caps(Some(roomy()));
     (dht, time)
+}
+
+fn roomy() -> Caps {
+    Caps {
+        storage: 1 << 30,
+        rate: 1 << 30,
+        monthly: 1 << 40,
+    }
 }
 
 fn policy() -> Policy {
@@ -118,7 +127,7 @@ async fn demotes_on_cap_consent_and_silence() {
     let c = a.tick(&dht, true, true).unwrap();
     assert_eq!(c.reason, Reason::Cap);
     assert_eq!(dht.mode(), Mode::Client);
-    dht.set_caps(None);
+    dht.set_caps(Some(roomy()));
     // Consent off while a candidate.
     assert_eq!(a.tick(&dht, true, true).unwrap().reason, Reason::Probe);
     assert_eq!(a.tick(&dht, false, true).unwrap().reason, Reason::Consent);
@@ -157,4 +166,19 @@ fn resumes_its_records() {
     // Held down: stays a leaf, in client mode.
     assert_eq!(a.tick(&dht, true, true), None);
     assert_eq!(dht.mode(), Mode::Client);
+}
+
+#[test]
+fn no_caps_no_service() {
+    // spec: LP-21-R68
+    let (dht, _) = setup();
+    let mut a = Anchor::new(Policy {
+        listed: true,
+        ..policy()
+    });
+    dht.set_caps(None);
+    assert_eq!(a.tick(&dht, true, true), None);
+    assert_eq!(a.role(), Role::Leaf);
+    dht.set_caps(Some(roomy()));
+    assert_eq!(a.tick(&dht, true, true).unwrap().reason, Reason::Probe);
 }
