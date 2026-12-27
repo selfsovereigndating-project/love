@@ -10,7 +10,10 @@ use std::{
     },
 };
 
-use love_proto::dht::{Contact, Id, K, Prefix, Request, Response, bucket};
+use love_proto::{
+    anchor::{Caps, Service},
+    dht::{Contact, Id, K, Prefix, Request, Response, bucket},
+};
 
 use super::*;
 use crate::dht::{Accepted, Mode, NoAsn, NoRules, Rules};
@@ -133,7 +136,7 @@ fn driver(net: Net, mode: Mode) -> Driver<Net> {
     )
 }
 
-// spec: LP-21-R4
+// spec: LP-21-R4, LP-21-R73
 #[tokio::test]
 async fn only_a_direct_valid_answer_admits_a_server() {
     let (direct, relayed, garbage, gone) = (server(1), server(2), server(3), server(4));
@@ -157,7 +160,7 @@ async fn only_a_direct_valid_answer_admits_a_server() {
     assert!(!d.is_empty());
 }
 
-// spec: LP-21-R4
+// spec: LP-21-R4, LP-21-R73
 #[tokio::test]
 async fn the_answering_address_is_the_one_admitted() {
     let s = server(1);
@@ -1034,4 +1037,125 @@ async fn seeds_and_the_rendezvous_list_wait_for_fewer_than_three_answers()
     let joined = d.join_with(&mut book, &[], &entries(&[1]), fallback).await;
     assert_eq!((joined.answered, none.1, joined.list), (1, 1, None));
     Ok(())
+
+// spec: LP-21-R17, LP-21-R67
+#[test]
+fn mode_switches_with_the_role() {
+    let d = driver(Net::default(), Mode::Client);
+    let ping = Request::Ping.encode();
+    assert_eq!(d.mode(), Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+    d.set_mode(Mode::Server);
+    assert_eq!(d.mode(), Mode::Server);
+    assert_eq!(d.answer(&ping), Some(Response::Pong.encode()));
+    d.set_mode(Mode::Client);
+    assert_eq!(d.answer(&ping), None);
+}
+
+/// A wire on which every request fails.
+struct Down;
+
+impl Wire for Down {
+    async fn send(&self, _: &Contact, _: &[u8]) -> Result<Answer, Error> {
+        Err(Error::Io)
+    }
+}
+
+// spec: LP-21-R63, LP-21-R64
+#[tokio::test]
+async fn requests_and_connections_feed_the_evidence() {
+    let a = server(1);
+    let mut net = Net::default();
+    net.honest(&a, Mode::Server, Some(a.addrs[0]));
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        net,
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    assert_eq!(d.last_exchange(), None);
+    assert!(d.request(&a, &Request::Ping).await.is_ok());
+    assert_eq!(d.last_exchange(), Some(NOW));
+    // The server it asked cannot vouch for it; others can.
+    assert!(!d.accepted(a.addrs[0].ip(), true));
+    assert!(!d.accepted(IpAddr::from([198, 51, 100, 1]), false));
+    assert!(d.accepted(IpAddr::from([198, 51, 100, 1]), true));
+    d.sent(IpAddr::from([203, 0, 113, 1]));
+    assert!(!d.accepted(IpAddr::from([203, 0, 113, 1]), true));
+    assert_eq!(d.sources(), 1);
+    assert!(!d.reachable());
+    assert!(d.accepted(IpAddr::from([192, 0, 2, 1]), true));
+    assert!(d.accepted(IpAddr::from([100, 0, 0, 1]), true));
+    assert!(d.reachable());
+    // A connection is an exchange too, and the latest one counts.
+    time.store(NOW + 50, Ordering::Relaxed);
+    d.accepted(IpAddr::from([10, 0, 0, 1]), true);
+    assert_eq!(d.last_exchange(), Some(NOW + 50));
+    time.store(NOW + 10, Ordering::Relaxed);
+    d.accepted(IpAddr::from([10, 0, 0, 1]), true);
+    assert_eq!(d.last_exchange(), Some(NOW + 50));
+    // Exempt addresses count on a devnet only; switching forgets.
+    assert!(!d.accepted(IpAddr::from([127, 0, 0, 1]), true));
+    d.set_devnet(true);
+    assert_eq!(d.sources(), 0);
+    assert!(d.accepted(IpAddr::from([127, 0, 0, 1]), true));
+    // A failed request with no address still sends nothing anywhere.
+    let down = Driver::new(
+        Down,
+        OWN,
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let nowhere = Contact {
+        addrs: vec![],
+        ..server(2)
+    };
+    assert_eq!(down.request(&nowhere, &Request::Ping).await, Err(Error::Io));
+    assert_eq!(down.last_exchange(), None);
+}
+
+// spec: LP-21-R68
+#[test]
+fn caps_bound_what_the_server_answers() {
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        Net::default(),
+        OWN,
+        Mode::Server,
+        Box::new(NoAsn),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let ping = Request::Ping.encode();
+    let size = u64::try_from(ping.len() + Response::Pong.encode().len()).unwrap();
+    assert_eq!(d.used(), None);
+    assert!(!d.full());
+    assert_eq!(d.charge(Service::Relay, u64::MAX), Ok(()));
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: size,
+        monthly: 3 * size,
+    }));
+    assert_eq!(d.used(), Some((0, 0)));
+    assert!(d.answer(&ping).is_some());
+    // The rate allows one answer every second, over ten.
+    assert_eq!(d.used(), Some((size, 0)));
+    assert!(d.answer(&ping).is_some());
+    // New caps keep the month's count.
+    d.set_caps(Some(Caps {
+        storage: 0,
+        rate: size,
+        monthly: 2 * size,
+    }));
+    assert_eq!(d.used(), Some((2 * size, 0)));
+    assert!(d.answer(&ping).is_none());
+    assert!(d.full());
+    d.set_caps(None);
+    assert!(d.answer(&ping).is_some());
+    assert!(!d.full());
 }

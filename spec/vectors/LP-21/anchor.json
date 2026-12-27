@@ -1,0 +1,3158 @@
+{
+  "format": "love-vector/1",
+  "lp": 21,
+  "vectors": [
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 1000,
+          "up": 600
+        }
+      },
+      "id": "LP-21/anchor-uptime-full",
+      "input": {
+        "now": 1800000600,
+        "observations": [
+          [
+            1800000000,
+            true
+          ],
+          [
+            1800000060,
+            true
+          ],
+          [
+            1800000120,
+            true
+          ],
+          [
+            1800000180,
+            true
+          ],
+          [
+            1800000240,
+            true
+          ],
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000360,
+            true
+          ],
+          [
+            1800000420,
+            true
+          ],
+          [
+            1800000480,
+            true
+          ],
+          [
+            1800000540,
+            true
+          ],
+          [
+            1800000600,
+            true
+          ]
+        ],
+        "window": 600
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 500,
+          "up": 300
+        }
+      },
+      "id": "LP-21/anchor-uptime-before-first",
+      "input": {
+        "now": 1800000600,
+        "observations": [
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000360,
+            true
+          ],
+          [
+            1800000420,
+            true
+          ],
+          [
+            1800000480,
+            true
+          ],
+          [
+            1800000540,
+            true
+          ],
+          [
+            1800000600,
+            true
+          ]
+        ],
+        "window": 600
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 450,
+          "up": 540
+        }
+      },
+      "id": "LP-21/anchor-uptime-gap",
+      "input": {
+        "now": 1800000900,
+        "observations": [
+          [
+            1800000000,
+            true
+          ],
+          [
+            1800000060,
+            true
+          ],
+          [
+            1800000120,
+            true
+          ],
+          [
+            1800000180,
+            true
+          ],
+          [
+            1800000240,
+            true
+          ],
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000601,
+            true
+          ],
+          [
+            1800000661,
+            true
+          ],
+          [
+            1800000721,
+            true
+          ],
+          [
+            1800000781,
+            true
+          ],
+          [
+            1800000841,
+            true
+          ]
+        ],
+        "window": 1200
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 400,
+          "up": 480
+        }
+      },
+      "id": "LP-21/anchor-uptime-down",
+      "input": {
+        "now": 1800000600,
+        "observations": [
+          [
+            1800000000,
+            true
+          ],
+          [
+            1800000060,
+            true
+          ],
+          [
+            1800000120,
+            true
+          ],
+          [
+            1800000180,
+            true
+          ],
+          [
+            1800000240,
+            true
+          ],
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000360,
+            false
+          ],
+          [
+            1800000420,
+            true
+          ],
+          [
+            1800000480,
+            true
+          ],
+          [
+            1800000540,
+            true
+          ],
+          [
+            1800000600,
+            true
+          ]
+        ],
+        "window": 1200
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 250,
+          "up": 300
+        }
+      },
+      "id": "LP-21/anchor-uptime-clock-back",
+      "input": {
+        "now": 1800000300,
+        "observations": [
+          [
+            1800000000,
+            true
+          ],
+          [
+            1800000060,
+            true
+          ],
+          [
+            1800000120,
+            true
+          ],
+          [
+            1800000180,
+            true
+          ],
+          [
+            1800000240,
+            true
+          ],
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000100,
+            true
+          ],
+          [
+            1800000160,
+            true
+          ]
+        ],
+        "window": 1200
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 142,
+          "up": 86400
+        }
+      },
+      "id": "LP-21/anchor-uptime-week",
+      "input": {
+        "now": 1800604800,
+        "observations": [
+          [
+            1800518400,
+            true
+          ],
+          [
+            1800518700,
+            true
+          ],
+          [
+            1800519000,
+            true
+          ],
+          [
+            1800519300,
+            true
+          ],
+          [
+            1800519600,
+            true
+          ],
+          [
+            1800519900,
+            true
+          ],
+          [
+            1800520200,
+            true
+          ],
+          [
+            1800520500,
+            true
+          ],
+          [
+            1800520800,
+            true
+          ],
+          [
+            1800521100,
+            true
+          ],
+          [
+            1800521400,
+            true
+          ],
+          [
+            1800521700,
+            true
+          ],
+          [
+            1800522000,
+            true
+          ],
+          [
+            1800522300,
+            true
+          ],
+          [
+            1800522600,
+            true
+          ],
+          [
+            1800522900,
+            true
+          ],
+          [
+            1800523200,
+            true
+          ],
+          [
+            1800523500,
+            true
+          ],
+          [
+            1800523800,
+            true
+          ],
+          [
+            1800524100,
+            true
+          ],
+          [
+            1800524400,
+            true
+          ],
+          [
+            1800524700,
+            true
+          ],
+          [
+            1800525000,
+            true
+          ],
+          [
+            1800525300,
+            true
+          ],
+          [
+            1800525600,
+            true
+          ],
+          [
+            1800525900,
+            true
+          ],
+          [
+            1800526200,
+            true
+          ],
+          [
+            1800526500,
+            true
+          ],
+          [
+            1800526800,
+            true
+          ],
+          [
+            1800527100,
+            true
+          ],
+          [
+            1800527400,
+            true
+          ],
+          [
+            1800527700,
+            true
+          ],
+          [
+            1800528000,
+            true
+          ],
+          [
+            1800528300,
+            true
+          ],
+          [
+            1800528600,
+            true
+          ],
+          [
+            1800528900,
+            true
+          ],
+          [
+            1800529200,
+            true
+          ],
+          [
+            1800529500,
+            true
+          ],
+          [
+            1800529800,
+            true
+          ],
+          [
+            1800530100,
+            true
+          ],
+          [
+            1800530400,
+            true
+          ],
+          [
+            1800530700,
+            true
+          ],
+          [
+            1800531000,
+            true
+          ],
+          [
+            1800531300,
+            true
+          ],
+          [
+            1800531600,
+            true
+          ],
+          [
+            1800531900,
+            true
+          ],
+          [
+            1800532200,
+            true
+          ],
+          [
+            1800532500,
+            true
+          ],
+          [
+            1800532800,
+            true
+          ],
+          [
+            1800533100,
+            true
+          ],
+          [
+            1800533400,
+            true
+          ],
+          [
+            1800533700,
+            true
+          ],
+          [
+            1800534000,
+            true
+          ],
+          [
+            1800534300,
+            true
+          ],
+          [
+            1800534600,
+            true
+          ],
+          [
+            1800534900,
+            true
+          ],
+          [
+            1800535200,
+            true
+          ],
+          [
+            1800535500,
+            true
+          ],
+          [
+            1800535800,
+            true
+          ],
+          [
+            1800536100,
+            true
+          ],
+          [
+            1800536400,
+            true
+          ],
+          [
+            1800536700,
+            true
+          ],
+          [
+            1800537000,
+            true
+          ],
+          [
+            1800537300,
+            true
+          ],
+          [
+            1800537600,
+            true
+          ],
+          [
+            1800537900,
+            true
+          ],
+          [
+            1800538200,
+            true
+          ],
+          [
+            1800538500,
+            true
+          ],
+          [
+            1800538800,
+            true
+          ],
+          [
+            1800539100,
+            true
+          ],
+          [
+            1800539400,
+            true
+          ],
+          [
+            1800539700,
+            true
+          ],
+          [
+            1800540000,
+            true
+          ],
+          [
+            1800540300,
+            true
+          ],
+          [
+            1800540600,
+            true
+          ],
+          [
+            1800540900,
+            true
+          ],
+          [
+            1800541200,
+            true
+          ],
+          [
+            1800541500,
+            true
+          ],
+          [
+            1800541800,
+            true
+          ],
+          [
+            1800542100,
+            true
+          ],
+          [
+            1800542400,
+            true
+          ],
+          [
+            1800542700,
+            true
+          ],
+          [
+            1800543000,
+            true
+          ],
+          [
+            1800543300,
+            true
+          ],
+          [
+            1800543600,
+            true
+          ],
+          [
+            1800543900,
+            true
+          ],
+          [
+            1800544200,
+            true
+          ],
+          [
+            1800544500,
+            true
+          ],
+          [
+            1800544800,
+            true
+          ],
+          [
+            1800545100,
+            true
+          ],
+          [
+            1800545400,
+            true
+          ],
+          [
+            1800545700,
+            true
+          ],
+          [
+            1800546000,
+            true
+          ],
+          [
+            1800546300,
+            true
+          ],
+          [
+            1800546600,
+            true
+          ],
+          [
+            1800546900,
+            true
+          ],
+          [
+            1800547200,
+            true
+          ],
+          [
+            1800547500,
+            true
+          ],
+          [
+            1800547800,
+            true
+          ],
+          [
+            1800548100,
+            true
+          ],
+          [
+            1800548400,
+            true
+          ],
+          [
+            1800548700,
+            true
+          ],
+          [
+            1800549000,
+            true
+          ],
+          [
+            1800549300,
+            true
+          ],
+          [
+            1800549600,
+            true
+          ],
+          [
+            1800549900,
+            true
+          ],
+          [
+            1800550200,
+            true
+          ],
+          [
+            1800550500,
+            true
+          ],
+          [
+            1800550800,
+            true
+          ],
+          [
+            1800551100,
+            true
+          ],
+          [
+            1800551400,
+            true
+          ],
+          [
+            1800551700,
+            true
+          ],
+          [
+            1800552000,
+            true
+          ],
+          [
+            1800552300,
+            true
+          ],
+          [
+            1800552600,
+            true
+          ],
+          [
+            1800552900,
+            true
+          ],
+          [
+            1800553200,
+            true
+          ],
+          [
+            1800553500,
+            true
+          ],
+          [
+            1800553800,
+            true
+          ],
+          [
+            1800554100,
+            true
+          ],
+          [
+            1800554400,
+            true
+          ],
+          [
+            1800554700,
+            true
+          ],
+          [
+            1800555000,
+            true
+          ],
+          [
+            1800555300,
+            true
+          ],
+          [
+            1800555600,
+            true
+          ],
+          [
+            1800555900,
+            true
+          ],
+          [
+            1800556200,
+            true
+          ],
+          [
+            1800556500,
+            true
+          ],
+          [
+            1800556800,
+            true
+          ],
+          [
+            1800557100,
+            true
+          ],
+          [
+            1800557400,
+            true
+          ],
+          [
+            1800557700,
+            true
+          ],
+          [
+            1800558000,
+            true
+          ],
+          [
+            1800558300,
+            true
+          ],
+          [
+            1800558600,
+            true
+          ],
+          [
+            1800558900,
+            true
+          ],
+          [
+            1800559200,
+            true
+          ],
+          [
+            1800559500,
+            true
+          ],
+          [
+            1800559800,
+            true
+          ],
+          [
+            1800560100,
+            true
+          ],
+          [
+            1800560400,
+            true
+          ],
+          [
+            1800560700,
+            true
+          ],
+          [
+            1800561000,
+            true
+          ],
+          [
+            1800561300,
+            true
+          ],
+          [
+            1800561600,
+            true
+          ],
+          [
+            1800561900,
+            true
+          ],
+          [
+            1800562200,
+            true
+          ],
+          [
+            1800562500,
+            true
+          ],
+          [
+            1800562800,
+            true
+          ],
+          [
+            1800563100,
+            true
+          ],
+          [
+            1800563400,
+            true
+          ],
+          [
+            1800563700,
+            true
+          ],
+          [
+            1800564000,
+            true
+          ],
+          [
+            1800564300,
+            true
+          ],
+          [
+            1800564600,
+            true
+          ],
+          [
+            1800564900,
+            true
+          ],
+          [
+            1800565200,
+            true
+          ],
+          [
+            1800565500,
+            true
+          ],
+          [
+            1800565800,
+            true
+          ],
+          [
+            1800566100,
+            true
+          ],
+          [
+            1800566400,
+            true
+          ],
+          [
+            1800566700,
+            true
+          ],
+          [
+            1800567000,
+            true
+          ],
+          [
+            1800567300,
+            true
+          ],
+          [
+            1800567600,
+            true
+          ],
+          [
+            1800567900,
+            true
+          ],
+          [
+            1800568200,
+            true
+          ],
+          [
+            1800568500,
+            true
+          ],
+          [
+            1800568800,
+            true
+          ],
+          [
+            1800569100,
+            true
+          ],
+          [
+            1800569400,
+            true
+          ],
+          [
+            1800569700,
+            true
+          ],
+          [
+            1800570000,
+            true
+          ],
+          [
+            1800570300,
+            true
+          ],
+          [
+            1800570600,
+            true
+          ],
+          [
+            1800570900,
+            true
+          ],
+          [
+            1800571200,
+            true
+          ],
+          [
+            1800571500,
+            true
+          ],
+          [
+            1800571800,
+            true
+          ],
+          [
+            1800572100,
+            true
+          ],
+          [
+            1800572400,
+            true
+          ],
+          [
+            1800572700,
+            true
+          ],
+          [
+            1800573000,
+            true
+          ],
+          [
+            1800573300,
+            true
+          ],
+          [
+            1800573600,
+            true
+          ],
+          [
+            1800573900,
+            true
+          ],
+          [
+            1800574200,
+            true
+          ],
+          [
+            1800574500,
+            true
+          ],
+          [
+            1800574800,
+            true
+          ],
+          [
+            1800575100,
+            true
+          ],
+          [
+            1800575400,
+            true
+          ],
+          [
+            1800575700,
+            true
+          ],
+          [
+            1800576000,
+            true
+          ],
+          [
+            1800576300,
+            true
+          ],
+          [
+            1800576600,
+            true
+          ],
+          [
+            1800576900,
+            true
+          ],
+          [
+            1800577200,
+            true
+          ],
+          [
+            1800577500,
+            true
+          ],
+          [
+            1800577800,
+            true
+          ],
+          [
+            1800578100,
+            true
+          ],
+          [
+            1800578400,
+            true
+          ],
+          [
+            1800578700,
+            true
+          ],
+          [
+            1800579000,
+            true
+          ],
+          [
+            1800579300,
+            true
+          ],
+          [
+            1800579600,
+            true
+          ],
+          [
+            1800579900,
+            true
+          ],
+          [
+            1800580200,
+            true
+          ],
+          [
+            1800580500,
+            true
+          ],
+          [
+            1800580800,
+            true
+          ],
+          [
+            1800581100,
+            true
+          ],
+          [
+            1800581400,
+            true
+          ],
+          [
+            1800581700,
+            true
+          ],
+          [
+            1800582000,
+            true
+          ],
+          [
+            1800582300,
+            true
+          ],
+          [
+            1800582600,
+            true
+          ],
+          [
+            1800582900,
+            true
+          ],
+          [
+            1800583200,
+            true
+          ],
+          [
+            1800583500,
+            true
+          ],
+          [
+            1800583800,
+            true
+          ],
+          [
+            1800584100,
+            true
+          ],
+          [
+            1800584400,
+            true
+          ],
+          [
+            1800584700,
+            true
+          ],
+          [
+            1800585000,
+            true
+          ],
+          [
+            1800585300,
+            true
+          ],
+          [
+            1800585600,
+            true
+          ],
+          [
+            1800585900,
+            true
+          ],
+          [
+            1800586200,
+            true
+          ],
+          [
+            1800586500,
+            true
+          ],
+          [
+            1800586800,
+            true
+          ],
+          [
+            1800587100,
+            true
+          ],
+          [
+            1800587400,
+            true
+          ],
+          [
+            1800587700,
+            true
+          ],
+          [
+            1800588000,
+            true
+          ],
+          [
+            1800588300,
+            true
+          ],
+          [
+            1800588600,
+            true
+          ],
+          [
+            1800588900,
+            true
+          ],
+          [
+            1800589200,
+            true
+          ],
+          [
+            1800589500,
+            true
+          ],
+          [
+            1800589800,
+            true
+          ],
+          [
+            1800590100,
+            true
+          ],
+          [
+            1800590400,
+            true
+          ],
+          [
+            1800590700,
+            true
+          ],
+          [
+            1800591000,
+            true
+          ],
+          [
+            1800591300,
+            true
+          ],
+          [
+            1800591600,
+            true
+          ],
+          [
+            1800591900,
+            true
+          ],
+          [
+            1800592200,
+            true
+          ],
+          [
+            1800592500,
+            true
+          ],
+          [
+            1800592800,
+            true
+          ],
+          [
+            1800593100,
+            true
+          ],
+          [
+            1800593400,
+            true
+          ],
+          [
+            1800593700,
+            true
+          ],
+          [
+            1800594000,
+            true
+          ],
+          [
+            1800594300,
+            true
+          ],
+          [
+            1800594600,
+            true
+          ],
+          [
+            1800594900,
+            true
+          ],
+          [
+            1800595200,
+            true
+          ],
+          [
+            1800595500,
+            true
+          ],
+          [
+            1800595800,
+            true
+          ],
+          [
+            1800596100,
+            true
+          ],
+          [
+            1800596400,
+            true
+          ],
+          [
+            1800596700,
+            true
+          ],
+          [
+            1800597000,
+            true
+          ],
+          [
+            1800597300,
+            true
+          ],
+          [
+            1800597600,
+            true
+          ],
+          [
+            1800597900,
+            true
+          ],
+          [
+            1800598200,
+            true
+          ],
+          [
+            1800598500,
+            true
+          ],
+          [
+            1800598800,
+            true
+          ],
+          [
+            1800599100,
+            true
+          ],
+          [
+            1800599400,
+            true
+          ],
+          [
+            1800599700,
+            true
+          ],
+          [
+            1800600000,
+            true
+          ],
+          [
+            1800600300,
+            true
+          ],
+          [
+            1800600600,
+            true
+          ],
+          [
+            1800600900,
+            true
+          ],
+          [
+            1800601200,
+            true
+          ],
+          [
+            1800601500,
+            true
+          ],
+          [
+            1800601800,
+            true
+          ],
+          [
+            1800602100,
+            true
+          ],
+          [
+            1800602400,
+            true
+          ],
+          [
+            1800602700,
+            true
+          ],
+          [
+            1800603000,
+            true
+          ],
+          [
+            1800603300,
+            true
+          ],
+          [
+            1800603600,
+            true
+          ],
+          [
+            1800603900,
+            true
+          ],
+          [
+            1800604200,
+            true
+          ],
+          [
+            1800604500,
+            true
+          ],
+          [
+            1800604800,
+            true
+          ]
+        ],
+        "window": 604800
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 500,
+          "up": 300
+        }
+      },
+      "id": "LP-21/anchor-uptime-window-slides",
+      "input": {
+        "now": 1800000900,
+        "observations": [
+          [
+            1800000000,
+            true
+          ],
+          [
+            1800000060,
+            true
+          ],
+          [
+            1800000120,
+            true
+          ],
+          [
+            1800000180,
+            true
+          ],
+          [
+            1800000240,
+            true
+          ],
+          [
+            1800000300,
+            true
+          ],
+          [
+            1800000360,
+            true
+          ],
+          [
+            1800000420,
+            true
+          ],
+          [
+            1800000480,
+            true
+          ],
+          [
+            1800000540,
+            true
+          ],
+          [
+            1800000600,
+            true
+          ]
+        ],
+        "window": 600
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "permille": 0,
+          "up": 0
+        }
+      },
+      "id": "LP-21/anchor-uptime-none",
+      "input": {
+        "now": 1800000000,
+        "observations": [],
+        "window": 604800
+      },
+      "operation": "anchor.uptime",
+      "spec": [
+        "LP-21-R63"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": true,
+          "sources": 3
+        }
+      },
+      "id": "LP-21/anchor-reach-three-groups",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000010
+          },
+          {
+            "direct": true,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000020
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": false,
+          "sources": 2
+        }
+      },
+      "id": "LP-21/anchor-reach-one-asn-group",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.114.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": false,
+          "sources": 1
+        }
+      },
+      "id": "LP-21/anchor-reach-asn-table",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "asn": 64500,
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "asn": 64500,
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000010
+          },
+          {
+            "asn": 64500,
+            "direct": true,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000020
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            false
+          ],
+          "reachable": false,
+          "sources": 2
+        }
+      },
+      "id": "LP-21/anchor-reach-relayed",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": false,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000000
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            false,
+            true
+          ],
+          "reachable": false,
+          "sources": 2
+        }
+      },
+      "id": "LP-21/anchor-reach-solicited",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "ip": "203.0.113.1",
+            "kind": "sent",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000010
+          },
+          {
+            "direct": true,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000020
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": true,
+          "sources": 3
+        }
+      },
+      "id": "LP-21/anchor-reach-solicited-long-ago",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "ip": "203.0.113.1",
+            "kind": "sent",
+            "t": 1799999399
+          },
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000010
+          },
+          {
+            "direct": true,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000020
+          }
+        ],
+        "now": 1800000020
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": false,
+          "sources": 2
+        }
+      },
+      "id": "LP-21/anchor-reach-expired",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "direct": true,
+            "ip": "198.51.100.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "203.0.113.1",
+            "kind": "accepted",
+            "t": 1800000010
+          },
+          {
+            "direct": true,
+            "ip": "192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000020
+          }
+        ],
+        "now": 1800003600
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            false,
+            true
+          ],
+          "reachable": false,
+          "sources": 1
+        }
+      },
+      "id": "LP-21/anchor-reach-mapped",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "ip": "192.0.2.1",
+            "kind": "sent",
+            "t": 1799999990
+          },
+          {
+            "direct": true,
+            "ip": "::ffff:192.0.2.1",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "2001:db8::1",
+            "kind": "accepted",
+            "t": 1800000000
+          }
+        ],
+        "now": 1800000000
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            false,
+            false,
+            false
+          ],
+          "reachable": false,
+          "sources": 0
+        }
+      },
+      "id": "LP-21/anchor-reach-exempt",
+      "input": {
+        "devnet": false,
+        "events": [
+          {
+            "direct": true,
+            "ip": "192.168.1.2",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "192.168.1.3",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "10.0.0.1",
+            "kind": "accepted",
+            "t": 1800000000
+          }
+        ],
+        "now": 1800000000
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "counted": [
+            true,
+            true,
+            true
+          ],
+          "reachable": true,
+          "sources": 3
+        }
+      },
+      "id": "LP-21/anchor-reach-exempt-devnet",
+      "input": {
+        "devnet": true,
+        "events": [
+          {
+            "direct": true,
+            "ip": "192.168.1.2",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "192.168.1.3",
+            "kind": "accepted",
+            "t": 1800000000
+          },
+          {
+            "direct": true,
+            "ip": "10.0.0.1",
+            "kind": "accepted",
+            "t": 1800000000
+          }
+        ],
+        "now": 1800000000
+      },
+      "operation": "anchor.reach",
+      "spec": [
+        "LP-21-R64"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": 1801440000,
+          "start": 1798761600
+        }
+      },
+      "id": "LP-21/anchor-month-mid",
+      "input": {
+        "now": 1800000000
+      },
+      "operation": "anchor.month",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": 1798761600,
+          "start": 1796083200
+        }
+      },
+      "id": "LP-21/anchor-month-december",
+      "input": {
+        "now": 1797000000
+      },
+      "operation": "anchor.month",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": 1835481600,
+          "start": 1832976000
+        }
+      },
+      "id": "LP-21/anchor-month-leap-february",
+      "input": {
+        "now": 1833000000
+      },
+      "operation": "anchor.month",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": 1801440000,
+          "start": 1798761600
+        }
+      },
+      "id": "LP-21/anchor-month-first-second",
+      "input": {
+        "now": 1798761600
+      },
+      "operation": "anchor.month",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "end": 1798761600,
+          "start": 1796083200
+        }
+      },
+      "id": "LP-21/anchor-month-last-second",
+      "input": {
+        "now": 1798761599
+      },
+      "operation": "anchor.month",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "fits": true
+        }
+      },
+      "id": "LP-21/anchor-fits-within",
+      "input": {
+        "held": 400,
+        "more": 600,
+        "storage": 1000
+      },
+      "operation": "anchor.fits",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "fits": false
+        }
+      },
+      "id": "LP-21/anchor-fits-over",
+      "input": {
+        "held": 400,
+        "more": 601,
+        "storage": 1000
+      },
+      "operation": "anchor.fits",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "fits": false
+        }
+      },
+      "id": "LP-21/anchor-fits-overflow",
+      "input": {
+        "held": 18446744073709551615,
+        "more": 1,
+        "storage": 1000
+      },
+      "operation": "anchor.fits",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "relayed": 0,
+          "results": [
+            "ok",
+            "rate",
+            "ok",
+            "rate",
+            "rate"
+          ],
+          "total": 1100
+        }
+      },
+      "id": "LP-21/anchor-usage-rate",
+      "input": {
+        "charges": [
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1800000000
+          },
+          {
+            "bytes": 1,
+            "service": "other",
+            "t": 1800000000
+          },
+          {
+            "bytes": 100,
+            "service": "other",
+            "t": 1800000001
+          },
+          {
+            "bytes": 1,
+            "service": "other",
+            "t": 1800000001
+          },
+          {
+            "bytes": 1001,
+            "service": "other",
+            "t": 1800000100
+          }
+        ],
+        "monthly": 3000,
+        "rate": 100,
+        "start": 1800000000
+      },
+      "operation": "anchor.usage",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "relayed": 1500,
+          "results": [
+            "ok",
+            "ok",
+            "relay",
+            "ok"
+          ],
+          "total": 1501
+        }
+      },
+      "id": "LP-21/anchor-usage-relay-budget",
+      "input": {
+        "charges": [
+          {
+            "bytes": 1000,
+            "service": "relay",
+            "t": 1800000000
+          },
+          {
+            "bytes": 500,
+            "service": "relay",
+            "t": 1800000010
+          },
+          {
+            "bytes": 1,
+            "service": "relay",
+            "t": 1800000020
+          },
+          {
+            "bytes": 1,
+            "service": "other",
+            "t": 1800000020
+          }
+        ],
+        "monthly": 3000,
+        "rate": 100,
+        "start": 1800000000
+      },
+      "operation": "anchor.usage",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "relayed": 0,
+          "results": [
+            "ok",
+            "ok",
+            "monthly",
+            "monthly"
+          ],
+          "total": 3000
+        }
+      },
+      "id": "LP-21/anchor-usage-month-full",
+      "input": {
+        "charges": [
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1800000000
+          },
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1800000010
+          },
+          {
+            "bytes": 1001,
+            "service": "other",
+            "t": 1800000020
+          },
+          {
+            "bytes": 1,
+            "service": "other",
+            "t": 1800000030
+          }
+        ],
+        "monthly": 3000,
+        "rate": 100,
+        "start": 1800000000
+      },
+      "operation": "anchor.usage",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "relayed": 0,
+          "results": [
+            "ok",
+            "ok",
+            "monthly",
+            "ok"
+          ],
+          "total": 1000
+        }
+      },
+      "id": "LP-21/anchor-usage-new-month",
+      "input": {
+        "charges": [
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1800000000
+          },
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1800000010
+          },
+          {
+            "bytes": 1001,
+            "service": "other",
+            "t": 1800000020
+          },
+          {
+            "bytes": 1000,
+            "service": "other",
+            "t": 1801440000
+          }
+        ],
+        "monthly": 3000,
+        "rate": 100,
+        "start": 1800000000
+      },
+      "operation": "anchor.usage",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000240,
+              "to": "anchor"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-promote",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000000,
+            "uptime": 0
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 0
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000120,
+            "uptime": 899
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000180,
+            "uptime": 900
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000240,
+            "uptime": 900
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R60",
+        "LP-21-R65",
+        "LP-21-R66"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "unreachable",
+              "t": 1800007200,
+              "to": "leaf"
+            },
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800010800,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800010860,
+              "to": "anchor"
+            }
+          ],
+          "hold_until": 1800010800
+        }
+      },
+      "id": "LP-21/anchor-role-probation",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800007199,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800007200,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800010799,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800010800,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800010860,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R66",
+        "LP-21-R70"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "unreachable",
+              "t": 1800007200,
+              "to": "leaf"
+            },
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800010800,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "unreachable",
+              "t": 1800018000,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 1800025200
+        }
+      },
+      "id": "LP-21/anchor-role-hold-doubles",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800007200,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800010800,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800018000,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R70"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000060,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "uptime",
+              "t": 1800000180,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 1800003780
+        }
+      },
+      "id": "LP-21/anchor-role-uptime-margin",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000120,
+            "uptime": 850
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000180,
+            "uptime": 849
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R69",
+        "LP-21-R70"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000060,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "unreachable",
+              "t": 1800001860,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 1800005460
+        }
+      },
+      "id": "LP-21/anchor-role-grace",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800001859,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800001860,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R69"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000060,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000120,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "consent",
+              "t": 1800000180,
+              "to": "leaf"
+            },
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000240,
+              "to": "candidate"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-consent",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": false,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000120,
+            "uptime": 1000
+          },
+          {
+            "consent": false,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000180,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000240,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R61"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000060,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "power",
+              "t": 1800000120,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-power",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": false,
+            "reachable": true,
+            "t": 1800000120,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R62"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000060,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "cap",
+              "t": 1800000120,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-cap",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": true,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000120,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": true,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000180,
+            "uptime": 1000
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R68"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000060,
+              "to": "anchor"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-listed",
+      "input": {
+        "any": false,
+        "listed": true,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000000,
+            "uptime": 0
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000060,
+            "uptime": 0
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R65"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "promote",
+              "t": 1800000000,
+              "to": "anchor"
+            },
+            {
+              "from": "anchor",
+              "reason": "consent",
+              "t": 1800009060,
+              "to": "leaf"
+            }
+          ],
+          "hold_until": 0
+        }
+      },
+      "id": "LP-21/anchor-role-any-devnet",
+      "input": {
+        "any": true,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": false,
+            "reachable": false,
+            "t": 1800000000,
+            "uptime": 0
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": false,
+            "reachable": false,
+            "t": 1800009000,
+            "uptime": 0
+          },
+          {
+            "consent": false,
+            "full": false,
+            "mains": false,
+            "reachable": false,
+            "t": 1800009060,
+            "uptime": 0
+          }
+        ]
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R72"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "changes": [
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000000,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "unreachable",
+              "t": 1800000120,
+              "to": "leaf"
+            },
+            {
+              "from": "leaf",
+              "reason": "probe",
+              "t": 1800000180,
+              "to": "candidate"
+            },
+            {
+              "from": "candidate",
+              "reason": "promote",
+              "t": 1800000240,
+              "to": "anchor"
+            }
+          ],
+          "hold_until": 1800000180
+        }
+      },
+      "id": "LP-21/anchor-role-devnet-timing",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000000,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": false,
+            "t": 1800000120,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000180,
+            "uptime": 1000
+          },
+          {
+            "consent": true,
+            "full": false,
+            "mains": true,
+            "reachable": true,
+            "t": 1800000240,
+            "uptime": 1000
+          }
+        ],
+        "timing": {
+          "grace": 60,
+          "hold": 60,
+          "probation": 120,
+          "window": 600
+        }
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R71"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid-timing",
+        "outcome": "reject"
+      },
+      "id": "LP-21/anchor-role-devnet-timing-too-short",
+      "input": {
+        "any": false,
+        "listed": false,
+        "min_uptime": 900,
+        "steps": [],
+        "timing": {
+          "grace": 60,
+          "hold": 60,
+          "probation": 120,
+          "window": 599
+        }
+      },
+      "operation": "anchor.role",
+      "spec": [
+        "LP-21-R71"
+      ]
+    }
+  ]
+}

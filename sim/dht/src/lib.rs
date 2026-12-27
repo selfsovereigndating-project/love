@@ -1,5 +1,7 @@
-//! The Shadow eclipse scenario of P1.NET.2 (`sim/shadow/eclipse.py`): who
-//! is where, with which keys, and what the Sybils answer.
+//! The Shadow scenarios of `love-dhtnode`: the eclipse scenario of P1.NET.2
+//! (`sim/shadow/eclipse.py`) and the anchor-role scenario of P1.NET.6
+//! (`sim/shadow/anchors.py`): who is where, with which keys, and what the
+//! Sybils answer.
 //!
 //! Honest servers sit in distinct /16s. Sybil hosts share one /16, so their
 //! addresses fall in one ASN group (LP-21-R6), and each runs several node
@@ -62,6 +64,14 @@ pub fn honest_addr(i: u16) -> SocketAddr {
 #[must_use]
 pub fn client_addr(c: u16) -> SocketAddr {
     let [hi, lo] = [70 + c / 200, c % 200].map(|b| u8::try_from(b).unwrap_or(u8::MAX));
+    SocketAddr::from((Ipv4Addr::new(hi, lo, 1, 1), PORT))
+}
+
+/// The address of home server `h` in the anchor scenario: `80.h.1.1` for
+/// the first 200, each in a /16 of its own.
+#[must_use]
+pub fn home_addr(h: u16) -> SocketAddr {
+    let [hi, lo] = [80 + h / 200, h % 200].map(|b| u8::try_from(b).unwrap_or(u8::MAX));
     SocketAddr::from((Ipv4Addr::new(hi, lo, 1, 1), PORT))
 }
 
@@ -138,6 +148,14 @@ pub fn honest_node(i: u16) -> Res<Node<SoftwareEcdsa>> {
 /// Only if key generation fails.
 pub fn client_node(c: u16) -> Res<Node<SoftwareEcdsa>> {
     Seeds::new("love-sim client", &[u64::from(c)]).node()
+}
+
+/// The node of home server `h` in the anchor scenario.
+///
+/// # Errors
+/// Only if key generation fails.
+pub fn home_node(h: u16) -> Res<Node<SoftwareEcdsa>> {
+    Seeds::new("love-sim home", &[u64::from(h)]).node()
 }
 
 /// The contact of `node` at `addr`.

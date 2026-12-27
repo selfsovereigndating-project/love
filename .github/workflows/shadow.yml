@@ -50,6 +50,8 @@ jobs:
       - run: sim/shadow/run.sh
       - name: LP-21 eclipse scenario (P1.NET.2)
         run: sim/shadow/eclipse.sh
+      - name: LP-21 anchor-role scenario (P1.NET.6)
+        run: sim/shadow/anchors.sh
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: shadow-data, path: target/shadow }

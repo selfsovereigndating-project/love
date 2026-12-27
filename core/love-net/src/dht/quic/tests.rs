@@ -73,7 +73,7 @@ async fn serving<C: ClassicalSigner, T>(
     }
 }
 
-// spec: LP-21-R4, LP-21-R12, LP-21-R20
+// spec: LP-21-R4, LP-21-R12, LP-21-R20, LP-21-R64
 #[tokio::test]
 async fn a_client_asks_a_server_and_admits_it_at_its_address() -> Test {
     let (a, b) = (node(1)?, node(2)?);
@@ -82,6 +82,8 @@ async fn a_client_asks_a_server_and_admits_it_at_its_address() -> Test {
         b.listen(RelayMap::empty()).await?,
     );
     let (client, server) = (dht(&la, Mode::Client), dht(&lb, Mode::Server));
+    // Loopback counts as evidence of reachability only on a devnet.
+    server.set_devnet(true);
     let bob = contact(&b, &lb);
     let (pong, nodes) = serving(&server, async {
         (
@@ -97,6 +99,11 @@ async fn a_client_asks_a_server_and_admits_it_at_its_address() -> Test {
     assert_answered_from(&admitted[0], &bob, &lb);
     // The server never adds a node because it asked (LP-21-R4).
     assert!(server.is_empty());
+    // It took the direct connections as evidence (LP-21-R64), one per
+    // loopback address they came from, and both exchanged a message
+    // (LP-21-R63).
+    assert!(server.sources() >= 1);
+    assert!(server.last_exchange().is_some() && client.last_exchange().is_some());
     Ok(())
 }
 

@@ -683,96 +683,6 @@ impl Record for BootstrapList {
     }
 }
 
-/// An anchor's role announcement. `anchor-advert` (LP-21).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AnchorAdvert {
-    /// The `hdr` field.
-    pub hdr: Header,
-    /// The `node` field.
-    pub node: NodeId,
-    /// The `caps` field.
-    pub caps: AnchorCaps,
-}
-
-impl FromValue for AnchorAdvert {
-    fn from_value(v: &Value) -> Result<Self, SchemaError> {
-        let mut r = MapReader::new(v);
-        let s = Self {
-            hdr: r.req("hdr"),
-            node: r.req("node"),
-            caps: r.req("caps"),
-        };
-        r.finish(s)
-    }
-}
-
-impl ToValue for AnchorAdvert {
-    fn to_value(&self) -> Value {
-        MapWriter::new()
-            .field("hdr", &self.hdr)
-            .field("node", &self.node)
-            .field("caps", &self.caps)
-            .finish()
-    }
-}
-
-impl Record for AnchorAdvert {
-    const NAME: &'static str = "anchor-advert";
-
-    fn sample() -> Self {
-        Self {
-            hdr: Header::sample(),
-            node: [7; 32],
-            caps: AnchorCaps::sample(),
-        }
-    }
-}
-
-/// The `anchor-caps` rule. `anchor-caps` (LP-21).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AnchorCaps {
-    /// Bytes offered.
-    pub storage: u64,
-    /// Bytes per month offered.
-    pub bandwidth: u64,
-    /// Operator consent flag.
-    pub consent: bool,
-}
-
-impl FromValue for AnchorCaps {
-    fn from_value(v: &Value) -> Result<Self, SchemaError> {
-        let mut r = MapReader::new(v);
-        let s = Self {
-            storage: r.req("storage"),
-            bandwidth: r.req("bandwidth"),
-            consent: r.req("consent"),
-        };
-        r.finish(s)
-    }
-}
-
-impl ToValue for AnchorCaps {
-    fn to_value(&self) -> Value {
-        MapWriter::new()
-            .field("storage", &self.storage)
-            .field("bandwidth", &self.bandwidth)
-            .field("consent", &self.consent)
-            .finish()
-    }
-}
-
-impl Record for AnchorCaps {
-    const NAME: &'static str = "anchor-caps";
-
-    fn sample() -> Self {
-        Self {
-            storage: 1,
-            bandwidth: 1,
-            consent: true,
-        }
-    }
-}
-
 /// A composite public key (ADR-0002 §3). `composite-key` (LP-30).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CompositeKey {
@@ -3496,8 +3406,6 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<AddressBook>(),
         round_trip::<BookEntry>(),
         round_trip::<BootstrapList>(),
-        round_trip::<AnchorAdvert>(),
-        round_trip::<AnchorCaps>(),
         round_trip::<CompositeKey>(),
         round_trip::<KeyCommitment>(),
         round_trip::<NextKeys>(),
@@ -3574,8 +3482,6 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (AddressBook::NAME, AddressBook::sample().encode()),
         (BookEntry::NAME, BookEntry::sample().encode()),
         (BootstrapList::NAME, BootstrapList::sample().encode()),
-        (AnchorAdvert::NAME, AnchorAdvert::sample().encode()),
-        (AnchorCaps::NAME, AnchorCaps::sample().encode()),
         (CompositeKey::NAME, CompositeKey::sample().encode()),
         (KeyCommitment::NAME, KeyCommitment::sample().encode()),
         (NextKeys::NAME, NextKeys::sample().encode()),
@@ -3655,8 +3561,6 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         AddressBook::NAME => Some(re_encode::<AddressBook>(bytes)),
         BookEntry::NAME => Some(re_encode::<BookEntry>(bytes)),
         BootstrapList::NAME => Some(re_encode::<BootstrapList>(bytes)),
-        AnchorAdvert::NAME => Some(re_encode::<AnchorAdvert>(bytes)),
-        AnchorCaps::NAME => Some(re_encode::<AnchorCaps>(bytes)),
         CompositeKey::NAME => Some(re_encode::<CompositeKey>(bytes)),
         KeyCommitment::NAME => Some(re_encode::<KeyCommitment>(bytes)),
         NextKeys::NAME => Some(re_encode::<NextKeys>(bytes)),
@@ -3731,8 +3635,6 @@ pub const RECORD_NAMES: &[&str] = &[
     AddressBook::NAME,
     BookEntry::NAME,
     BootstrapList::NAME,
-    AnchorAdvert::NAME,
-    AnchorCaps::NAME,
     CompositeKey::NAME,
     KeyCommitment::NAME,
     NextKeys::NAME,

@@ -148,6 +148,11 @@ impl<'a, C: ClassicalSigner> Driver<&'a Listener<'a, C>> {
         let Ok((conn, peer)) = self.wire.handshake(incoming, None).await else {
             return;
         };
+        // Evidence of reachability, if it came over a direct path
+        // (LP-21-R64).
+        if let Some(at) = observed(&conn) {
+            self.accepted(at.ip(), true);
+        }
         let contact = Contact {
             node: love_proto::dht::node_id(&crate::composite_key(&peer.node)),
             ep: *peer.endpoint.as_bytes(),
