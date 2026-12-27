@@ -2981,6 +2981,56 @@ impl Record for PushRegistration {
     }
 }
 
+/// Signed by a device's composite key: the identity of its MLS credential. `mls-device` (LP-52).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MlsDevice {
+    /// The group's network, no exp.
+    pub hdr: Header,
+    /// The member whose KEL holds the device.
+    pub aid: Aid,
+    /// BLAKE3 of the device's composite-key (LP-30 §1).
+    pub device: Digest,
+    /// The leaf's ML-DSA-65 signature key, made for MLS alone.
+    pub mls: Bytes,
+}
+
+impl FromValue for MlsDevice {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            aid: r.req("aid"),
+            device: r.req("device"),
+            mls: r.req("mls"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for MlsDevice {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("aid", &self.aid)
+            .field("device", &self.device)
+            .field("mls", &self.mls)
+            .finish()
+    }
+}
+
+impl Record for MlsDevice {
+    const NAME: &'static str = "mls-device";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            aid: [7; 32],
+            device: [7; 32],
+            mls: Bytes(vec![1, 2, 3]),
+        }
+    }
+}
+
 /// Carried inside an MLS application message. `attachment` (LP-52).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Attachment {
@@ -3387,6 +3437,7 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<MailboxResponse>(),
         round_trip::<WriteCapability>(),
         round_trip::<PushRegistration>(),
+        round_trip::<MlsDevice>(),
         round_trip::<Attachment>(),
         round_trip::<CallSignal>(),
         round_trip::<TurnRequest>(),
@@ -3465,6 +3516,7 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (MailboxResponse::NAME, MailboxResponse::sample().encode()),
         (WriteCapability::NAME, WriteCapability::sample().encode()),
         (PushRegistration::NAME, PushRegistration::sample().encode()),
+        (MlsDevice::NAME, MlsDevice::sample().encode()),
         (Attachment::NAME, Attachment::sample().encode()),
         (CallSignal::NAME, CallSignal::sample().encode()),
         (TurnRequest::NAME, TurnRequest::sample().encode()),
@@ -3540,6 +3592,7 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         MailboxResponse::NAME => Some(re_encode::<MailboxResponse>(bytes)),
         WriteCapability::NAME => Some(re_encode::<WriteCapability>(bytes)),
         PushRegistration::NAME => Some(re_encode::<PushRegistration>(bytes)),
+        MlsDevice::NAME => Some(re_encode::<MlsDevice>(bytes)),
         Attachment::NAME => Some(re_encode::<Attachment>(bytes)),
         CallSignal::NAME => Some(re_encode::<CallSignal>(bytes)),
         TurnRequest::NAME => Some(re_encode::<TurnRequest>(bytes)),
@@ -3613,6 +3666,7 @@ pub const RECORD_NAMES: &[&str] = &[
     MailboxResponse::NAME,
     WriteCapability::NAME,
     PushRegistration::NAME,
+    MlsDevice::NAME,
     Attachment::NAME,
     CallSignal::NAME,
     TurnRequest::NAME,

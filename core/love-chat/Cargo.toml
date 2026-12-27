@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 love-crypto = { path = "../love-crypto" }
+love-identity = { path = "../love-identity" }
 love-proto = { path = "../love-proto" }
 # `openmls_traits` is the patched copy in third_party/ (see the workspace
 # Cargo.toml), and its feature turns on the suite. The feature of the same name
@@ -20,6 +21,7 @@ openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuit
 
 [dev-dependencies]
 hpke = { version = "0.15.3", default-features = false, features = ["alloc", "getrandom", "aes", "nistp", "mlkem"] }
+love-identity = { path = "../love-identity" }
 openmls_memory_storage = "0.6"
 
 [lints]

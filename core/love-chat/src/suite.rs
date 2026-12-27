@@ -1,6 +1,6 @@
 //! The MLS cipher suite (LP-52 §1).
 
-use love_proto::records::AlgPolicy;
+use love_proto::records::{AlgPolicy, NetworkId};
 use openmls_traits::types::Ciphersuite;
 
 /// The only suite Love uses: `MLKEM1024-P384` with HKDF-SHA384 and
@@ -35,18 +35,39 @@ impl core::fmt::Display for SuiteError {
 impl std::error::Error for SuiteError {}
 
 /// Proof that a network's genesis allows [`SUITE`], from [`check_announced`].
-/// Creating and joining groups needs one. Get a fresh one each time: a sunset
-/// may have passed since.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Announced(());
+/// Creating or joining a group uses one up, and only on its network: get a
+/// fresh one each time, since a sunset may have passed since.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Announced {
+    net: NetworkId,
+}
 
-/// Checks that a genesis `algs` list allows [`SUITE`] at `now` (Unix seconds).
+impl Announced {
+    /// The network whose genesis was checked.
+    #[must_use]
+    pub fn net(&self) -> &NetworkId {
+        &self.net
+    }
+
+    /// Uses the proof up, for one group, and returns its network.
+    #[must_use]
+    pub fn into_net(self) -> NetworkId {
+        self.net
+    }
+}
+
+/// Checks that the `algs` list of the genesis of the network `net` allows
+/// [`SUITE`] at `now` (Unix seconds).
 ///
 /// # Errors
 /// [`SuiteError`] if the suite is not listed, or any entry for it is past its
 /// sunset.
 // spec: LP-52-R3
-pub fn check_announced(algs: &[AlgPolicy], now: u64) -> Result<Announced, SuiteError> {
+pub fn check_announced(
+    net: &NetworkId,
+    algs: &[AlgPolicy],
+    now: u64,
+) -> Result<Announced, SuiteError> {
     let mut entries = algs.iter().filter(|p| p.alg == ALG_ID).peekable();
     if entries.peek().is_none() {
         return Err(SuiteError::NotAnnounced);
@@ -54,5 +75,5 @@ pub fn check_announced(algs: &[AlgPolicy], now: u64) -> Result<Announced, SuiteE
     if entries.any(|p| p.sunset.is_some_and(|sunset| now >= sunset)) {
         return Err(SuiteError::Sunset);
     }
-    Ok(Announced(()))
+    Ok(Announced { net: *net })
 }

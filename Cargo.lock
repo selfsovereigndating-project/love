@@ -1705,6 +1705,7 @@ version = "0.0.0"
 dependencies = [
  "hpke",
  "love-crypto",
+ "love-identity",
  "love-proto",
  "openmls",
  "openmls_memory_storage",
@@ -1827,6 +1828,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "hex",
+ "love-chat",
  "love-crypto",
  "love-discovery",
  "love-identity",

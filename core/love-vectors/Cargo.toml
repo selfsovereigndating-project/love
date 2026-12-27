@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 hex = "0.4"
+love-chat = { path = "../love-chat" }
 love-crypto = { path = "../love-crypto" }
 love-discovery = { path = "../love-discovery" }
 love-identity = { path = "../love-identity" }
