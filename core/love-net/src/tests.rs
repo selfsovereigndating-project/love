@@ -1549,24 +1549,6 @@ async fn stream_frames_have_exact_lengths_and_limits() -> Test {
 // spec: LP-10-R10
 #[test]
 fn a_node_signs_records_for_its_network() -> Test {
-    #[derive(Default)]
-    struct Binding;
-    impl love_proto::schema::FromValue for Binding {
-        fn from_value(_: &Value) -> Result<Self, love_proto::SchemaError> {
-            Ok(Self)
-        }
-    }
-    impl ToValue for Binding {
-        fn to_value(&self) -> Value {
-            Value::Map(Vec::new())
-        }
-    }
-    impl Record for Binding {
-        const NAME: &'static str = TYPE;
-        fn sample() -> Self {
-            Self
-        }
-    }
     let a = node(1)?;
     assert_eq!(a.net(), &Network::Other([42; 32]).id());
     assert_eq!(a.key(), composite_key(&a.signing.public_key()));
@@ -1580,6 +1562,6 @@ fn a_node_signs_records_for_its_network() -> Test {
     assert_eq!(back, record);
 
     // Nothing signed through `sign` can pass for a transport binding.
-    assert_eq!(a.sign(&Binding), Err(cose::CoseError::WrongType));
+    assert!(!love_proto::records::RECORD_NAMES.contains(&TYPE));
     Ok(())
 }

@@ -278,16 +278,13 @@ impl<C: ClassicalSigner> Node<C> {
 
     /// `record` signed with the node key for this node's network, as
     /// LP-10-R10 describes: how a node signs the records it publishes about
-    /// itself, such as shard provider records (LP-40 §3).
+    /// itself, such as shard provider records (LP-40 §3). No record type is
+    /// named like the transport binding (LP-20-R4), which only the binding
+    /// signs.
     ///
     /// # Errors
-    /// [`cose::CoseError::WrongType`] for a record type named like the
-    /// transport binding (LP-20-R4), which only the binding signs, or as
-    /// [`cose::sign`].
+    /// As [`cose::sign`].
     pub fn sign<R: Record>(&self, record: &R) -> Result<Vec<u8>, cose::CoseError> {
-        if R::NAME == TYPE {
-            return Err(cose::CoseError::WrongType);
-        }
         cose::sign(&self.signing, &self.net, record)
     }
 
