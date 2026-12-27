@@ -1,6 +1,7 @@
 //! Threshold-signed trust-list updates and suspensions (LP-33 §7).
 //!
-//! The trust list holds the CSCA master list and the suspension list. It
+//! The trust list holds the CSCA master list, the suspension list and the
+//! revocation set of document-signer keys, which never shrinks. It
 //! changes only by a [`TrustBundle`]: an encoded `trust-list-update` plus
 //! approvals, each a `COSE_Sign1` by one of the signers the genesis record
 //! names, over the network ID and the update's digest. An update takes
@@ -21,7 +22,8 @@ use love_crypto::{
 use love_proto::{
     Record, cose,
     records::{
-        CscaEntry, NetworkId, Timestamp, TrustApproval, TrustBundle, TrustListUpdate, TrustSigners,
+        CscaEntry, Digest, NetworkId, Timestamp, TrustApproval, TrustBundle, TrustListUpdate,
+        TrustSigners,
     },
     schema::Bytes,
 };
@@ -56,6 +58,9 @@ pub enum TrustError {
     Pending,
     /// More approvals than signer keys.
     TooManyApprovals,
+    /// The revocation set is not sorted without duplicates, or drops a key
+    /// an earlier state revoked (LP-33-R5).
+    Revocation,
 }
 
 impl TrustError {
@@ -74,6 +79,7 @@ impl TrustError {
             Self::Suspended => "suspended",
             Self::Pending => "csca-pending",
             Self::TooManyApprovals => "too-many-approvals",
+            Self::Revocation => "bad-revocation",
         }
     }
 }
@@ -110,6 +116,7 @@ pub struct TrustList {
     cscas: Vec<Listed>,
     suspended_issuers: BTreeSet<String>,
     suspended_classes: BTreeSet<String>,
+    revoked: BTreeSet<Digest>,
 }
 
 fn encoding<E>(_: E) -> TrustError {
@@ -217,6 +224,7 @@ impl TrustList {
             cscas: Vec::new(),
             suspended_issuers: BTreeSet::new(),
             suspended_classes: BTreeSet::new(),
+            revoked: BTreeSet::new(),
         }
     }
 
@@ -250,7 +258,13 @@ impl TrustList {
         self.suspended_classes.contains(&class.to_string())
     }
 
-    /// Applies a bundle approved by `signers` (LP-33-R12 to R14, R16). The
+    /// The revoked document-signer key hashes (LP-33-R3, R5).
+    #[must_use]
+    pub const fn revoked(&self) -> &BTreeSet<Digest> {
+        &self.revoked
+    }
+
+    /// Applies a bundle approved by `signers` (LP-33-R5, R12 to R14, R16). The
     /// cheap checks come first, so a bundle with a stale sequence number or
     /// too many approvals costs no signature verification. On error the
     /// state is unchanged.
@@ -282,6 +296,12 @@ impl TrustList {
         if distinct.len() != cscas.len() {
             return Err(TrustError::Entry);
         }
+        let revoked = u.revoked.unwrap_or_default();
+        let sorted = revoked.windows(2).all(|w| w[0] < w[1]);
+        let revoked: BTreeSet<Digest> = revoked.into_iter().collect();
+        if !sorted || !revoked.is_superset(&self.revoked) {
+            return Err(TrustError::Revocation);
+        }
         *self = Self {
             net: self.net,
             seq: u.seq,
@@ -289,6 +309,7 @@ impl TrustList {
             cscas,
             suspended_issuers: u.suspended_issuers.into_iter().collect(),
             suspended_classes: u.suspended_classes.into_iter().collect(),
+            revoked,
         };
         Ok(())
     }

@@ -1142,7 +1142,7 @@ pub struct Registration {
     pub n_doc: Digest,
     /// Commitment C = H(s).
     pub c: Digest,
-    /// Issuing certificate, only above the K threshold.
+    /// DSC key hash (LP-33-R3), only above the K threshold.
     pub issuer: Option<Digest>,
     /// `pi_reg`.
     pub reg: Proof,
@@ -2019,6 +2019,8 @@ pub struct TrustListUpdate {
     pub suspended_issuers: Vec<String>,
     /// The `suspended-classes` field.
     pub suspended_classes: Vec<String>,
+    /// Revoked DSC key hashes (LP-33-R3), sorted; never shrinks (LP-33-R5).
+    pub revoked: Option<Vec<Digest>>,
 }
 
 impl FromValue for TrustListUpdate {
@@ -2030,6 +2032,7 @@ impl FromValue for TrustListUpdate {
             cscas: r.req("cscas"),
             suspended_issuers: r.req("suspended-issuers"),
             suspended_classes: r.req("suspended-classes"),
+            revoked: r.opt("revoked"),
         };
         r.finish(s)
     }
@@ -2043,6 +2046,7 @@ impl ToValue for TrustListUpdate {
             .field("cscas", &self.cscas)
             .field("suspended-issuers", &self.suspended_issuers)
             .field("suspended-classes", &self.suspended_classes)
+            .opt("revoked", self.revoked.as_ref())
             .finish()
     }
 }
@@ -2057,6 +2061,7 @@ impl Record for TrustListUpdate {
             cscas: vec![CscaEntry::sample()],
             suspended_issuers: vec!["sample".to_owned()],
             suspended_classes: vec!["sample".to_owned()],
+            revoked: Some(vec![[7; 32]]),
         }
     }
 }

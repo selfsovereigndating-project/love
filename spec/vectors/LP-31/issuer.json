@@ -1,0 +1,432 @@
+{
+  "format": "love-vector/1",
+  "lp": 31,
+  "vectors": [
+    {
+      "description": "The key hash of the test CSCA's P-256 key",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "key_hash_hex": "195e550a349905223a94f53427c3444b92a708718d9d433da30c362947176e38"
+        }
+      },
+      "id": "LP-31/dsc-key-hash",
+      "input": {
+        "point_hex": "04f7bb87b97f477aa6f42b127661ec44f5038cafd207b50a96ba6773aa6df84b32237c2428caa605ccd0b8f2ff8d275889c80e965b5650f3914ac150f358d6ddab"
+      },
+      "operation": "dsc.key-hash",
+      "spec": [
+        "LP-31-R23"
+      ]
+    },
+    {
+      "description": "Four entries, three issuers and one without",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 4,
+          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46"
+        }
+      },
+      "id": "LP-31/revoke-none",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 6,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "Revoked from epoch 6: epoch 5 keeps every entry",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 4,
+          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46"
+        }
+      },
+      "id": "LP-31/revoke-before",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 5,
+        "epoch_len": 15,
+        "revoked": [
+          {
+            "epoch": 6,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          }
+        ]
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "Revoked from epoch 6: exactly the issuer's two entries leave",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 2,
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+        }
+      },
+      "id": "LP-31/revoke-from",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 6,
+        "epoch_len": 15,
+        "revoked": [
+          {
+            "epoch": 6,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          }
+        ]
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "The two remaining entries, for comparison",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 2,
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+        }
+      },
+      "id": "LP-31/revoke-from-alone",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 6,
+        "epoch_len": 15
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "Two records of one revocation: the earlier epoch binds",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 2,
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+        }
+      },
+      "id": "LP-31/revoke-twice",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 5,
+        "epoch_len": 15,
+        "revoked": [
+          {
+            "epoch": 9,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          },
+          {
+            "epoch": 5,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          }
+        ]
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "A revoked registration still blocks a replacement",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "id": "LP-31/revoke-holds-cooldown",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "7219aa1099ced7445c5bf949990ff7d9f6b71a94b8ec02b3eb61fb175a66ba25",
+            "epoch": 3,
+            "issuer_hex": "e67a9c4536256f1ec7495a146b5442fa7c0ed99e258a08260a4a244fa31c7c61",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          }
+        ],
+        "epoch": 6,
+        "epoch_len": 15,
+        "revoked": [
+          {
+            "epoch": 6,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          }
+        ]
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "A revocation for an epoch whose start overflows",
+      "expected": {
+        "error": "epoch-range",
+        "outcome": "reject"
+      },
+      "id": "LP-31/revoke-epoch-range",
+      "input": {
+        "entries": [
+          {
+            "c_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b"
+          },
+          {
+            "c_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0",
+            "epoch": 0,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d",
+            "n_doc_hex": "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+          },
+          {
+            "c_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+            "epoch": 0,
+            "issuer_hex": "58d6fd3dc609068615d66b6a2616cce521e6bd49bbcd7854e3f2573b142c6637",
+            "n_doc_hex": "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+          },
+          {
+            "c_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb",
+            "epoch": 0,
+            "n_doc_hex": "0c389a743e34fda435fbd575bb889dbc0d3e66b9f9d81e00be33b7188509e7eb"
+          }
+        ],
+        "epoch": 6,
+        "epoch_len": 15,
+        "revoked": [
+          {
+            "epoch": 1229782938247303442,
+            "issuer_hex": "813e9b729141e7f385afa0a2d0df3e6c3789e427ffe4aeef566a565bc8f2fe3d"
+          }
+        ]
+      },
+      "operation": "registry.root",
+      "spec": [
+        "LP-31-R24"
+      ]
+    },
+    {
+      "description": "Logged an epoch before a boundary, effective on it",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "epoch": 8
+        }
+      },
+      "id": "LP-31/first-epoch-boundary",
+      "input": {
+        "effective": 120,
+        "epoch_len": 15,
+        "logged": 105
+      },
+      "operation": "registry.first-epoch",
+      "spec": [
+        "LP-31-R25"
+      ]
+    },
+    {
+      "description": "Logged a second late: the next epoch",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "epoch": 9
+        }
+      },
+      "id": "LP-31/first-epoch-logged-late",
+      "input": {
+        "effective": 120,
+        "epoch_len": 15,
+        "logged": 106
+      },
+      "operation": "registry.first-epoch",
+      "spec": [
+        "LP-31-R25"
+      ]
+    },
+    {
+      "description": "Effective a second after a boundary: the next epoch",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "epoch": 9
+        }
+      },
+      "id": "LP-31/first-epoch-effective-late",
+      "input": {
+        "effective": 121,
+        "epoch_len": 15,
+        "logged": 90
+      },
+      "operation": "registry.first-epoch",
+      "spec": [
+        "LP-31-R25"
+      ]
+    },
+    {
+      "description": "Hourly epochs, logged and effective at an hour",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "epoch": 3
+        }
+      },
+      "id": "LP-31/first-epoch-hour",
+      "input": {
+        "effective": 7200,
+        "epoch_len": 3600,
+        "logged": 7200
+      },
+      "operation": "registry.first-epoch",
+      "spec": [
+        "LP-31-R25"
+      ]
+    },
+    {
+      "description": "No epoch starts late enough",
+      "expected": {
+        "error": "epoch-range",
+        "outcome": "reject"
+      },
+      "id": "LP-31/first-epoch-range",
+      "input": {
+        "effective": 18446744073709551615,
+        "epoch_len": 16,
+        "logged": 0
+      },
+      "operation": "registry.first-epoch",
+      "spec": [
+        "LP-31-R25"
+      ]
+    }
+  ]
+}

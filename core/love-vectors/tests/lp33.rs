@@ -144,6 +144,7 @@ mod trust_gen {
                 .to_vec(),
             suspended_issuers: issuers.iter().map(|s| (*s).to_owned()).collect(),
             suspended_classes: classes.iter().map(|s| (*s).to_owned()).collect(),
+            revoked: None,
         }
         .encode()
     }

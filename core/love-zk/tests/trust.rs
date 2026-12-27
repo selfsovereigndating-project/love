@@ -74,6 +74,7 @@ fn update(seq: u64, effective: u64, suspended_classes: Vec<String>) -> Vec<u8> {
         cscas,
         suspended_issuers: vec![],
         suspended_classes,
+        revoked: None,
     }
     .encode()
 }
@@ -409,6 +410,50 @@ fn addition_delay() {
 }
 
 #[test]
+fn revocations_never_lapse() {
+    // spec: LP-33-R3, LP-33-R5
+    let (s, set) = setup();
+    let sign = |u: &TrustListUpdate| {
+        let u = u.encode();
+        trust::bundle(
+            &u,
+            vec![
+                trust::approve(&s[0], &NET, &u).unwrap(),
+                trust::approve(&s[1], &NET, &u).unwrap(),
+            ],
+        )
+    };
+    let with = |seq: u64, revoked: Option<Vec<[u8; 32]>>| {
+        let mut u = TrustListUpdate::decode(&update(seq, seq * 10, vec![])).unwrap();
+        u.revoked = revoked;
+        u
+    };
+    let (a, b) = ([1u8; 32], [2u8; 32]);
+    let mut tl = TrustList::new(NET);
+    assert!(tl.revoked().is_empty());
+    tl.apply(&set, &sign(&with(1, None))).unwrap();
+    assert!(tl.revoked().is_empty());
+    tl.apply(&set, &sign(&with(2, Some(vec![a])))).unwrap();
+    assert_eq!(tl.revoked().iter().collect::<Vec<_>>(), vec![&a]);
+    for bad in [
+        None,
+        Some(vec![]),
+        Some(vec![b]),
+        Some(vec![b, a]),
+        Some(vec![a, a, b]),
+    ] {
+        assert_eq!(
+            tl.apply(&set, &sign(&with(3, bad.clone()))),
+            Err(TrustError::Revocation),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(tl.seq(), 2);
+    tl.apply(&set, &sign(&with(3, Some(vec![a, b])))).unwrap();
+    assert_eq!(tl.revoked().len(), 2);
+}
+
+#[test]
 fn error_codes() {
     for (e, c) in [
         (TrustError::Encoding, "bad-encoding"),
@@ -422,6 +467,7 @@ fn error_codes() {
         (TrustError::Suspended, "suspended"),
         (TrustError::Pending, "csca-pending"),
         (TrustError::TooManyApprovals, "too-many-approvals"),
+        (TrustError::Revocation, "bad-revocation"),
     ] {
         assert_eq!(e.to_string(), c);
     }

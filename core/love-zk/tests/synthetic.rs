@@ -18,6 +18,7 @@ use love_proto::{
 };
 use love_zk::{
     network::{Kind, Network, network_id},
+    registry::Registry,
     synthetic::{self, Date, ISSUER, IssueError, MOCK_SYS, MockError, Synthetic, check_digit},
 };
 
@@ -470,6 +471,97 @@ fn a_copied_document_cannot_take_over_a_registration() {
         .unwrap();
     let r = with_pi(&r, |p| p.bind = Bytes(sig));
     assert_eq!(synthetic::verify(&net, &r, NOW), Err(MockError::NDoc));
+}
+
+/// A DSC key that signs with a real P-256 key but publishes another point.
+struct Odd<'a> {
+    key: &'a SoftwareEcdsa,
+    point: Vec<u8>,
+}
+
+impl ClassicalSigner for Odd<'_> {
+    fn curve(&self) -> Curve {
+        Curve::P256
+    }
+    fn public_key(&self) -> Vec<u8> {
+        self.point.clone()
+    }
+    fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, love_crypto::Error> {
+        self.key.sign(msg)
+    }
+}
+
+#[test]
+fn a_dsc_key_must_be_an_uncompressed_point() {
+    // spec: LP-31-R14, LP-31-R23
+    let net = testnet();
+    let key = SoftwareEcdsa::generate(Curve::P256).unwrap();
+    let real = key.public_key();
+    let mut wrong_prefix = real.clone();
+    wrong_prefix[0] = 5;
+    let mut compressed = vec![2 + (real[64] & 1)];
+    compressed.extend_from_slice(&real[1..33]);
+    for point in [wrong_prefix, compressed] {
+        let odd = Odd { key: &key, point };
+        let s = synthetic::issue(&csca(), &odd, date(1990, 6, 15), NOW).unwrap();
+        let r = synthetic::request(&net, &s, &odd, 7, [9; 32]).unwrap();
+        assert_eq!(synthetic::verify(&net, &r, NOW), Err(MockError::Chain));
+        assert_eq!(synthetic::entry(&net, &r, NOW), Err(MockError::Chain));
+    }
+}
+
+#[test]
+fn dsc_key_hashes_encode_the_key_canonically() {
+    // spec: LP-31-R12, LP-31-R23
+    let point = synthetic::test_csca_key().unwrap().public_key();
+    let mut enc = b"love/v1/dsc-key".to_vec();
+    enc.push(1);
+    enc.extend_from_slice(&[0, 0, 0, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]);
+    enc.extend_from_slice(&[0, 0, 0, 32]);
+    enc.extend_from_slice(&point[1..33]);
+    enc.extend_from_slice(&[0, 0, 0, 32]);
+    enc.extend_from_slice(&point[33..]);
+    assert_eq!(synthetic::dsc_key_hash(&point), Some(blake3(&enc)));
+    let mut bad = point.clone();
+    bad[0] = 3;
+    assert_eq!(synthetic::dsc_key_hash(&bad), None);
+    assert_eq!(synthetic::dsc_key_hash(&point[..64]), None);
+    assert_eq!(
+        synthetic::dsc_key_hash(&[point.clone(), vec![0]].concat()),
+        None
+    );
+}
+
+#[test]
+fn revoking_an_issuer_expires_exactly_its_entries() {
+    // spec: LP-31-R23, LP-31-R24
+    let net = testnet();
+    let (a, b) = (doc(), doc());
+    // Two documents under DSC a, one under DSC b.
+    let a2 = synthetic::issue(&csca(), &a.key, date(1985, 2, 3), NOW).unwrap();
+    let mut reg = Registry::new(15).unwrap();
+    let mut entries = Vec::new();
+    for (s, key, c) in [(&a.s, &a.key, 1u8), (&a2, &a.key, 2), (&b.s, &b.key, 3)] {
+        let r = synthetic::request(&net, s, key, 7, [c; 32]).unwrap();
+        let e = synthetic::entry(&net, &r, NOW).unwrap();
+        assert_eq!(e.issuer, synthetic::dsc_key_hash(&key.public_key()));
+        assert_eq!(e.exp, s.doc.expiry.timestamp());
+        assert_eq!((e.n_doc, e.c, e.epoch), (r.n_doc, r.c, 7));
+        assert_eq!(synthetic::verify(&net, &r, NOW).unwrap(), s.doc);
+        reg.insert(e).unwrap();
+        entries.push(e);
+    }
+    let all = reg.tree(9).unwrap();
+    assert_eq!(all.len(), 3);
+    let issuer_a = entries[0].issuer.unwrap();
+    reg.revoke(issuer_a, 9).unwrap();
+    assert_eq!(reg.tree(8).unwrap(), all);
+    let after = reg.tree(9).unwrap();
+    assert_eq!(
+        after.iter().collect::<Vec<_>>(),
+        vec![(&entries[2].n_doc, &entries[2].c)]
+    );
+    assert_eq!(reg.tree(100).unwrap(), after);
 }
 
 #[test]

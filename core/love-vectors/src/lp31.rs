@@ -8,6 +8,12 @@
 //!   `{"key_hex", "value_hex"}`.
 //! - `smt.verify`: input `{"root_hex", "key_hex", "siblings", "end"}`;
 //!   output `{"member"}`, plus `value_hex` for a member.
+//! - `registry.first-epoch`: input `{"epoch_len", "effective", "logged"}`;
+//!   output `{"epoch"}`.
+//! - `dsc.key-hash`: input `{"point_hex"}`; output `{"key_hash_hex"}`.
+//!
+//! Entries may carry `issuer_hex`, and `registry.root` and `registry.prove`
+//! may carry `revoked`: `[{"issuer_hex", "epoch"}]`.
 //!
 //! Errors: the codes of [`RegistryError::code`] and [`ProofError::code`],
 //! and `invalid-input`.
@@ -15,6 +21,7 @@
 use love_zk::{
     registry::{Entry, NEVER, Registry, RegistryError},
     smt::{End, Proof, ProofError, Tree},
+    synthetic,
 };
 use serde_json::{Value, json};
 
@@ -25,6 +32,8 @@ pub fn register(registry: &mut Ops) {
     registry.register("registry.root", registry_root);
     registry.register("registry.prove", registry_prove);
     registry.register("smt.verify", smt_verify);
+    registry.register("registry.first-epoch", first_epoch);
+    registry.register("dsc.key-hash", dsc_key_hash);
 }
 
 const INVALID: &str = "invalid-input";
@@ -53,11 +62,13 @@ fn entry(v: &Value) -> Result<Entry, String> {
         None => NEVER,
         Some(e) => e.as_u64().ok_or_else(invalid)?,
     };
+    let issuer = v.get("issuer_hex").map(hex32).transpose()?;
     Ok(Entry {
         n_doc: digest(v, "n_doc_hex")?,
         c: digest(v, "c_hex")?,
         epoch: uint(v, "epoch")?,
         exp,
+        issuer,
     })
 }
 
@@ -73,6 +84,14 @@ fn tree(input: &Value) -> Result<Tree, String> {
         .ok_or_else(invalid)?;
     for e in entries {
         reg.insert(entry(e)?).map_err(code)?;
+    }
+    let revoked = match input.get("revoked") {
+        None => &[][..],
+        Some(r) => r.as_array().ok_or_else(invalid)?,
+    };
+    for r in revoked {
+        reg.revoke(digest(r, "issuer_hex")?, uint(r, "epoch")?)
+            .map_err(code)?;
     }
     reg.tree(uint(input, "epoch")?).map_err(code)
 }
@@ -119,4 +138,21 @@ fn smt_verify(input: &Value) -> Result<Value, String> {
         Ok(None) => Ok(json!({ "member": false })),
         Err(e @ ProofError::Invalid) => Err(e.code().to_owned()),
     }
+}
+
+fn first_epoch(input: &Value) -> Result<Value, String> {
+    let reg = Registry::new(uint(input, "epoch_len")?).map_err(code)?;
+    reg.first_epoch(uint(input, "effective")?, uint(input, "logged")?)
+        .map(|epoch| json!({ "epoch": epoch }))
+        .map_err(code)
+}
+
+fn dsc_key_hash(input: &Value) -> Result<Value, String> {
+    input
+        .get("point_hex")
+        .and_then(Value::as_str)
+        .and_then(|h| hex::decode(h).ok())
+        .and_then(|p| synthetic::dsc_key_hash(&p))
+        .map(|h| json!({ "key_hash_hex": hex::encode(h) }))
+        .ok_or_else(invalid)
 }
