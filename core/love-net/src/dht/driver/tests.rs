@@ -746,7 +746,7 @@ async fn the_book_takes_servers_that_answered_but_are_not_in_the_table() {
 #[tokio::test]
 async fn the_driver_keeps_the_latest_answers() {
     let mut net = Net::default();
-    for i in 1..=5 {
+    for i in 1..=7 {
         net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
     }
     let time = Arc::new(AtomicU64::new(NOW));
@@ -758,22 +758,36 @@ async fn the_driver_keeps_the_latest_answers() {
         Box::new(Keep),
         clock(&time),
     );
-    d.max_answered = 2;
-    // Four answers, a second apart: at twice `max_answered` the record is
+    d.max_answered = 3;
+    // Six answers, a second apart: at twice `max_answered` the record is
     // kept whole.
-    for i in 1..=4 {
+    for i in 1..=6 {
         time.store(NOW + u64::from(i), Ordering::Relaxed);
         assert!(d.ping(&server(i)).await);
     }
-    assert_eq!(lock(&d.answered_at).len(), 4);
-    // A fifth takes it past: it keeps the two latest.
-    time.store(NOW + 5, Ordering::Relaxed);
-    assert!(d.ping(&server(5)).await);
+    assert_eq!(lock(&d.answered_at).len(), 6);
+    // A seventh takes it past: it keeps the three latest.
+    time.store(NOW + 7, Ordering::Relaxed);
+    assert!(d.ping(&server(7)).await);
     let mut kept: Vec<_> = lock(&d.answered_at).keys().copied().collect();
     kept.sort_unstable();
-    let mut latest = [server(4).node, server(5).node];
+    let mut latest = [server(5).node, server(6).node, server(7).node];
     latest.sort_unstable();
     assert_eq!(kept, latest);
+}
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn the_book_takes_the_address_a_server_answered_from() {
+    // Server 1 is dialled at its listed address but answers from another.
+    let from = SocketAddr::from(([61, 1, 1, 1], 7001));
+    let mut net = Net::default();
+    net.honest(&server(1), Mode::Server, Some(from));
+    let d = driver(net, Mode::Client);
+    assert!(d.ping(&server(1)).await);
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.learn(&mut book), 1);
+    assert_eq!(book.entries()[0].0.quic, [from]);
 }
 
 // spec: LP-21-R51
