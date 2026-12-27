@@ -10,8 +10,10 @@ publish.workspace = true
 
 [dependencies]
 hex = "0.4"
+love-crypto = { path = "../love-crypto" }
 love-discovery = { path = "../love-discovery" }
 love-identity = { path = "../love-identity" }
+love-mailbox = { path = "../love-mailbox" }
 love-proto = { path = "../love-proto" }
 love-safety = { path = "../love-safety" }
 love-zk = { path = "../love-zk" }
@@ -19,7 +21,6 @@ serde_json = "1"
 
 [dev-dependencies]
 base64 = "0.23"
-love-crypto = { path = "../love-crypto" }
 
 [lints]
 workspace = true

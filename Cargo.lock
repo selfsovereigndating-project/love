@@ -1762,6 +1762,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "love-mailbox"
+version = "0.0.0"
+dependencies = [
+ "love-crypto",
+ "love-proto",
+ "tokio",
+]
+
+[[package]]
 name = "love-net"
 version = "0.0.0"
 dependencies = [
@@ -1821,6 +1830,7 @@ dependencies = [
  "love-crypto",
  "love-discovery",
  "love-identity",
+ "love-mailbox",
  "love-proto",
  "love-safety",
  "love-zk",
