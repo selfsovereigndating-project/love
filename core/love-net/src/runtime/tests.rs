@@ -481,7 +481,7 @@ async fn a_server_copies_its_record_and_puts_the_list_again() -> Test {
     )
     .await?;
     let key = SigningKey::from_seed(&[0x44; 32]);
-    let list = love_proto::bootstrap::sign_list(&key, &NET, &[server(1)], 1, NOW + 3600)?;
+    let list = love_proto::bootstrap::sign_list(&key, &NET, &[server(1)], 1, NOW + 3 * REPUT)?;
     let mut items = Items::default();
     items.0.insert(
         love_proto::bootstrap::target(&key.public_key(), &NET),
@@ -497,6 +497,7 @@ async fn a_server_copies_its_record_and_puts_the_list_again() -> Test {
     let storage = Memory::default();
     let mut rt = Runtime::new(&s, driver(&n, &clock), storage.clone(), Mode::Server, src);
     assert!(rt.start(&NoDns, &mut items).await.list.is_some());
+    assert_eq!(rt.list().map(|i| i.seq), Some(1));
     let r = Reach {
         quic: vec![SocketAddr::from(([127, 0, 0, 1], 4433))],
         ..reach(ep, RELAY)
@@ -514,11 +515,24 @@ async fn a_server_copies_its_record_and_puts_the_list_again() -> Test {
     // Within the hour, the list is not put again.
     clock.store(NOW + REPUT - 1, Ordering::Relaxed);
     assert_eq!(rt.tick(&r, Some(&mut client)).await?.reput, None);
+    // A newer list signed since is found and put instead.
+    let newer = love_proto::bootstrap::sign_list(&key, &NET, &[server(2)], 2, NOW + 2 * REPUT)?;
+    assert!(
+        client
+            .put_salted(&love_proto::bootstrap::salt(&NET), &newer)
+            .await
+            > 0
+    );
     clock.store(NOW + REPUT, Ordering::Relaxed);
     let tick = rt.tick(&r, Some(&mut client)).await?;
     assert!(tick.reput.is_some());
+    assert_eq!(rt.list(), Some(&newer));
     // The record is not due yet, so neither is its copy.
     assert_eq!((tick.published, tick.copied), (None, None));
+    // Once no valid item is left, nothing is put and none is held.
+    clock.store(NOW + 2 * REPUT, Ordering::Relaxed);
+    assert_eq!(rt.tick(&r, Some(&mut client)).await?.reput, None);
+    assert_eq!(rt.list(), None);
     // A client copies nothing and puts nothing again.
     let a = node(1)?;
     let mut rc = Runtime::new(
@@ -637,6 +651,33 @@ fn the_mainline_client_binds_a_temporary_address() {
     assert_eq!(choose_v6(stable.addr, Some(&list)), Some(other_temp.addr));
     assert_eq!(choose_v6(stable.addr, Some(&[stable, old, local])), None);
     assert_eq!(choose_v6(stable.addr, Some(&[])), None);
+    // Never one of another prefix, which another link or a tunnel may
+    // route, nor one whose interface ID looks like EUI-64.
+    let elsewhere = HostV6 {
+        addr: v6("2001:db8:2::1234:5678:90ab:cdef"),
+        ..temp
+    };
+    let eui = HostV6 {
+        addr: v6("2001:db8:1::1234:56ff:fe78:cdef"),
+        ..temp
+    };
+    assert_eq!(choose_v6(stable.addr, Some(&[elsewhere, eui])), None);
+    assert_eq!(
+        choose_v6(elsewhere.addr, Some(&[elsewhere, temp])),
+        Some(elsewhere.addr)
+    );
+    // From the listing's text, and the source.
+    let listing = "\
+20010db8000100001234567890abcdef 02 40 00 01 eth0
+20010db800010000021122fffe334455 02 40 00 00 eth0
+";
+    assert_eq!(
+        temporary_v6(Some(stable.addr), Some(listing)),
+        Some(temp.addr)
+    );
+    assert_eq!(temporary_v6(None, Some(listing)), None);
+    assert_eq!(temporary_v6(Some(temp.addr), None), Some(temp.addr));
+    assert_eq!(temporary_v6(Some(stable.addr), None), None);
     // Unlisted: the source unless it is local or EUI-64.
     assert_eq!(choose_v6(temp.addr, None), Some(temp.addr));
     assert_eq!(choose_v6(stable.addr, None), None);
@@ -650,7 +691,7 @@ async fn the_source_towards_a_probe_is_read_without_sending() -> Test {
     let probe = SocketAddr::from((Ipv6Addr::LOCALHOST, 6881));
     assert_eq!(source_v6(probe), Some(Ipv6Addr::LOCALHOST));
     // Loopback is never a temporary global address.
-    assert_eq!(temporary_v6(probe), None);
+    assert_eq!(temporary_v6(source_v6(probe), None), None);
     // A probe the host cannot route to gives none.
     assert_eq!(source_v6(SocketAddr::from((Ipv6Addr::LOCALHOST, 0))), None);
     assert_eq!(

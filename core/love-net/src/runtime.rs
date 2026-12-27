@@ -194,6 +194,11 @@ impl<'a, C: ClassicalSigner, W: Wire, S: Storage> Runtime<'a, C, W, S> {
         &self.book
     }
 
+    /// The rendezvous item this server puts again, if it holds one.
+    pub fn list(&self) -> Option<&mainline::Item> {
+        self.list.as_ref().map(|(item, _)| item)
+    }
+
     const fn net(&self) -> NetworkId {
         self.node.net
     }
@@ -351,12 +356,25 @@ impl<C: ClassicalSigner, W: Wire, S: Storage> Runtime<'_, C, W, S> {
         }
         tick.refreshed = self.dht.refresh().await;
         let now = self.dht.now();
-        if let (true, Some(client), Some((item, last))) = (server, client, self.list.as_mut())
+        if let (true, Some(client), Some(key), Some((held, last))) =
+            (server, client, self.start.rendezvous, self.list.as_ref())
             && last.is_none_or(|at| now.saturating_sub(at) >= REPUT)
         {
-            let salt = love_proto::bootstrap::salt(&self.node.net);
-            tick.reput = Some(client.put_salted(&salt, item).await);
-            *last = Some(now);
+            // Look the list up again and put the valid item with the
+            // highest seq, the held one or a newer one; drop the held one
+            // once no item is valid (LP-21-R55).
+            let net = self.node.net;
+            let mut items = client
+                .items(&love_proto::bootstrap::target(&key, &net))
+                .await;
+            items.push(held.clone());
+            let best = love_proto::bootstrap::best_list(&items, &key, &net, self.start.devnet, now);
+            self.list = None;
+            if let Some((_, item)) = best {
+                let salt = love_proto::bootstrap::salt(&net);
+                tick.reput = Some(client.put_salted(&salt, &item).await);
+                self.list = Some((item, Some(now)));
+            }
         }
         tick.learned = self.save_book().0;
         Ok(tick)

@@ -402,14 +402,20 @@ pub const fn eui64(addr: &Ipv6Addr) -> bool {
 /// The address an IPv6 Mainline client should bind (LP-21-R56), given
 /// `source`, the address the host would send from to the internet, and,
 /// where the host lists them with their flags, its addresses: a usable
-/// temporary address, the source if it is one, or `None`. Without the
-/// list, the source unless it is not global or has an EUI-64 interface
-/// ID: the hosts that give no list prefer temporary addresses as their
-/// source by default.
+/// temporary address in the source's /64, so on the link the route uses,
+/// the source if it is one, or `None`. Without the list, the source
+/// unless it is not global or has an EUI-64 interface ID: the hosts that
+/// give no list prefer temporary addresses as their source by default.
 #[must_use]
 pub fn choose_v6(source: Ipv6Addr, host: Option<&[HostV6]>) -> Option<Ipv6Addr> {
-    let usable =
-        |a: &HostV6| a.temporary && !a.unusable && !endpoint::non_global(IpAddr::V6(a.addr));
+    let prefix = |a: &Ipv6Addr| a.octets()[..8].to_vec();
+    let usable = |a: &HostV6| {
+        a.temporary
+            && !a.unusable
+            && !eui64(&a.addr)
+            && prefix(&a.addr) == prefix(&source)
+            && !endpoint::non_global(IpAddr::V6(a.addr))
+    };
     match host {
         Some(host) => host
             .iter()
@@ -438,13 +444,14 @@ pub(crate) const fn v6_of(addr: SocketAddr) -> Option<Ipv6Addr> {
     }
 }
 
-/// The address an IPv6 Mainline client should bind now, as
-/// [`choose_v6`] picks it from the host's source towards `probe` and, on
-/// Linux, its listed addresses (LP-21-R56).
+/// The address an IPv6 Mainline client should bind, as [`choose_v6`]
+/// picks it from `source`, the host's source address towards the
+/// internet if it has one, and `listing`, the text of [`IF_INET6`] where
+/// the host has it (LP-21-R56).
 #[must_use]
-pub fn temporary_v6(probe: SocketAddr) -> Option<Ipv6Addr> {
-    let host = std::fs::read_to_string(IF_INET6).ok();
-    source_v6(probe).and_then(|source| choose_v6(source, host.as_deref().map(if_inet6).as_deref()))
+pub fn temporary_v6(source: Option<Ipv6Addr>, listing: Option<&str>) -> Option<Ipv6Addr> {
+    let host = listing.map(if_inet6);
+    source.and_then(|source| choose_v6(source, host.as_deref()))
 }
 
 /// An IPv6 Mainline client kept on the address [`temporary_v6`] picks,
@@ -473,7 +480,9 @@ impl V6 {
     /// `probe` now: the same client while that address stays, a new one
     /// when it changes, none when there is no such address.
     pub async fn refresh(&mut self, probe: SocketAddr) -> Option<&mut Mainline> {
-        self.bind(temporary_v6(probe)).await
+        let listing = std::fs::read_to_string(IF_INET6).ok();
+        self.bind(temporary_v6(source_v6(probe), listing.as_deref()))
+            .await
     }
 
     /// The client bound to `addr`, as [`V6::refresh`] after picking it.
