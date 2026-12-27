@@ -54,7 +54,10 @@ fn net_with(kind: Kind, registration: u64, trust_list: Vec<TrustAnchor>) -> Netw
         reset: None,
         bootstrap: vec![BootstrapEntry {
             node: [1; 32],
-            addrs: vec![Bytes(b"/dns/anchor.invalid/udp/443/quic-v1".to_vec())],
+            ep: [2; 32],
+            // 203.0.113.1:443, a documentation address.
+            quic: vec![Bytes(vec![203, 0, 113, 1, 1, 187])],
+            wt: Vec::new(),
         }],
         algs: vec![AlgPolicy {
             alg: -50,

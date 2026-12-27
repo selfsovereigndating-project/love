@@ -1,0 +1,588 @@
+{
+  "format": "love-vector/1",
+  "lp": 21,
+  "vectors": [
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+          "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+          "quic": [
+            "203.0.113.5:4433",
+            "[2001:db8::5]:4433"
+          ],
+          "wt": [
+            "203.0.113.5:443"
+          ]
+        }
+      },
+      "id": "LP-21/bootstrap-anchor",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e16277748146cb00710501bb646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638246cb00710511515220010db80000000000000000000000051151"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+          "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+          "quic": [],
+          "wt": [
+            "203.0.113.5:443"
+          ]
+        }
+      },
+      "id": "LP-21/bootstrap-webtransport-only",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e16277748146cb00710501bb646e6f646558200101010101010101010101010101010101010101010101010101010101010101647175696380"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-empty",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f646558200101010101010101010101010101010101010101010101010101010101010101647175696380"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-five-quic",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638546cb007105000146cb007105000246cb007105000346cb007105000446cb0071050005"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-duplicate-address",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638246cb007105115146cb0071051151"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-mapped-address",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f6465582001010101010101010101010101010101010101010101010101010101010101016471756963815200000000000000000000ffffcb00710501bb"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-port-zero",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146cb0071050000"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "non-global",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-lan",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146c0a801051151"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+          "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+          "quic": [
+            "192.168.1.5:4433"
+          ],
+          "wt": []
+        }
+      },
+      "id": "LP-21/bootstrap-devnet-lan",
+      "input": {
+        "devnet": true,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146c0a801051151"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "non-global",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-nat64-lan",
+      "input": {
+        "devnet": false,
+        "entry_hex": "a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f646558200101010101010101010101010101010101010101010101010101010101010101647175696381520064ff9b0000000000000000c0a801051151"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/bootstrap-not-cbor",
+      "input": {
+        "devnet": false,
+        "entry_hex": "48656c6c6f20576f726c6421"
+      },
+      "operation": "bootstrap.entry",
+      "spec": [
+        "LP-21-R47"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "quic": [
+                "203.0.113.5:4433"
+              ],
+              "wt": []
+            },
+            {
+              "ep_hex": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "quic": [
+                "[2001:db8::6]:4433"
+              ],
+              "wt": [
+                "[2001:db8::6]:443"
+              ]
+            }
+          ]
+        }
+      },
+      "id": "LP-21/invite-two-anchors",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/o2NleHAaa0sjgGNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOCpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "quic": [
+                "203.0.113.5:4433"
+              ],
+              "wt": []
+            },
+            {
+              "ep_hex": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "quic": [
+                "[2001:db8::6]:4433"
+              ],
+              "wt": [
+                "[2001:db8::6]:443"
+              ]
+            }
+          ]
+        }
+      },
+      "id": "LP-21/invite-no-exp",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/omNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOCpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "wrong-network",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-other-network",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/omNuZXRYIE1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NZ2FuY2hvcnOCpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "expired",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-expired",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/o2NleHAaa0nSAGNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOCpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-nine-anchors",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/omNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOJpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gGRub2RlWCACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAmRxdWljgUbLAHEFEVGkYmVwWCDj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj42J3dIBkbm9kZVggAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwNkcXVpY4FGywBxBRFRpGJlcFgg5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5ORid3SAZG5vZGVYIAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEZHF1aWOBRssAcQURUaRiZXBYIOXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXlYnd0gGRub2RlWCAFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBWRxdWljgUbLAHEFEVGkYmVwWCDm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5ubm5mJ3dIBkbm9kZVggBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZkcXVpY4FGywBxBRFRpGJlcFgg5-fn5-fn5-fn5-fn5-fn5-fn5-fn5-fn5-fn5-fn5-did3SAZG5vZGVYIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHZHF1aWOBRssAcQURUaRiZXBYIOjo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6Ojo6OjoYnd0gGRub2RlWCAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICGRxdWljgUbLAHEFEVGkYmVwWCDp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6WJ3dIBkbm9kZVggCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQlkcXVpY4FGywBxBRFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "invalid",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-duplicate-node",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/omNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnODpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFRpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUQ",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "anchors": [
+            {
+              "ep_hex": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "quic": [
+                "[2001:db8::6]:4433"
+              ],
+              "wt": [
+                "[2001:db8::6]:443"
+              ]
+            }
+          ]
+        }
+      },
+      "id": "LP-21/invite-lan-ignored",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/omNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOCpGJlcFgg4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Pj4-Nid3SAZG5vZGVYIAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDZHF1aWOBRgoAAAMRUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFR",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-padded",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/o2NleHABY25ldFggTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExnYW5jaG9yc4KkYmVwWCDh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4WJ3dIBkbm9kZVggAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQFkcXVpY4FGywBxBRFRpGJlcFgg4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uJid3SBUiABDbgAAAAAAAAAAAAAAAYBu2Rub2RlWCACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAmRxdWljgVIgAQ24AAAAAAAAAAAAAAAGEVE=",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-other-scheme",
+      "input": {
+        "devnet": false,
+        "link": "https://invite/o2NleHABY25ldFggTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExnYW5jaG9yc4KkYmVwWCDh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4WJ3dIBkbm9kZVggAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQFkcXVpY4FGywBxBRFRpGJlcFgg4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uJid3SBUiABDbgAAAAAAAAAAAAAAAYBu2Rub2RlWCACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAmRxdWljgVIgAQ24AAAAAAAAAAAAAAAGEVE",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "error": "malformed",
+        "outcome": "reject"
+      },
+      "id": "LP-21/invite-too-long",
+      "input": {
+        "devnet": false,
+        "link": "love://invite/o2NleHAaa0sjgGNuZXRYIExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMZ2FuY2hvcnOCpGJlcFgg4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eFid3SAZG5vZGVYIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBZHF1aWOBRssAcQURUaRiZXBYIOLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLiYnd0gVIgAQ24AAAAAAAAAAAAAAAGAbtkbm9kZVggAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJkcXVpY4FSIAENuAAAAAAAAAAAAAAABhFRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.invite",
+      "spec": [
+        "LP-21-R50"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": [
+            {
+              "ep_hex": "e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8",
+              "node_hex": "0808080808080808080808080808080808080808080808080808080808080808",
+              "quic": [
+                "192.0.5.8:4433"
+              ],
+              "seen": 1799999999,
+              "wt": []
+            },
+            {
+              "ep_hex": "e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6",
+              "node_hex": "0606060606060606060606060606060606060606060606060606060606060606",
+              "quic": [
+                "203.0.113.6:4433"
+              ],
+              "seen": 1799999950,
+              "wt": []
+            },
+            {
+              "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "quic": [
+                "203.0.113.1:4433"
+              ],
+              "seen": 1799999900,
+              "wt": []
+            },
+            {
+              "ep_hex": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+              "node_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "quic": [
+                "192.0.2.4:4433"
+              ],
+              "seen": 1797408000,
+              "wt": []
+            }
+          ]
+        }
+      },
+      "id": "LP-21/book-kept-latest-first",
+      "input": {
+        "book_hex": "a3617601636e657458204c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c67656e747269657389a2647365656e1a6b49d19c65656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146cb0071011151a2647365656e1a6b49d20065656e747279a46265705820e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e262777480646e6f646558200202020202020202020202020202020202020202020202020202020202020202647175696381460a0000021151a2647365656e1a6b2244ff65656e747279a46265705820e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e362777480646e6f64655820030303030303030303030303030303030303030303030303030303030303030364717569638146c63364031151a2647365656e1a6b22450065656e747279a46265705820e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e462777480646e6f64655820040404040404040404040404040404040404040404040404040404040404040464717569638146c00002041151a2647365656e1a6b49d20165656e747279a46265705820e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e562777480646e6f64655820050505050505050505050505050505050505050505050505050505050505050564717569638146c00003051151a2647365656e1a6b49d20065656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146c00004011151a2647365656e1a6b49d1ce65656e747279a46265705820e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e662777480646e6f64655820060606060606060606060606060606060606060606060606060606060606060664717569638146cb0071061151a2647365656e1a6b49d1d865656e747279a46265705820e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e762777480646e6f64655820070707070707070707070707070707070707070707070707070707070707070764717569638146cb0071071151a2647365656e1a6b49d1ff65656e747279a46265705820e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e862777480646e6f64655820080808080808080808080808080808080808080808080808080808080808080864717569638146c00005081151",
+        "devnet": false,
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.book",
+      "spec": [
+        "LP-21-R52"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": [
+            {
+              "ep_hex": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+              "node_hex": "0202020202020202020202020202020202020202020202020202020202020202",
+              "quic": [
+                "10.0.0.2:4433"
+              ],
+              "seen": 1800000000,
+              "wt": []
+            },
+            {
+              "ep_hex": "e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8",
+              "node_hex": "0808080808080808080808080808080808080808080808080808080808080808",
+              "quic": [
+                "192.0.5.8:4433"
+              ],
+              "seen": 1799999999,
+              "wt": []
+            },
+            {
+              "ep_hex": "e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7",
+              "node_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+              "quic": [
+                "203.0.113.7:4433"
+              ],
+              "seen": 1799999960,
+              "wt": []
+            },
+            {
+              "ep_hex": "e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6",
+              "node_hex": "0606060606060606060606060606060606060606060606060606060606060606",
+              "quic": [
+                "203.0.113.6:4433"
+              ],
+              "seen": 1799999950,
+              "wt": []
+            },
+            {
+              "ep_hex": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+              "node_hex": "0101010101010101010101010101010101010101010101010101010101010101",
+              "quic": [
+                "203.0.113.1:4433"
+              ],
+              "seen": 1799999900,
+              "wt": []
+            },
+            {
+              "ep_hex": "e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4",
+              "node_hex": "0404040404040404040404040404040404040404040404040404040404040404",
+              "quic": [
+                "192.0.2.4:4433"
+              ],
+              "seen": 1797408000,
+              "wt": []
+            }
+          ]
+        }
+      },
+      "id": "LP-21/book-devnet",
+      "input": {
+        "book_hex": "a3617601636e657458204c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c67656e747269657389a2647365656e1a6b49d19c65656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146cb0071011151a2647365656e1a6b49d20065656e747279a46265705820e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e262777480646e6f646558200202020202020202020202020202020202020202020202020202020202020202647175696381460a0000021151a2647365656e1a6b2244ff65656e747279a46265705820e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e362777480646e6f64655820030303030303030303030303030303030303030303030303030303030303030364717569638146c63364031151a2647365656e1a6b22450065656e747279a46265705820e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e462777480646e6f64655820040404040404040404040404040404040404040404040404040404040404040464717569638146c00002041151a2647365656e1a6b49d20165656e747279a46265705820e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e562777480646e6f64655820050505050505050505050505050505050505050505050505050505050505050564717569638146c00003051151a2647365656e1a6b49d20065656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146c00004011151a2647365656e1a6b49d1ce65656e747279a46265705820e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e662777480646e6f64655820060606060606060606060606060606060606060606060606060606060606060664717569638146cb0071061151a2647365656e1a6b49d1d865656e747279a46265705820e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e762777480646e6f64655820070707070707070707070707070707070707070707070707070707070707070764717569638146cb0071071151a2647365656e1a6b49d1ff65656e747279a46265705820e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e862777480646e6f64655820080808080808080808080808080808080808080808080808080808080808080864717569638146c00005081151",
+        "devnet": true,
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.book",
+      "spec": [
+        "LP-21-R52"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": []
+        }
+      },
+      "id": "LP-21/book-other-network",
+      "input": {
+        "book_hex": "a3617601636e657458204d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d67656e747269657381a2647365656e1a6b49d20065656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146cb0071011151",
+        "devnet": false,
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.book",
+      "spec": [
+        "LP-21-R52"
+      ]
+    },
+    {
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "entries": []
+        }
+      },
+      "id": "LP-21/book-version-2",
+      "input": {
+        "book_hex": "a3617602636e657458204c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c67656e747269657381a2647365656e1a6b49d20065656e747279a46265705820e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e162777480646e6f64655820010101010101010101010101010101010101010101010101010101010101010164717569638146cb0071011151",
+        "devnet": false,
+        "net_hex": "4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c",
+        "now": 1800000000
+      },
+      "operation": "bootstrap.book",
+      "spec": [
+        "LP-21-R52"
+      ]
+    }
+  ]
+}

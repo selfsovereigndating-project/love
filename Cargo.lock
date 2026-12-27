@@ -1792,6 +1792,7 @@ dependencies = [
 name = "love-proto"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "love-crypto",
  "proptest",
  "x509-cert",
@@ -1811,6 +1812,7 @@ dependencies = [
 name = "love-vectors"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "hex",
  "love-crypto",
  "love-discovery",

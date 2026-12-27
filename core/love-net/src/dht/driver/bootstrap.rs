@@ -1,0 +1,62 @@
+//! Bootstrap (LP-21 §6): join the DHT from the address book, an invite and
+//! the genesis list, in that order, and keep the servers that answered.
+
+use love_proto::{
+    bootstrap::{AddressBook, Entry, MIN_ANSWERED},
+    records::NodeId,
+};
+
+use super::{Driver, Wire};
+
+impl<W: Wire> Driver<W> {
+    /// Join the DHT (LP-21-R49): ping the entries of the address book, the
+    /// latest first, then of each of `sources` in turn (the invite's, then
+    /// the genesis list's), and look up this node's own ID through those
+    /// that answered, going on to the next source only while fewer than
+    /// [`MIN_ANSWERED`] entries in all have answered. No entry is pinged
+    /// twice, nor one of this node. Afterwards the servers that answered go
+    /// into `book` ([`Self::learn`]). Returns how many entries answered: the
+    /// bootstrap succeeded if any did.
+    pub async fn join(&self, book: &mut AddressBook, sources: &[&[Entry]]) -> usize {
+        let stored: Vec<Entry> = book.entries().iter().map(|(e, _)| e.clone()).collect();
+        let mut pinged: Vec<NodeId> = vec![self.dht().table().own()];
+        let mut answered = 0;
+        for source in std::iter::once(stored.as_slice()).chain(sources.iter().copied()) {
+            if answered >= MIN_ANSWERED {
+                break;
+            }
+            let seeds: Vec<_> = source
+                .iter()
+                .filter_map(Entry::contact)
+                .filter(|seed| {
+                    let new = !pinged.contains(&seed.node);
+                    pinged.push(seed.node);
+                    new
+                })
+                .collect();
+            if !seeds.is_empty() {
+                answered += self.bootstrap(&seeds).await;
+            }
+        }
+        self.learn(book);
+        answered
+    }
+
+    /// Put every server in the routing table, each of which answered this
+    /// node at a direct address, into `book` with this node's time
+    /// (LP-21-R51). Returns how many it added.
+    pub fn learn(&self, book: &mut AddressBook) -> usize {
+        let now = self.now();
+        let contacts = {
+            let dht = self.dht();
+            dht.table().closest(&dht.table().own(), usize::MAX)
+        };
+        let asn = |ip| self.asn.asn(ip);
+        let devnet = book.devnet();
+        contacts
+            .iter()
+            .filter_map(|c| Entry::from_contact(c, devnet))
+            .filter(|entry| book.learn(entry.clone(), now, &asn))
+            .count()
+    }
+}

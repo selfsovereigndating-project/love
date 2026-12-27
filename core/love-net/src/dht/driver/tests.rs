@@ -457,3 +457,226 @@ fn a_prefix_group_holds_at_most_its_share_of_connections() {
     assert!(lock(&d.serving).is_empty());
     assert_eq!((MAX_SERVED_PER_PREFIX, MAX_STREAMS), (16, 64));
 }
+
+/// A network of servers 1 to `n` that all know each other, and a client
+/// that has not joined it.
+fn unjoined(n: u8) -> Driver<Net> {
+    let mut net = Net::default();
+    for i in 1..=n {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    for i in 1..=n {
+        for j in 1..=n {
+            net.knows(&server(i), &server(j));
+        }
+    }
+    driver(net, Mode::Client)
+}
+
+/// The entry of a server, as its contact lists it.
+fn entry(c: &Contact) -> Entry {
+    Entry {
+        node: c.node,
+        ep: c.ep,
+        quic: c.addrs.clone(),
+        wt: Vec::new(),
+    }
+}
+
+fn entries(ns: &[u8]) -> Vec<Entry> {
+    ns.iter().map(|&n| entry(&server(n))).collect()
+}
+
+const NET_ID: [u8; 32] = [7; 32];
+
+fn asked(d: &Driver<Net>, n: u8) -> usize {
+    lock(&d.wire.asked)
+        .iter()
+        .filter(|id| **id == server(n).node)
+        .count()
+}
+
+use love_proto::bootstrap::{AddressBook, Entry};
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn a_cold_start_works_from_any_one_source_alone() {
+    // From the genesis list alone, from an invite alone and from the
+    // address book alone; servers 98 and 99 are not on the network.
+    let alone = entries(&[98, 5, 99]);
+    for sources in [&[&[][..], &alone[..]][..], &[&alone[..]][..]] {
+        let d = unjoined(30);
+        let mut book = AddressBook::new(NET_ID, false);
+        assert_eq!(d.join(&mut book, sources).await, 1);
+        assert_eq!(d.len(), K);
+        assert_eq!(d.find_node(server(17).node).await[0], server(17));
+    }
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    for e in &alone {
+        assert!(book.learn(e.clone(), NOW - 60, &|_| None));
+    }
+    assert_eq!(d.join(&mut book, &[]).await, 1);
+    assert_eq!(d.len(), K);
+    // Nothing answers: the bootstrap fails and the book is unchanged.
+    let d = unjoined(30);
+    let mut empty = AddressBook::new(NET_ID, false);
+    let dead = entries(&[98, 99]);
+    assert_eq!(d.join(&mut empty, &[&dead, &dead]).await, 0);
+    assert!(empty.is_empty());
+}
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn sources_are_tried_in_order_until_three_entries_answered() {
+    // The book's three answer: neither the invite nor the genesis list is
+    // tried. Server 40 is alive but outside the network, so only a ping
+    // from its entry would reach it.
+    let mut net = Net::default();
+    for i in 1..=30 {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    for i in 1..=30 {
+        for j in 1..=30 {
+            net.knows(&server(i), &server(j));
+        }
+    }
+    net.honest(&server(40), Mode::Server, Some(server(40).addrs[0]));
+    net.honest(&server(41), Mode::Server, Some(server(41).addrs[0]));
+    let d = driver(net, Mode::Client);
+    let mut book = AddressBook::new(NET_ID, false);
+    for (n, seen) in [(1, 10), (2, 20), (3, 30)] {
+        book.learn(entry(&server(n)), seen, &|_| None);
+    }
+    assert_eq!(
+        d.join(&mut book, &[&entries(&[40]), &entries(&[41])]).await,
+        3
+    );
+    assert_eq!((asked(&d, 40), asked(&d, 41)), (0, 0));
+}
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn a_node_goes_on_while_fewer_than_three_answered() {
+    let mut net = Net::default();
+    for i in [1, 2, 3, 4, 5] {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    let d = driver(net, Mode::Client);
+    let mut book = AddressBook::new(NET_ID, false);
+    book.learn(entry(&server(1)), 10, &|_| None);
+    book.learn(entry(&server(99)), 20, &|_| None);
+    // Book: 1 of 2 answers; invite: 1 more; then 2 more from the next
+    // source make 4, and the last source is not tried.
+    let got = d
+        .join(
+            &mut book,
+            &[&entries(&[2]), &entries(&[3, 4]), &entries(&[5])],
+        )
+        .await;
+    assert_eq!(got, 4);
+    // Lookups ask the servers again; server 5's entry was never pinged.
+    assert!(asked(&d, 2) > 0 && asked(&d, 3) > 0 && asked(&d, 4) > 0);
+    assert_eq!(asked(&d, 5), 0);
+}
+
+// spec: LP-21-R49
+#[tokio::test]
+async fn no_entry_is_pinged_twice_nor_one_of_the_node_itself() {
+    let mut net = Net::default();
+    net.honest(&server(1), Mode::Server, Some(server(1).addrs[0]));
+    let d = driver(net, Mode::Client);
+    let mut book = AddressBook::new(NET_ID, false);
+    book.learn(entry(&server(99)), 10, &|_| None);
+    let own = Entry {
+        node: OWN,
+        ..entry(&server(98))
+    };
+    let dead = entries(&[99, 97]);
+    let got = d
+        .join(&mut book, &[&[own, dead[0].clone()], &dead, &entries(&[1])])
+        .await;
+    assert_eq!(got, 1);
+    assert_eq!((asked(&d, 99), asked(&d, 97), asked(&d, 98)), (1, 1, 0));
+    assert!(!lock(&d.wire.asked).contains(&OWN));
+    // An entry for browsers only gives a native node nothing to ping.
+    let mut net = Net::default();
+    net.honest(&server(1), Mode::Server, Some(server(1).addrs[0]));
+    let d = driver(net, Mode::Client);
+    let wt = Entry {
+        wt: entry(&server(1)).quic,
+        quic: Vec::new(),
+        ..entry(&server(1))
+    };
+    assert_eq!(
+        d.join(&mut AddressBook::new(NET_ID, false), &[&[wt]]).await,
+        0
+    );
+    assert!(lock(&d.wire.asked).is_empty());
+}
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn the_servers_that_answered_go_into_the_book() {
+    let d = unjoined(30);
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.join(&mut book, &[&entries(&[5])]).await, 1);
+    // Every server is in its own /16, so the book takes all `k` the table
+    // holds, seen now.
+    assert_eq!(book.len(), K);
+    assert!(book.entries().iter().all(|(_, seen)| *seen == NOW));
+    let table = d.closest(&OWN, usize::MAX);
+    for (e, _) in book.entries() {
+        assert!(table.contains(&e.contact().unwrap()));
+    }
+    // Learning again adds nothing new but refreshes each entry.
+    assert_eq!(d.learn(&mut book), K);
+    assert_eq!(book.len(), K);
+    // Outside a devnet a server at a local address is not kept.
+    let local = Contact {
+        addrs: vec![SocketAddr::from(([10, 0, 0, 1], 7000))],
+        ..server(50)
+    };
+    let mut net = Net::default();
+    net.honest(&local, Mode::Server, Some(local.addrs[0]));
+    let d = driver(net, Mode::Client);
+    let devnet_entry = Entry::from_contact(&local, true).unwrap();
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(
+        d.join(&mut book, &[std::slice::from_ref(&devnet_entry)])
+            .await,
+        1
+    );
+    assert!(book.is_empty());
+    let mut devnet = AddressBook::new(NET_ID, true);
+    d.learn(&mut devnet);
+    assert_eq!(devnet.len(), 1);
+}
+
+// spec: LP-21-R51
+#[tokio::test]
+async fn learning_uses_the_nodes_ip_to_asn_table() {
+    // One AS for every 60.x address: at most 4 of them in the book.
+    struct OneAs;
+    impl AsnTable for OneAs {
+        fn asn(&self, _: IpAddr) -> Option<u32> {
+            Some(64_500)
+        }
+    }
+    let mut net = Net::default();
+    for i in 1..=10 {
+        net.honest(&server(i), Mode::Server, Some(server(i).addrs[0]));
+    }
+    let time = Arc::new(AtomicU64::new(NOW));
+    let d = Driver::new(
+        net,
+        OWN,
+        Mode::Client,
+        Box::new(OneAs),
+        Box::new(Keep),
+        clock(&time),
+    );
+    let mut book = AddressBook::new(NET_ID, false);
+    assert_eq!(d.join(&mut book, &[&entries(&[1, 2, 3, 4, 5, 6])]).await, 6);
+    assert_eq!(book.len(), 4);
+}
