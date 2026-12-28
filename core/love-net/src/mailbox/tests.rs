@@ -147,6 +147,31 @@ const ROUNDS: usize = 10;
 const PAUSE: Duration = Duration::from_secs(1);
 const SETTLE: Duration = Duration::from_mins(1);
 
+/// What the sender's DHT knows after a round of lookups that found `found`
+/// anchors, for the failure message: the time left, its table and how
+/// many records a lookup of each anchor's key returns.
+async fn state<C: ClassicalSigner>(
+    dht: &Driver<&Listener<'_, C>>,
+    ranking: &[NodeId],
+    found: usize,
+    until: Instant,
+) -> String {
+    let left = until.saturating_duration_since(Instant::now());
+    let contacts: Vec<_> = dht
+        .closest(&[0; 32], 16)
+        .iter()
+        .map(|c| (c.node[0], c.addrs.clone()))
+        .collect();
+    let mut values = Vec::new();
+    for n in ranking {
+        values.push(dht.get(love_proto::endpoint::key(&NET, n)).await.len());
+    }
+    format!(
+        "found {found}, {left:?} left, table {} {contacts:?}, values {values:?}",
+        dht.len()
+    )
+}
+
 /// Pause before another round; whether there is time left for one.
 async fn pause(until: Instant) -> bool {
     tokio::time::sleep(PAUSE).await;
@@ -164,7 +189,7 @@ async fn store<C: ClassicalSigner>(
     envelope: &MailboxEnvelope,
     probe: [NodeId; 2],
     until: Instant,
-) -> Result<(usize, Vec<NodeId>, [bool; 2], Vec<(usize, usize)>), Box<dyn std::error::Error>> {
+) -> Result<(usize, Vec<NodeId>, [bool; 2], Vec<String>), Box<dyn std::error::Error>> {
     let node = throwaway(Network::Other(NET))?;
     let listener = node
         .listen_with_options(RelayMap::empty(), &local())
@@ -173,8 +198,10 @@ async fn store<C: ClassicalSigner>(
     // All but one have records; on a loaded machine lookups time out, so
     // look up again, after a pause, until they all answer.
     let mut known = 0;
+    let mut notes = Vec::new();
     for _ in 0..ROUNDS {
         known = courier.resolve(ranking).await;
+        notes.push(state(dht, ranking, known, until).await);
         if known == ranking.len() - 1 {
             break;
         }
@@ -190,7 +217,7 @@ async fn store<C: ClassicalSigner>(
     };
     // How many anchors each attempt knew and stored on, for the failure
     // message.
-    let mut attempts = vec![(known, on.len())];
+    notes.push(format!("stored {}", on.len()));
     for _ in 1..ROUNDS {
         if on.len() == 3 {
             break;
@@ -200,9 +227,10 @@ async fn store<C: ClassicalSigner>(
         }
         let found = courier.resolve(ranking).await;
         on = deliver(&courier, ranking, envelope).await;
-        attempts.push((found, on.len()));
+        notes.push(state(dht, ranking, found, until).await);
+        notes.push(format!("stored {}", on.len()));
     }
-    Ok((known, on, cached, attempts))
+    Ok((known, on, cached, notes))
 }
 
 /// Fetch the inbox of `key` from its anchors through a throwaway courier on
@@ -331,7 +359,7 @@ async fn a_sender_and_an_owner_exchange_envelopes_through_anchors() -> Test {
     assert_eq!(
         stored,
         [expected.clone(), expected],
-        "(known, stored) per attempt: {tried:?}"
+        "per round: {tried:#?}"
     );
     assert_eq!(received, [first, second]);
     assert_eq!(deleted, 6);
