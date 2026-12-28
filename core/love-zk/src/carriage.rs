@@ -823,6 +823,9 @@ impl Anchor {
                     self.keep(reg, e);
                 }
             }
+        } else {
+            // A page it does not verify leads to no next one (LP-31-R34).
+            more = false;
         }
         if more {
             return vec![(peer, Self::range(op::FETCH, epoch, prefix, bits, last))];

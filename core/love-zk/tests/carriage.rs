@@ -27,6 +27,10 @@ use love_zk::{
 const NET: NetworkId = [5; 32];
 const E: u64 = 16;
 
+/// The most requests one delivery may carry: 100 anchors need about
+/// 13000, and an anchor that never stops sending fails the test.
+const DELIVERIES: usize = 100_000;
+
 /// A node key of the anchor set (ML-DSA-65 + P-384).
 #[cfg(test)]
 fn key(seed: u16) -> CompositeKey {
@@ -198,7 +202,10 @@ fn deliver(
     loss: u64,
     cut: &dyn Fn(&Digest, &Digest) -> bool,
 ) {
+    // Delivery ends: an anchor that kept sending would fail here.
+    let mut left = DELIVERIES;
     while !out.is_empty() {
+        left = left.checked_sub(1).expect("delivery never ends");
         let (from, (to, req)) = out.swap_remove(rng.below(out.len()));
         if rng.next() % 100 < loss || cut(&from, &to) {
             continue;
@@ -628,6 +635,8 @@ fn sums_and_fetches_page_through_a_range() {
         assert!(f.encode().len() <= MAX_RESPONSE);
         let regs = f.regs.unwrap();
         assert!(!regs.is_empty());
+        // Each page starts after the last: the paging ends.
+        assert!(after.is_none_or(|a| registration_id(&regs[0]) > a));
         got.extend(regs.iter().map(registration_id));
         after = got.last().copied();
         if f.more != Some(true) {
@@ -1436,9 +1445,10 @@ fn final_and_signed_epochs_take_no_fetched_entries() {
     };
     let mut page = regs.clone();
     page.sort_by_key(registration_id);
+    // Not verified, a page leads to no next one, even with more to come.
     let resp = RegistryResponse {
         regs: Some(page),
-        more: Some(false),
+        more: Some(true),
         ..ok()
     };
     assert!(x.answer(ids[0], &fetch, &resp, now).is_empty());
