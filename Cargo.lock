@@ -1868,6 +1868,7 @@ dependencies = [
  "love-crypto",
  "love-mailbox",
  "love-proto",
+ "love-zk",
  "n0-error",
  "noq",
  "rustls",

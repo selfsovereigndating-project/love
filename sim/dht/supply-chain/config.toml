@@ -233,6 +233,10 @@ criteria = "safe-to-run"
 version = "0.8.3"
 criteria = "safe-to-run"
 
+[[exemptions.der_derive]]
+version = "0.8.0"
+criteria = "safe-to-run"
+
 [[exemptions.deranged]]
 version = "0.5.9"
 criteria = "safe-to-run"
@@ -323,6 +327,10 @@ criteria = "safe-to-run"
 
 [[exemptions.fixedbitset]]
 version = "0.5.9"
+criteria = "safe-to-run"
+
+[[exemptions.flagset]]
+version = "0.4.7"
 criteria = "safe-to-run"
 
 [[exemptions.fnv]]
@@ -1539,6 +1547,10 @@ criteria = "safe-to-run"
 
 [[exemptions.x25519-dalek]]
 version = "3.0.0"
+criteria = "safe-to-run"
+
+[[exemptions.x509-cert]]
+version = "0.3.2"
 criteria = "safe-to-run"
 
 [[exemptions.xml-rs]]

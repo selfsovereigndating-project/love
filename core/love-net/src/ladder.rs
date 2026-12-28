@@ -34,6 +34,12 @@ pub struct Options {
     /// only on a devnet, such as loopback or the LAN (LP-21-R46): for a
     /// devnet. Off by default, so such answers are dropped.
     pub local_relays: bool,
+    /// Bind no IP socket at all, so that every connection goes through a
+    /// relay and the endpoint can never learn or offer a direct path: for
+    /// a client whose address an anchor must not see, such as one that
+    /// submits a registration (PLAN §8.3). Overrides `bind`; with no relay,
+    /// the endpoint has no transport and does not bind.
+    pub relay_only: bool,
 }
 
 impl Default for Options {
@@ -43,6 +49,7 @@ impl Default for Options {
             relay_roots: None,
             bind: Vec::new(),
             local_relays: false,
+            relay_only: false,
         }
     }
 }
@@ -71,6 +78,9 @@ impl Options {
             Some(ca) => builder.ca_tls_config(ca),
             None => builder,
         };
+        if self.relay_only {
+            return Ok(builder.clear_ip_transports());
+        }
         if self.bind.is_empty() {
             return Ok(builder);
         }

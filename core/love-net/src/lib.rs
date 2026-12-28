@@ -15,6 +15,8 @@ pub mod endpoint;
 pub mod mailbox;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mainline;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod registry;
 #[cfg(target_arch = "wasm32")]
 pub use browser::BrowserByteStream;
 #[cfg(not(target_arch = "wasm32"))]
