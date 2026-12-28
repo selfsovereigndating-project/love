@@ -174,14 +174,14 @@ pub fn valid_response(op: u64, r: &RegistryResponse) -> bool {
 
 /// Checks a registration's proof at time `now` and returns its entry, which
 /// names the registration's epoch, or `None` if it does not verify.
-pub type Verify = Box<dyn Fn(&Registration, Timestamp) -> Option<Entry>>;
+pub type Verify = Box<dyn Fn(&Registration, Timestamp) -> Option<Entry> + Send>;
 
 /// Signs the root of an epoch as an `epoch-root` record (LP-31-R26).
-pub type Sign = Box<dyn Fn(u64, Root) -> Option<Vec<u8>>>;
+pub type Sign = Box<dyn Fn(u64, Root) -> Option<Vec<u8>> + Send>;
 
 /// The sequence number of an epoch's reference trust-list state
 /// (LP-31-R9).
-pub type Trust = Box<dyn Fn(u64) -> u64>;
+pub type Trust = Box<dyn Fn(u64) -> u64 + Send>;
 
 /// Catching up to a final root (LP-31-R37).
 #[derive(Debug)]
