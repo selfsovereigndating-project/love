@@ -13,6 +13,10 @@ url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
+[policy.love-vectors]
+criteria = "safe-to-run"
+notes = "The reference test-vector runner (LP-2): run by tests and CI, never shipped or published, so its own dependencies need only be safe to run."
+
 [policy.netwatch]
 audit-as-crates-io = true
 notes = "The third_party/ copy is the crates.io release plus a manifest-only patch (third_party/netwatch-0.20.3.patch, hash-checked by tools/tests/test_vendored.py). Vetting it as the release keeps the upstream code under its held exemption; the patch is reviewed in this repository."
@@ -45,6 +49,11 @@ notes = "Reviewed and held. After about a billion slow-path loads on one 32-bit 
 version = "0.7.9"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via blake3; no imported audit covers this version yet."
+
+[[exemptions.async-trait]]
+version = "0.1.95"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (through maybe-async), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.autocfg]]
 version = "1.5.2"
@@ -146,6 +155,11 @@ version = "0.3.2"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, blake3, chacha20poly1305, hpke, ml-dsa, p256, p384, sha2; no imported audit covers this version yet."
 
+[[exemptions.critical-section]]
+version = "1.2.0"
+criteria = "safe-to-deploy"
+notes = 'Enabled on portable-atomic by mls-rs, a dev-dependency of love-chat only (#420), and only under cfg(not(target_has_atomic = "ptr")), which matches none of the targets Love builds for. cargo-vet does not evaluate the cfg, and portable-atomic ships through iroh, so it asks for safe-to-deploy; the crate is never in a shipped build graph (`just dev-only`).'
+
 [[exemptions.crossbeam-deque]]
 version = "0.8.8"
 criteria = "safe-to-deploy"
@@ -191,10 +205,30 @@ version = "0.1.1"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke; unused by Love: hpke has no finer feature than mlkem/nistp for MlKem1024P384."
 
+[[exemptions.darling]]
+version = "0.20.11"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (proc macros of mls-rs-codec-derive), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
+[[exemptions.darling_core]]
+version = "0.20.11"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (proc macros of mls-rs-codec-derive), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
+[[exemptions.darling_macro]]
+version = "0.20.11"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (proc macros of mls-rs-codec-derive), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
 [[exemptions.data-encoding]]
 version = "2.11.1"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. A hidden public constructor accepts invalid tables, which lets unchecked writes go out of bounds. Use: iroh-base calls that constructor through new_encoding!, which builds a valid table from a fixed specification at compile time. Other uses are built-in encodings. Condition: Never call internal_new directly or build an encoding from untrusted input."
+
+[[exemptions.debug_tree]]
+version = "0.4.0"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (tree debugging in mls-rs), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.der]]
 version = "0.8.3"
@@ -336,6 +370,11 @@ version = "0.1.22"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The Tokio read adapters trust a buffer that a reader can replace, so safe code can expose memory that was never filled. Use: iroh-relay, hyper-rustls and reqwest wrap only Tokio sockets and TLS streams, which fill the buffer they are given. Condition: Never wrap a reader in TokioIo or WithHyperIo that replaces its buffer."
 
+[[exemptions.ident_case]]
+version = "1.0.1"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (through darling), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
 [[exemptions.igd-next]]
 version = "0.18.0"
 criteria = "safe-to-deploy"
@@ -360,6 +399,11 @@ notes = "Reviewed and held. No unsafe code in the crate, so no memory-safety hol
 version = "1.7.0"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. The server feature is not compiled, so only the relay client and frame protos build. The frame decoder is bounds-checked with no-panic fuzz tests, the WebSocket payload is capped at 1 MiB, handshake frames are postcard on a bounded buffer, and the production TLS verifier is supplied by the caller; the no-verify config is test-only. It uses tokio-websockets, so it inherits that crate's accepted relay risk. Use: pulled in by iroh for the relay client. Condition: Never enable the server feature; keep verifying relay certificates."
+
+[[exemptions.itertools]]
+version = "0.14.0"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (mls-rs and mls-rs-core), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.itoa]]
 version = "1.0.19"
@@ -425,6 +469,11 @@ version = "0.19.2"
 criteria = "safe-to-deploy"
 notes = "Reviewed and held. retain frees a node even if the map lookup missed. Use: The iroh-relay key cache is behind a mutex and calls only get_key_value and put. Condition: No retain."
 
+[[exemptions.maybe-async]]
+version = "0.2.11"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (mls-rs and mls-rs-core), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
 [[exemptions.memchr]]
 version = "2.8.4"
 criteria = "safe-to-deploy"
@@ -447,6 +496,31 @@ notes = "Dependency of love-crypto (P1.DATA.2) via ml-dsa; no imported audit cov
 version = "0.3.8"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke; no imported audit covers this version yet."
+
+[[exemptions.mls-rs]]
+version = "0.58.2"
+criteria = "safe-to-run"
+notes = "Dev-dependency of love-chat only (P1.MSG.4, #420): a second MLS implementation, run over love-crypto, for the interoperability test and the LP-52 interop vectors; never ships (`just dev-only`). Approved by the maintainer on 2026-12-27 as dev-only and safe-to-run."
+
+[[exemptions.mls-rs-codec]]
+version = "0.7.1"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (its TLS codec), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
+[[exemptions.mls-rs-codec-derive]]
+version = "0.2.0"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (its TLS codec derive macros), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
+[[exemptions.mls-rs-core]]
+version = "0.27.0"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (its core traits), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
+
+[[exemptions.mls-rs-identity-x509]]
+version = "0.23.0"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (an optional dependency cargo-vet counts although the x509 feature is off), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.module-lattice]]
 version = "0.2.7"
@@ -552,6 +626,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via chacha20poly1305, hpke; no im
 version = "0.7.3"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via aes-gcm, hpke; no imported audit covers this version yet."
+
+[[exemptions.portable-atomic-util]]
+version = "0.2.8"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (only on targets without pointer-sized atomics, none of ours), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.portmapper]]
 version = "0.20.3"
@@ -751,6 +830,11 @@ notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa, p256, p384; no 
 version = "0.1.0"
 criteria = "safe-to-deploy"
 notes = "Dependency of love-crypto (P1.DATA.2) via hpke, ml-dsa; no imported audit covers this version yet."
+
+[[exemptions.strsim]]
+version = "0.11.1"
+criteria = "safe-to-run"
+notes = "Pulled in by mls-rs (through darling), a dev-dependency of love-chat only (#420); never ships (`just dev-only`). Approved with mls-rs on 2026-12-27 as safe-to-run."
 
 [[exemptions.subtle]]
 version = "2.6.1"

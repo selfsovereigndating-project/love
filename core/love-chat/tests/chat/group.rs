@@ -470,21 +470,41 @@ fn errors_display() {
         GroupError::Stale,
         GroupError::Message,
         GroupError::Moved,
+        GroupError::Public,
     ]
     .iter()
     .map(ToString::to_string)
     .collect();
     assert!(texts[3].ends_with("malformed"));
+    let codes: std::collections::BTreeSet<_> = [
+        GroupError::KeyPackage,
+        GroupError::Create,
+        GroupError::Join,
+        GroupError::Credential(CredentialError::Malformed),
+        GroupError::Members,
+        GroupError::Commit,
+        GroupError::Stale,
+        GroupError::Message,
+        GroupError::Moved,
+        GroupError::Public,
+    ]
+    .iter()
+    .map(GroupError::code)
+    .collect();
+    assert_eq!(codes.len(), 10);
+    assert!(codes.contains("malformed"));
     texts.sort();
     texts.dedup();
-    assert_eq!(texts.len(), 9);
+    assert_eq!(texts.len(), 10);
     assert!(texts.iter().all(|t| t.starts_with("could not")));
 }
 
 /// Eve runs a client that can make external commits, and holds a group info
 /// that leaked. The same commit is accepted by a member who also allows them,
-/// so what stops Eve is Love's provider and not a damaged message.
+/// so what stops Eve is Love's client, which refuses it in the clear, and
+/// not a damaged message.
 // spec: LP-52-R5
+// spec: LP-52-R15
 #[test]
 fn a_member_refuses_an_external_commit() {
     let (alice, eve) = (Person::new(1), Person::new(3));
@@ -532,7 +552,7 @@ fn a_member_refuses_an_external_commit() {
     let epoch = a.epoch();
     assert_eq!(
         a_dev.receive(&mut a, commit.commit(), &known),
-        Err(GroupError::Commit)
+        Err(GroupError::Public)
     );
     assert_eq!(a.epoch(), epoch);
     assert_eq!(a.members().count(), 1);
@@ -545,8 +565,8 @@ fn a_member_refuses_an_external_commit() {
     ));
 }
 
-/// Eve, who is no member, asks to join by a proposal of her own. Only
-/// members speak in a Love group.
+/// Eve, who is no member, asks to join by a proposal of her own, which
+/// only travels in the clear.
 // spec: LP-52-R9
 #[test]
 fn a_join_proposal_is_refused() {
@@ -563,7 +583,7 @@ fn a_join_proposal_is_refused() {
     .unwrap();
     assert_eq!(
         a_dev.receive(&mut a, &proposal, &known),
-        Err(GroupError::Stale)
+        Err(GroupError::Public)
     );
 }
 
@@ -592,4 +612,47 @@ fn a_revoked_device_is_refused_in_a_welcome_and_a_commit() {
     let mut b = b_dev.join(&welcome, &after);
     let (commit, _) = a_dev.add(&mut a, &[&phone], &before);
     assert_eq!(b_dev.receive(&mut b, &commit, &after), refused);
+}
+
+/// Bob, who joined by a Welcome, adds a device of his own: his Welcome
+/// carries the tree, and messages stay private (`PrivateMessage`).
+// spec: LP-52-R9
+// spec: LP-52-R15
+#[test]
+fn a_joined_device_adds_another() {
+    let (alice, mut bob) = (Person::new(1), Person::new(2));
+    let tablet_key = bob.delegate(21);
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let tablet = Device::new(&bob, &tablet_key);
+    let mut a = a_dev.create(&known);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev], &known);
+    let mut b = b_dev.join(&welcome, &known);
+    let (commit, welcome) = b_dev.add(&mut b, &[&tablet], &known);
+    assert_eq!(a_dev.receive(&mut a, &commit, &known), Ok(Received::Commit));
+    let mut t = tablet.join(&welcome, &known);
+    let hello = tablet.send(&mut t, &known, b"from the tablet");
+    for sent in [&commit, &hello] {
+        assert_eq!(
+            over_the_wire(sent).wire_format(),
+            WireFormat::PrivateMessage
+        );
+    }
+    assert_eq!(a_dev.read(&mut a, &hello, &known), b"from the tablet");
+    assert_eq!(b_dev.read(&mut b, &hello, &known), b"from the tablet");
+}
+
+/// A message replayed after it was read cannot be opened again.
+// spec: LP-52-R1
+#[test]
+fn a_replayed_message_is_refused() {
+    let (alice, bob) = (Person::new(1), Person::new(2));
+    let known = kels(&[&alice, &bob]);
+    let (a_dev, b_dev) = (alice.primary(), bob.primary());
+    let mut a = a_dev.create(&known);
+    let (_, welcome) = a_dev.add(&mut a, &[&b_dev], &known);
+    let mut b = b_dev.join(&welcome, &known);
+    let hi = a_dev.send(&mut a, &known, b"once");
+    assert_eq!(b_dev.read(&mut b, &hi, &known), b"once");
+    assert_eq!(b_dev.receive(&mut b, &hi, &known), Err(GroupError::Commit));
 }

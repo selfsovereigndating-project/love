@@ -7,4 +7,10 @@ mod device;
 #[cfg(test)]
 mod group;
 #[cfg(test)]
+mod interop;
+#[cfg(test)]
+mod mlsrs;
+#[cfg(test)]
 mod moves;
+#[cfg(test)]
+mod vectors;

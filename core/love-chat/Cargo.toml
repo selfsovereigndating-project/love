@@ -20,9 +20,17 @@ openmls = { version = "=0.9.2", default-features = false }
 openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 
 [dev-dependencies]
+# A second MLS implementation for the interoperability test (LP-52, #420),
+# run over love-crypto. Dev-only and pinned: no crate that ships may depend on
+# it (`just dev-only`), approved by the maintainer on 2026-12-27; see
+# supply-chain/dev-only.md.
+mls-rs = { version = "=0.58.2", default-features = false, features = ["std", "private_message"] }
 hpke = { version = "0.15.3", default-features = false, features = ["alloc", "getrandom", "aes", "nistp", "mlkem"] }
+hex = "0.4"
 love-identity = { path = "../love-identity" }
 openmls_memory_storage = "0.6"
+serde_json = "1"
+zeroize = "1.8"
 
 [lints]
 workspace = true

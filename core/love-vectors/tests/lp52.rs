@@ -355,3 +355,116 @@ fn malformed_device_inputs() {
         Err("malformed".to_owned())
     );
 }
+
+fn interop() -> Vec<love_vectors::Vector> {
+    // The directory of LP-52's vectors, interop.json among them.
+    let (vectors, problems) = load_dir(&file().with_file_name(""));
+    assert!(problems.is_empty(), "{problems:?}");
+    vectors
+        .into_iter()
+        .filter(|v| v.operation == "mls.welcome")
+        .collect()
+}
+
+/// The conversations mls-rs and `OpenMLS` started for each other, which
+/// `love-chat`'s tests made and mls-rs replays, replayed with `OpenMLS`.
+// spec: LP-52-R1
+// spec: LP-52-R8
+// spec: LP-52-R10
+// spec: LP-52-R15
+#[test]
+fn every_interop_vector_passes() {
+    let r = registry();
+    let vectors = interop();
+    assert_eq!(vectors.len(), 3);
+    for v in &vectors {
+        assert_eq!(run_vector(&r, v), Verdict::Passed, "{}", v.id);
+    }
+}
+
+#[test]
+fn malformed_welcome_inputs() {
+    let r = registry();
+    let op = r.get("mls.welcome").unwrap();
+    let base = interop()
+        .into_iter()
+        .find(|v| matches!(v.expected, Expected::Accept(_)))
+        .unwrap()
+        .input;
+    let with = |key: &str, value: Value| {
+        let mut input = base.clone();
+        input[key] = value;
+        op(&input)
+    };
+    let without = |key: &str| {
+        let mut input = base.clone();
+        input.as_object_mut().unwrap().remove(key);
+        op(&input)
+    };
+    let invalid = Err("invalid-input".to_owned());
+    let package = base["key_package_hex"].clone();
+    let welcome = base["welcome_hex"].clone();
+    let mut forged = hex::decode(package.as_str().unwrap()).unwrap();
+    *forged.last_mut().unwrap() ^= 1;
+
+    assert_eq!(op(&json!({})), invalid);
+    assert_eq!(with("kels", json!([{}])), invalid);
+    assert_eq!(without("key_package_hex"), invalid);
+    assert_eq!(with("key_package_hex", welcome.clone()), invalid);
+    assert_eq!(with("key_package_hex", json!(hex::encode(forged))), invalid);
+    assert_eq!(without("init_key_hex"), invalid);
+    assert_eq!(without("leaf_key_hex"), invalid);
+    assert_eq!(without("welcome_hex"), invalid);
+    assert_eq!(with("welcome_hex", package.clone()), invalid);
+    assert_eq!(without("messages"), invalid);
+    assert_eq!(with("messages", json!(["00"])), invalid);
+    assert_eq!(with("messages", json!([welcome])), invalid);
+    let first = base["messages"][0].clone();
+    assert_eq!(
+        with("messages", json!([first.clone(), first])),
+        Err("commit".to_owned())
+    );
+    assert_eq!(without("export"), invalid);
+    for key in ["use", "length", "context_hex"] {
+        let mut export = base["export"].clone();
+        export.as_object_mut().unwrap().remove(key);
+        assert_eq!(with("export", export), invalid, "{key}");
+    }
+    let mut export = base["export"].clone();
+    export["length"] = json!(1 << 20);
+    assert_eq!(with("export", export), Err("message".to_owned()));
+    // The wrong private init key cannot open the Welcome.
+    let mut init = hex::decode(base["init_key_hex"].as_str().unwrap()).unwrap();
+    init[0] ^= 1;
+    assert_eq!(
+        with("init_key_hex", json!(hex::encode(init))),
+        Err("join".to_owned())
+    );
+}
+
+/// `mls.welcome` rebuilds a joiner's `KeyPackageBundle` through serde, in
+/// the layout `OpenMLS` gives it. A bundle `OpenMLS` makes itself must keep
+/// that layout, or the import breaks; this pins it.
+#[test]
+fn openmls_keeps_the_bundle_layout_the_import_uses() {
+    use love_chat::{provider::Provider, suite::SUITE};
+    use openmls::prelude::{BasicCredential, CredentialWithKey, KeyPackage};
+
+    let provider = Provider::new(openmls_memory_storage::MemoryStorage::default());
+    let signer = MlsSigner::generate().unwrap();
+    let credential = CredentialWithKey {
+        credential: BasicCredential::new(b"layout".to_vec()).into(),
+        signature_key: signer.public_key().into(),
+    };
+    let bundle = KeyPackage::builder()
+        .build(SUITE, &provider, &signer, credential)
+        .unwrap();
+    let v = serde_json::to_value(&bundle).unwrap();
+    let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(
+        keys,
+        ["key_package", "private_encryption_key", "private_init_key"]
+    );
+    assert!(v["private_init_key"]["vec"].is_array());
+    assert!(v["private_encryption_key"]["key"]["vec"].is_array());
+}

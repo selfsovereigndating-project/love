@@ -11,8 +11,9 @@ use love_proto::{
 use openmls::prelude::{
     BasicCredential, Capabilities, Credential, CredentialWithKey, Extension, ExtensionType,
     Extensions, GroupContext, KeyPackage, LeafNode, LeafNodeIndex, Member as Leaf, MlsGroup,
-    MlsGroupJoinConfig, MlsMessageOut, ProcessedMessageContent, Proposal, ProtocolMessage,
-    RequiredCapabilitiesExtension, Sender, StagedCommit, StagedWelcome, UnknownExtension, Welcome,
+    MlsGroupJoinConfig, MlsMessageOut, PURE_CIPHERTEXT_WIRE_FORMAT_POLICY, ProcessedMessageContent,
+    Proposal, ProtocolMessage, RequiredCapabilitiesExtension, Sender, StagedCommit, StagedWelcome,
+    UnknownExtension, Welcome,
 };
 use openmls_traits::storage::{CURRENT_VERSION, StorageProvider};
 
@@ -44,6 +45,27 @@ pub enum GroupError {
     Message,
     /// The group has moved, or a move or its Welcome breaks LP-52 §3.
     Moved,
+    /// A message came as a `PublicMessage`, in the clear (LP-52-R15).
+    Public,
+}
+
+impl GroupError {
+    /// The error code used in test vectors (LP-2-R5).
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::KeyPackage => "key-package",
+            Self::Create => "create",
+            Self::Join => "join",
+            Self::Credential(e) => e.code(),
+            Self::Members => "members",
+            Self::Commit => "commit",
+            Self::Stale => "stale",
+            Self::Message => "message",
+            Self::Moved => "moved",
+            Self::Public => "public-message",
+        }
+    }
 }
 
 impl core::fmt::Display for GroupError {
@@ -58,6 +80,7 @@ impl core::fmt::Display for GroupError {
             Self::Stale => f.write_str("could not send to or accept from a revoked device"),
             Self::Message => f.write_str("could not send the message or export the secret"),
             Self::Moved => f.write_str("could not act on a moved group or accept the move"),
+            Self::Public => f.write_str("could not accept a message sent in the clear"),
         }
     }
 }
@@ -114,6 +137,15 @@ fn move_of(extensions: &Extensions<GroupContext>) -> Option<GroupMove> {
     extensions
         .unknown(MOVED)
         .and_then(|data| GroupMove::decode(&data.0).ok())
+}
+
+/// How a device joins: with the ratchet tree in the Welcome, and every
+/// message encrypted (LP-52-R15).
+fn join_config() -> MlsGroupJoinConfig {
+    MlsGroupJoinConfig::builder()
+        .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .build()
 }
 
 /// A key package that lets others add this device to a group. It lists
@@ -193,6 +225,7 @@ pub fn network(group: &MlsGroup) -> Result<NetworkId, GroupError> {
 /// fails.
 // spec: LP-52-R3
 // spec: LP-52-R8
+// spec: LP-52-R15
 pub fn create<S: StorageProvider<CURRENT_VERSION>>(
     provider: &Provider<S>,
     signer: &MlsSigner,
@@ -210,6 +243,7 @@ pub fn create<S: StorageProvider<CURRENT_VERSION>>(
         .ciphersuite(SUITE)
         .with_capabilities(capabilities())
         .with_group_context_extensions(Extensions::single(required()).unwrap_or_default())
+        .with_wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
         .use_ratchet_tree_extension(true)
         .build(provider, signer, credential)
         .or(Err(GroupError::Create))
@@ -244,9 +278,7 @@ fn stage<S: StorageProvider<CURRENT_VERSION>>(
     announced: Announced,
     kels: &impl Kels,
 ) -> Result<(StagedWelcome, BTreeSet<Aid>), GroupError> {
-    let config = MlsGroupJoinConfig::builder()
-        .use_ratchet_tree_extension(true)
-        .build();
+    let config = join_config();
     let staged = StagedWelcome::new_from_welcome(provider, &config, welcome, None)
         .map_err(|_| GroupError::Join)?;
     // A group that has already moved, or holds a `love-moved` that does
@@ -579,6 +611,10 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
     kels: &impl Kels,
 ) -> Result<Received, GroupError> {
     let net = network(group)?;
+    // Whatever policy a stored group carries, nothing is taken in the clear.
+    if let ProtocolMessage::PublicMessage(_) = &message {
+        return Err(GroupError::Public);
+    }
     // The conversation has moved on: the old group takes no more messages
     // or commits (LP-52-R13).
     if moved(group).is_some() {
@@ -589,12 +625,12 @@ pub fn receive<S: StorageProvider<CURRENT_VERSION>>(
         .map_err(|_| GroupError::Commit)?;
     // Only members may speak in a Love group, and only from leaves whose
     // devices still stand.
-    let fresh = match processed.sender() {
-        Sender::Member(leaf) => group
-            .member_at(*leaf)
-            .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok()),
-        _ => false,
-    };
+    // Non-members send only PublicMessages, refused above; the sender is
+    // the member at the leaf the message authenticates.
+    let fresh = group
+        .members()
+        .find(|m| *processed.sender() == Sender::Member(m.index))
+        .is_some_and(|m| device::verify(&m.credential, &m.signature_key, &net, kels).is_ok());
     if !fresh {
         return Err(GroupError::Stale);
     }
