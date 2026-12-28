@@ -1454,3 +1454,22 @@ fn final_and_signed_epochs_take_no_fetched_entries() {
     assert!(x.answer(ids[0], &fetch, &resp, now).is_empty());
     assert_eq!(x.registrations(1), None);
 }
+
+#[test]
+fn a_root_it_could_not_store_is_never_served() {
+    // spec: LP-31-R35
+    // Its signer fails, as one that could not keep the root on durable
+    // storage must: no record leaves the anchor, as a vote or in roots.
+    let (ids, set, _) = net(4);
+    let mut a = anchor_with(ids[0], &ids, &set, BTreeMap::new(), false);
+    a.handle(&submit(&reg(1, 1)), 0);
+    let out = a.poll(E + E / 2);
+    assert!(out.iter().all(|(_, q)| q.op != op::VOTE));
+    assert!(a.signed().is_empty());
+    let roots = RegistryRequest {
+        epoch: Some(1),
+        ..empty(op::ROOTS)
+    };
+    let r = a.handle(&roots, E + E / 2).0.unwrap();
+    assert_eq!(r.votes, Some(Vec::new()));
+}

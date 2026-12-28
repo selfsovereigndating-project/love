@@ -6,7 +6,7 @@
 //! roots and proofs with [`ask`].
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -19,10 +19,7 @@ use love_proto::{
     endpoint::{Reach, Resolved},
     records::{NetworkId, NodeId, Registration, RegistryRequest, RegistryResponse},
 };
-use love_zk::{
-    carriage::{Anchor, FORWARD, Outgoing, op, status},
-    epoch::Root,
-};
+use love_zk::carriage::{Anchor, FORWARD, Outgoing, op, status, valid_response};
 use tokio::time::timeout;
 
 use crate::{
@@ -45,6 +42,11 @@ pub const LIMITS: (u32, u32) = (262_144, 1_048_576);
 /// round, such as submits to pass on (LP-31-R33); past it, they are
 /// dropped, and reconciliation brings those registrations later.
 pub const MAX_OUTBOX: usize = 1024;
+
+/// The most passes of requests one round sends: answers that keep asking,
+/// or submits that keep coming, wait for the next round rather than keep
+/// the anchor from polling and signing.
+pub const PASSES: usize = 8;
 
 /// The system clock, in seconds since 1970.
 fn system_clock() -> u64 {
@@ -88,22 +90,18 @@ impl RegistryAnchor {
     }
 
     /// One round of the anchor (LP-31-R33 to R37): it polls the anchor,
-    /// has `store` keep the signing record on durable storage, and only
-    /// then (LP-31-R35) sends the requests the poll and earlier answers
-    /// made through `carrier`, feeding every response back, until none is
-    /// left. Returns `false`, sending nothing, if `store` fails.
-    pub async fn step<C: ClassicalSigner>(
-        &self,
-        carrier: &Carrier<'_, C>,
-        store: &mut (dyn FnMut(&BTreeMap<u64, Root>) -> bool + Send),
-    ) -> bool {
+    /// whose [`love_zk::carriage::Sign`] keeps what it signs on durable
+    /// storage (LP-31-R35), and sends the requests the poll and earlier
+    /// answers made through `carrier`, feeding every response back, for
+    /// at most [`PASSES`] passes; what is left waits for the next round.
+    pub async fn step<C: ClassicalSigner>(&self, carrier: &Carrier<'_, C>) {
         let now = (self.clock)();
-        let (mut out, signed) = self.with_anchor(|a| (a.poll(now), a.signed().clone()));
-        if !store(&signed) {
-            return false;
-        }
+        let mut out = self.with_anchor(|a| a.poll(now));
         out.append(&mut self.outbox());
-        while !out.is_empty() {
+        for _ in 0..PASSES {
+            if out.is_empty() {
+                break;
+            }
             let answers = join_all(out.iter().map(|(to, req)| carrier.send(to, req))).await;
             let now = (self.clock)();
             let mut next = core::mem::take(&mut *self.outbox());
@@ -115,19 +113,17 @@ impl RegistryAnchor {
             }
             out = next;
         }
-        true
+        let mut outbox = self.outbox();
+        out.append(&mut outbox);
+        out.truncate(MAX_OUTBOX);
+        *outbox = out;
     }
 
     /// Runs [`RegistryAnchor::step`] every `every`, for as long as it is
-    /// polled, skipping rounds whose signing record could not be stored.
-    pub async fn run<C: ClassicalSigner>(
-        &self,
-        carrier: &Carrier<'_, C>,
-        store: &mut (dyn FnMut(&BTreeMap<u64, Root>) -> bool + Send),
-        every: Duration,
-    ) {
+    /// polled.
+    pub async fn run<C: ClassicalSigner>(&self, carrier: &Carrier<'_, C>, every: Duration) {
         loop {
-            self.step(carrier, store).await;
+            self.step(carrier).await;
             tokio::time::sleep(every).await;
         }
     }
@@ -243,15 +239,22 @@ pub fn hop(reach: &Reach, devnet: bool) -> Option<Reach> {
 }
 
 /// Submit `reg` from the node behind `listener`, a throwaway node of its
-/// own, to the first [`FORWARD`] of `anchors` that take it (LP-31-R33),
-/// each through a relay hop ([`hop`]); returns the anchors that answered
-/// status 0.
+/// own listening with [`crate::Options::relay_only`], to the first
+/// [`FORWARD`] of `anchors` that take it (LP-31-R33), each through a relay
+/// hop ([`hop`]): with no IP socket, its connections can never move to a
+/// direct path that would show the anchor its address (PLAN §8.3, threat
+/// model STA.1.4). Returns the anchors that answered status 0, or `None`
+/// off a development network for a listener with IP sockets, which
+/// submits nowhere.
 pub async fn submit<C: ClassicalSigner>(
     listener: &Listener<'_, C>,
     anchors: &[Resolved],
     reg: &Registration,
     devnet: bool,
-) -> Vec<NodeId> {
+) -> Option<Vec<NodeId>> {
+    if !devnet && !listener.endpoint.bound_sockets().is_empty() {
+        return None;
+    }
     let request = RegistryRequest {
         op: op::SUBMIT,
         reg: Some(reg.clone()),
@@ -271,11 +274,11 @@ pub async fn submit<C: ClassicalSigner>(
             continue;
         };
         let answer = ask(listener, &reach, &anchor.node, &request).await;
-        if answer.is_some_and(|r| r.status == status::OK) {
+        if answer.is_some_and(|r| r.status == status::OK && valid_response(op::SUBMIT, &r)) {
             took.push(anchor.node);
         }
     }
-    took
+    Some(took)
 }
 
 #[cfg(test)]

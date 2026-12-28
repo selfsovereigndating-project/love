@@ -1,11 +1,13 @@
 //! Registry carriage between native anchors over QUIC on loopback.
 
 use std::{
+    collections::BTreeMap,
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use love_crypto::sig::{
@@ -285,7 +287,7 @@ async fn round<C: ClassicalSigner>(
 ) {
     clock.store(now, Ordering::Relaxed);
     for (a, c) in anchors.iter().zip(carriers) {
-        assert!(a.step(c, &mut |_| true).await);
+        a.step(c).await;
     }
 }
 
@@ -299,7 +301,7 @@ async fn exchange<C: ClassicalSigner>(
     anchors: &[RegistryAnchor],
     clock: &AtomicU64,
     client: &Listener<'_, SoftwareEcdsa>,
-) -> Result<[Vec<NodeId>; 3], Box<dyn std::error::Error>> {
+) -> Result<[Option<Vec<NodeId>>; 2], Box<dyn std::error::Error>> {
     let ids: Vec<NodeId> = nodes.iter().map(Node::id).collect();
     let seed = Contact {
         node: ids[0],
@@ -325,9 +327,29 @@ async fn exchange<C: ClassicalSigner>(
     }
     let good = submit(client, &resolved, &reg(1, FIRST + 1, false), true).await;
     let forged = submit(client, &resolved, &reg(2, FIRST + 1, true), true).await;
+    // Off a development network, a client with IP sockets submits nowhere,
+    // and one with none cannot reach an anchor directly at all.
     let hidden = submit(client, &resolved, &reg(3, FIRST + 1, false), false).await;
-    // A signing record that cannot be stored stops the round.
-    assert!(!anchors[0].step(&carriers[0], &mut |_| false).await);
+    assert_eq!(hidden, None);
+    let only = crate::mailbox::throwaway(Network::Other(NET))?;
+    let relayed = Options {
+        relay_only: true,
+        port_mapping: false,
+        ..Options::default()
+    };
+    let only = only
+        .listen_with_options(
+            RelayMap::from("https://relay.invalid".parse::<iroh::RelayUrl>()?),
+            &relayed,
+        )
+        .await?;
+    assert!(only.endpoint.bound_sockets().is_empty());
+    let direct = timeout(
+        Duration::from_secs(20),
+        submit(&only, &resolved, &reg(3, FIRST + 1, false), true),
+    )
+    .await;
+    assert!(direct.is_err() || direct == Ok(Some(Vec::new())));
     round(anchors, &carriers, clock, FIRST * E + 1).await;
     assert_eq!(
         resolve_all(&carriers[3], &drivers[3], &ids).await,
@@ -344,7 +366,7 @@ async fn exchange<C: ClassicalSigner>(
     // Rounds go on by themselves too.
     let ran = timeout(
         Duration::from_secs(3),
-        anchors[0].run(&carriers[0], &mut |_| true, Duration::from_millis(10)),
+        anchors[0].run(&carriers[0], Duration::from_millis(10)),
     )
     .await;
     assert!(ran.is_err());
@@ -368,7 +390,7 @@ async fn exchange<C: ClassicalSigner>(
     );
     let elsewhere = ask(&listeners[0], &resolved[1].reach, &ids[2], &roots).await;
     assert!(elsewhere.is_none());
-    Ok([good, forged, hidden])
+    Ok([good, forged])
 }
 
 // spec: LP-31-R31, LP-31-R33, LP-31-R35, LP-31-R36
@@ -392,15 +414,15 @@ async fn native_anchors_agree_on_final_roots_over_quic() -> Test {
         .await?;
     let test = exchange(&nodes, &listeners, &drivers, &anchors, &clock, &client);
     let services: Vec<[&dyn Service; 1]> = anchors.iter().map(|a| [a as &dyn Service]).collect();
-    let [good, forged, hidden] = tokio::select! {
+    let [good, forged] = tokio::select! {
         e = drivers[0].serve_with(&services[0]) => Err(e.into()),
         e = drivers[1].serve_with(&services[1]) => Err(e.into()),
         e = drivers[2].serve_with(&services[2]) => Err(e.into()),
         e = drivers[3].serve_with(&services[3]) => Err(e.into()),
         t = test => t,
     }?;
-    assert_eq!(good, ids[..3]);
-    assert!(forged.is_empty() && hidden.is_empty());
+    assert_eq!(good, Some(ids[..3].to_vec()));
+    assert_eq!(forged, Some(Vec::new()));
     // Every anchor holds the registration, and all agree on the final
     // root of its epoch.
     let finals: Vec<_> = anchors

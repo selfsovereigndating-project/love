@@ -4,8 +4,8 @@
 //! An [`Anchor`] is the registry side of one anchor, without I/O: it
 //! answers requests ([`Anchor::handle`]), says what to ask other anchors
 //! ([`Anchor::poll`]) and takes their answers ([`Anchor::answer`]). The
-//! caller carries the messages over LP-20 streams and keeps the signing
-//! record ([`Anchor::signed`]) on durable storage.
+//! caller carries the messages over LP-20 streams, and its [`Sign`] keeps
+//! every root it signs on durable storage before the record exists.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -176,7 +176,10 @@ pub fn valid_response(op: u64, r: &RegistryResponse) -> bool {
 /// names the registration's epoch, or `None` if it does not verify.
 pub type Verify = Box<dyn Fn(&Registration, Timestamp) -> Option<Entry> + Send>;
 
-/// Signs the root of an epoch as an `epoch-root` record (LP-31-R26).
+/// Signs the root of an epoch as an `epoch-root` record (LP-31-R26). It
+/// MUST first keep the epoch and root on durable storage, and return
+/// `None`, signing nothing, if it cannot (LP-31-R35): from the moment the
+/// record exists, the anchor serves it in roots answers and votes.
 pub type Sign = Box<dyn Fn(u64, Root) -> Option<Vec<u8>> + Send>;
 
 /// The sequence number of an epoch's reference trust-list state
@@ -544,9 +547,9 @@ impl Anchor {
     /// vote, ask for roots until final, and catch up to a final root that
     /// differs from this anchor's own (LP-31-R34 to R37).
     ///
-    /// When it signs, the new record is in [`Anchor::signed`] and the
-    /// votes are among the requests returned: the caller MUST store
-    /// [`Anchor::signed`] durably before sending them (LP-31-R35).
+    /// When it signs, through [`Sign`], which has kept the root on durable
+    /// storage (LP-31-R35), the new record is in [`Anchor::signed`] and
+    /// the votes are among the requests returned.
     pub fn poll(&mut self, now: Timestamp) -> Vec<Outgoing> {
         let started = self.started(now);
         // Votes of epochs before the network's first or long past are
