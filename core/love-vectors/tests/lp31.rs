@@ -5,6 +5,11 @@
 use std::path::PathBuf;
 
 use love_crypto::hash::blake3;
+use love_proto::{
+    Record,
+    records::{Header, Proof, Registration, RegistryRequest, RegistryResponse},
+    schema::Bytes,
+};
 use love_vectors::{Registry, Verdict, load_dir, lp31, run_vector};
 use serde_json::{Value, json};
 
@@ -733,11 +738,12 @@ fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Ve
 
 #[test]
 fn every_lp31_vector_passes() {
-    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28, LP-31-R31, LP-31-R32, LP-31-R34
     let mut all = root_vectors();
     all.extend(proof_vectors());
     pin("registry.json", &all);
     pin("issuer.json", &issuer_vectors());
+    pin("carriage.json", &carriage_vectors());
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         let file = json!({"format": "love-vector/1", "lp": 31, "vectors": finality_vectors()});
         let mut text = serde_json::to_string_pretty(&file).unwrap();
@@ -893,5 +899,322 @@ fn malformed_finality_inputs_are_invalid() {
     }
     for v in cases {
         assert_eq!(fin(&v), Err("invalid-input".to_owned()), "{v}");
+    }
+}
+
+/// A registration for the carriage vectors.
+#[cfg(test)]
+fn registration(n: u8) -> Registration {
+    Registration {
+        hdr: Header {
+            v: 1,
+            net: [5; 32],
+            seq: 0,
+            exp: None,
+        },
+        epoch: 7,
+        n_doc: [n; 32],
+        c: [n.wrapping_add(1); 32],
+        issuer: None,
+        reg: Proof {
+            sys: 0,
+            pi: Bytes(vec![n; 4]),
+        },
+    }
+}
+
+#[cfg(test)]
+fn request(op: u64) -> RegistryRequest {
+    RegistryRequest {
+        op,
+        reg: None,
+        epoch: None,
+        prefix: None,
+        bits: None,
+        after: None,
+        vote: None,
+        key: None,
+    }
+}
+
+#[cfg(test)]
+fn response(status: u64) -> RegistryResponse {
+    RegistryResponse {
+        status,
+        count: None,
+        sum: None,
+        regs: None,
+        more: None,
+        votes: None,
+        siblings: None,
+        leaf_key: None,
+        leaf_value: None,
+    }
+}
+
+/// Registration IDs, range sums, and which requests and responses are
+/// well formed (LP-31-R31, R32, R34).
+#[cfg(test)]
+fn carriage_vectors() -> Vec<Value> {
+    let mut vs = Vec::new();
+    for n in [1, 2] {
+        let input = json!({"registration_hex": hex::encode(registration(n).encode())});
+        vs.push(vector(
+            &format!("id-{n}"),
+            "the ID of a registration",
+            &["LP-31-R32"],
+            "registry.id",
+            &input,
+        ));
+    }
+    let ids: Vec<String> = [3u8, 1, 2].iter().map(|n| d(*n)).collect();
+    for (id, description, set) in [
+        ("sum-empty", "the sum of an empty range", vec![]),
+        ("sum-one", "the sum of one ID", vec![ids[0].clone()]),
+        (
+            "sum-three",
+            "IDs are summed in ascending order",
+            ids.clone(),
+        ),
+    ] {
+        vs.push(vector(
+            id,
+            description,
+            &["LP-31-R34"],
+            "registry.sum",
+            &json!({"ids": set}),
+        ));
+    }
+    vs.extend(request_vectors());
+    vs.extend(response_vectors());
+    vs
+}
+
+/// A prefix whose first byte is `first`, the rest zero.
+#[cfg(test)]
+fn prefix(first: u8) -> [u8; 32] {
+    let mut p = [0; 32];
+    p[0] = first;
+    p
+}
+
+/// Valid and invalid requests (LP-31-R31).
+#[cfg(test)]
+fn request_vectors() -> Vec<Value> {
+    let r31 = &["LP-31-R31"][..];
+    let mut vs = Vec::new();
+    let range = |op, bits, prefix: [u8; 32]| RegistryRequest {
+        epoch: Some(7),
+        prefix: Some(prefix),
+        bits: Some(bits),
+        ..request(op)
+    };
+    let (odd, high) = (prefix(0x40), prefix(0xc0));
+    let requests = [
+        (
+            "request-submit",
+            "a submit",
+            RegistryRequest {
+                reg: Some(registration(1)),
+                ..request(0)
+            },
+        ),
+        (
+            "request-sum",
+            "a sum of the whole range",
+            range(1, 0, [0; 32]),
+        ),
+        (
+            "request-fetch-after",
+            "a fetch resuming after an ID",
+            RegistryRequest {
+                after: Some([9; 32]),
+                ..range(2, 2, high)
+            },
+        ),
+        (
+            "request-roots",
+            "roots",
+            RegistryRequest {
+                epoch: Some(7),
+                ..request(3)
+            },
+        ),
+        (
+            "request-vote",
+            "a vote",
+            RegistryRequest {
+                vote: Some(Bytes(vec![1, 2])),
+                ..request(4)
+            },
+        ),
+        (
+            "request-prove",
+            "a prove",
+            RegistryRequest {
+                epoch: Some(7),
+                key: Some([4; 32]),
+                ..request(5)
+            },
+        ),
+        (
+            "request-submit-empty",
+            "a submit without a registration",
+            request(0),
+        ),
+        (
+            "request-sum-after",
+            "a sum with a field of a fetch",
+            RegistryRequest {
+                after: Some([9; 32]),
+                ..range(1, 0, [0; 32])
+            },
+        ),
+        ("request-bits", "more than 256 bits", range(1, 257, [0; 32])),
+        (
+            "request-free-bits",
+            "a prefix with bits set after the range",
+            range(1, 1, odd),
+        ),
+        (
+            "request-roots-key",
+            "roots with a key",
+            RegistryRequest {
+                epoch: Some(7),
+                key: Some([4; 32]),
+                ..request(3)
+            },
+        ),
+    ];
+    for (id, description, r) in requests {
+        let input = json!({"request_hex": hex::encode(r.encode())});
+        vs.push(vector(id, description, r31, "registry.request", &input));
+    }
+    let input = json!({"request_hex": "a1626f701801"});
+    vs.push(vector(
+        "request-not-canonical",
+        "an integer not in its shortest form",
+        r31,
+        "registry.request",
+        &input,
+    ));
+    vs
+}
+
+/// Well-formed and malformed responses (LP-31-R31).
+#[cfg(test)]
+fn response_vectors() -> Vec<Value> {
+    let r31 = &["LP-31-R31"][..];
+    let mut vs = Vec::new();
+    let ok = response(0);
+    let responses = [
+        (
+            "response-sum",
+            "a sum",
+            1,
+            RegistryResponse {
+                count: Some(2),
+                sum: Some([1; 32]),
+                ..ok.clone()
+            },
+        ),
+        (
+            "response-fetch",
+            "a fetch",
+            2,
+            RegistryResponse {
+                regs: Some(vec![registration(1)]),
+                more: Some(false),
+                ..ok.clone()
+            },
+        ),
+        (
+            "response-roots",
+            "roots",
+            3,
+            RegistryResponse {
+                votes: Some(vec![]),
+                ..ok.clone()
+            },
+        ),
+        (
+            "response-prove-leaf",
+            "a proof ending in a leaf",
+            5,
+            RegistryResponse {
+                votes: Some(vec![]),
+                siblings: Some(vec![[2; 32]]),
+                leaf_key: Some([3; 32]),
+                leaf_value: Some([4; 32]),
+                ..ok.clone()
+            },
+        ),
+        ("response-submit", "a submit taken", 0, ok.clone()),
+        ("response-busy", "busy", 1, response(2)),
+        ("response-not-final", "not final", 5, response(3)),
+        (
+            "response-sum-no-digest",
+            "a sum without its digest",
+            1,
+            RegistryResponse {
+                count: Some(2),
+                ..ok.clone()
+            },
+        ),
+        (
+            "response-busy-fields",
+            "busy with fields",
+            1,
+            RegistryResponse {
+                count: Some(2),
+                sum: Some([1; 32]),
+                ..response(2)
+            },
+        ),
+        (
+            "response-half-leaf",
+            "a proof with half a leaf",
+            5,
+            RegistryResponse {
+                votes: Some(vec![]),
+                siblings: Some(vec![]),
+                leaf_key: Some([3; 32]),
+                ..ok.clone()
+            },
+        ),
+        (
+            "response-vote-fields",
+            "a vote answer with votes",
+            4,
+            RegistryResponse {
+                votes: Some(vec![]),
+                ..ok
+            },
+        ),
+    ];
+    for (id, description, op, r) in responses {
+        let input = json!({"op": op, "response_hex": hex::encode(r.encode())});
+        vs.push(vector(id, description, r31, "registry.response", &input));
+    }
+    vs
+}
+
+#[test]
+fn malformed_carriage_inputs_are_invalid() {
+    let r = registry();
+    for (op, input) in [
+        ("registry.id", json!({})),
+        ("registry.id", json!({"registration_hex": "a0"})),
+        ("registry.sum", json!({})),
+        ("registry.sum", json!({"ids": ["00"]})),
+        ("registry.request", json!({"request_hex": 5})),
+        ("registry.response", json!({"response_hex": "a0"})),
+        ("registry.response", json!({"op": 1})),
+    ] {
+        assert_eq!(
+            r.get(op).unwrap()(&input),
+            Err("invalid-input".to_owned()),
+            "{op} {input}"
+        );
     }
 }

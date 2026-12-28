@@ -1,0 +1,482 @@
+{
+  "format": "love-vector/1",
+  "lp": 31,
+  "vectors": [
+    {
+      "description": "the ID of a registration",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "id_hex": "f6c4477c9cc4b6cffcfb8a584f597eb1ed40c61920674e1c59d3c180d4bcc550"
+        }
+      },
+      "id": "LP-31/id-1",
+      "input": {
+        "registration_hex": "a561635820020202020202020202020202020202020202020202020202020202020202020263686472a3617601636e657458200505050505050505050505050505050505050505050505050505050505050505637365710063726567a2627069440101010163737973006565706f636807656e2d646f6358200101010101010101010101010101010101010101010101010101010101010101"
+      },
+      "operation": "registry.id",
+      "spec": [
+        "LP-31-R32"
+      ]
+    },
+    {
+      "description": "the ID of a registration",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "id_hex": "a77aba4ed5b2a0cad4d63732604b6cd462fd6a5e91c558e53c2928a189e662cf"
+        }
+      },
+      "id": "LP-31/id-2",
+      "input": {
+        "registration_hex": "a561635820030303030303030303030303030303030303030303030303030303030303030363686472a3617601636e657458200505050505050505050505050505050505050505050505050505050505050505637365710063726567a2627069440202020263737973006565706f636807656e2d646f6358200202020202020202020202020202020202020202020202020202020202020202"
+      },
+      "operation": "registry.id",
+      "spec": [
+        "LP-31-R32"
+      ]
+    },
+    {
+      "description": "the sum of an empty range",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 0,
+          "sum_hex": "ce249c43a3993cf8d942be685b1643f8f5a52e19ffcdf3f421e9f18d2cadd7d6"
+        }
+      },
+      "id": "LP-31/sum-empty",
+      "input": {
+        "ids": []
+      },
+      "operation": "registry.sum",
+      "spec": [
+        "LP-31-R34"
+      ]
+    },
+    {
+      "description": "the sum of one ID",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 1,
+          "sum_hex": "eada2e7795a57684d3518b1299f9f1bf80fcd4b091670de0fd5728c9245f84b4"
+        }
+      },
+      "id": "LP-31/sum-one",
+      "input": {
+        "ids": [
+          "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505"
+        ]
+      },
+      "operation": "registry.sum",
+      "spec": [
+        "LP-31-R34"
+      ]
+    },
+    {
+      "description": "IDs are summed in ascending order",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "count": 3,
+          "sum_hex": "8f594553e95dec63871396c05df9f0450b4822b2604d40f34f901aaab52a767c"
+        }
+      },
+      "id": "LP-31/sum-three",
+      "input": {
+        "ids": [
+          "e1e0e81d6ea39b0cf8b86ffd440921011f57400cbc3f76a8a171906a9b8d7505",
+          "48fc721fbbc172e0925fa27af1671de225ba927134802998b10a1568a188652b",
+          "ab13bedf42e84bae0f7c62c7dd6a8ada571e8829bed6ea558217f0361b5e25d0"
+        ]
+      },
+      "operation": "registry.sum",
+      "spec": [
+        "LP-31-R34"
+      ]
+    },
+    {
+      "description": "a submit",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 0
+        }
+      },
+      "id": "LP-31/request-submit",
+      "input": {
+        "request_hex": "a2626f700063726567a561635820020202020202020202020202020202020202020202020202020202020202020263686472a3617601636e657458200505050505050505050505050505050505050505050505050505050505050505637365710063726567a2627069440101010163737973006565706f636807656e2d646f6358200101010101010101010101010101010101010101010101010101010101010101"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a sum of the whole range",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 1
+        }
+      },
+      "id": "LP-31/request-sum",
+      "input": {
+        "request_hex": "a4626f70016462697473006565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a fetch resuming after an ID",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 2
+        }
+      },
+      "id": "LP-31/request-fetch-after",
+      "input": {
+        "request_hex": "a5626f7002646269747302656166746572582009090909090909090909090909090909090909090909090909090909090909096565706f636807667072656669785820c000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "roots",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 3
+        }
+      },
+      "id": "LP-31/request-roots",
+      "input": {
+        "request_hex": "a2626f70036565706f636807"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a vote",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 4
+        }
+      },
+      "id": "LP-31/request-vote",
+      "input": {
+        "request_hex": "a2626f700464766f7465420102"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a prove",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 5
+        }
+      },
+      "id": "LP-31/request-prove",
+      "input": {
+        "request_hex": "a3626f7005636b6579582004040404040404040404040404040404040404040404040404040404040404046565706f636807"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a submit without a registration",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-submit-empty",
+      "input": {
+        "request_hex": "a1626f7000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a sum with a field of a fetch",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-sum-after",
+      "input": {
+        "request_hex": "a5626f7001646269747300656166746572582009090909090909090909090909090909090909090909090909090909090909096565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "more than 256 bits",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-bits",
+      "input": {
+        "request_hex": "a4626f700164626974731901016565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a prefix with bits set after the range",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-free-bits",
+      "input": {
+        "request_hex": "a4626f70016462697473016565706f6368076670726566697858204000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "roots with a key",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-roots-key",
+      "input": {
+        "request_hex": "a3626f7003636b6579582004040404040404040404040404040404040404040404040404040404040404046565706f636807"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "an integer not in its shortest form",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-not-canonical",
+      "input": {
+        "request_hex": "a1626f701801"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a sum",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 0
+        }
+      },
+      "id": "LP-31/response-sum",
+      "input": {
+        "op": 1,
+        "response_hex": "a36373756d5820010101010101010101010101010101010101010101010101010101010101010165636f756e74026673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a fetch",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 0
+        }
+      },
+      "id": "LP-31/response-fetch",
+      "input": {
+        "op": 2,
+        "response_hex": "a3646d6f7265f4647265677381a561635820020202020202020202020202020202020202020202020202020202020202020263686472a3617601636e657458200505050505050505050505050505050505050505050505050505050505050505637365710063726567a2627069440101010163737973006565706f636807656e2d646f63582001010101010101010101010101010101010101010101010101010101010101016673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "roots",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 0
+        }
+      },
+      "id": "LP-31/response-roots",
+      "input": {
+        "op": 3,
+        "response_hex": "a265766f746573806673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a proof ending in a leaf",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 0
+        }
+      },
+      "id": "LP-31/response-prove-leaf",
+      "input": {
+        "op": 5,
+        "response_hex": "a565766f746573806673746174757300686c6561662d6b657958200303030303030303030303030303030303030303030303030303030303030303687369626c696e677381582002020202020202020202020202020202020202020202020202020202020202026a6c6561662d76616c756558200404040404040404040404040404040404040404040404040404040404040404"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a submit taken",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 0
+        }
+      },
+      "id": "LP-31/response-submit",
+      "input": {
+        "op": 0,
+        "response_hex": "a16673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "busy",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 2
+        }
+      },
+      "id": "LP-31/response-busy",
+      "input": {
+        "op": 1,
+        "response_hex": "a16673746174757302"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "not final",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "status": 3
+        }
+      },
+      "id": "LP-31/response-not-final",
+      "input": {
+        "op": 5,
+        "response_hex": "a16673746174757303"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a sum without its digest",
+      "expected": {
+        "error": "invalid-response",
+        "outcome": "reject"
+      },
+      "id": "LP-31/response-sum-no-digest",
+      "input": {
+        "op": 1,
+        "response_hex": "a265636f756e74026673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "busy with fields",
+      "expected": {
+        "error": "invalid-response",
+        "outcome": "reject"
+      },
+      "id": "LP-31/response-busy-fields",
+      "input": {
+        "op": 1,
+        "response_hex": "a36373756d5820010101010101010101010101010101010101010101010101010101010101010165636f756e74026673746174757302"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a proof with half a leaf",
+      "expected": {
+        "error": "invalid-response",
+        "outcome": "reject"
+      },
+      "id": "LP-31/response-half-leaf",
+      "input": {
+        "op": 5,
+        "response_hex": "a465766f746573806673746174757300686c6561662d6b657958200303030303030303030303030303030303030303030303030303030303030303687369626c696e677380"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a vote answer with votes",
+      "expected": {
+        "error": "invalid-response",
+        "outcome": "reject"
+      },
+      "id": "LP-31/response-vote-fields",
+      "input": {
+        "op": 4,
+        "response_hex": "a265766f746573806673746174757300"
+      },
+      "operation": "registry.response",
+      "spec": [
+        "LP-31-R31"
+      ]
+    }
+  ]
+}

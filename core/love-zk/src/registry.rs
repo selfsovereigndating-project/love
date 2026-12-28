@@ -199,6 +199,14 @@ impl Registry {
         self.sealed = Some(self.sealed.map_or(epoch, |s| s.max(epoch)));
     }
 
+    /// Whether this registry holds `e`.
+    #[must_use]
+    pub fn holds(&self, e: &Entry) -> bool {
+        self.entries
+            .get(&e.n_doc)
+            .is_some_and(|v| v.contains(&(e.epoch, e.c, e.exp, e.issuer)))
+    }
+
     /// The latest sealed epoch.
     #[must_use]
     pub const fn sealed(&self) -> Option<u64> {

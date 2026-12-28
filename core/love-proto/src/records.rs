@@ -1173,6 +1173,151 @@ impl Record for WitnessReceipt {
     }
 }
 
+/// One request on a registry stream (LP-31-R31). `registry-request` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistryRequest {
+    /// 0 submit, 1 sum, 2 fetch, 3 roots, 4 vote, 5 prove.
+    pub op: u64,
+    /// Submit.
+    pub reg: Option<Registration>,
+    /// Sum, fetch, roots, prove.
+    pub epoch: Option<u64>,
+    /// Sum, fetch: the ID range's first bits, the rest zero.
+    pub prefix: Option<Digest>,
+    /// Sum, fetch: how many bits of prefix count, 0 to 256.
+    pub bits: Option<u64>,
+    /// Fetch: resume after this registration ID.
+    pub after: Option<Digest>,
+    /// Vote: a signed epoch-root.
+    pub vote: Option<Signed>,
+    /// Prove: the n-doc to prove.
+    pub key: Option<Digest>,
+}
+
+impl FromValue for RegistryRequest {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            op: r.one_of("op", &[0, 1, 2, 3, 4, 5]),
+            reg: r.opt("reg"),
+            epoch: r.opt("epoch"),
+            prefix: r.opt("prefix"),
+            bits: r.opt("bits"),
+            after: r.opt("after"),
+            vote: r.opt("vote"),
+            key: r.opt("key"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for RegistryRequest {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("op", &self.op)
+            .opt("reg", self.reg.as_ref())
+            .opt("epoch", self.epoch.as_ref())
+            .opt("prefix", self.prefix.as_ref())
+            .opt("bits", self.bits.as_ref())
+            .opt("after", self.after.as_ref())
+            .opt("vote", self.vote.as_ref())
+            .opt("key", self.key.as_ref())
+            .finish()
+    }
+}
+
+impl Record for RegistryRequest {
+    const NAME: &'static str = "registry-request";
+
+    fn sample() -> Self {
+        Self {
+            op: 5,
+            reg: Some(Registration::sample()),
+            epoch: Some(1),
+            prefix: Some([7; 32]),
+            bits: Some(1),
+            after: Some([7; 32]),
+            vote: Some(Bytes(vec![1, 2, 3])),
+            key: Some([7; 32]),
+        }
+    }
+}
+
+/// The answer to one request. `registry-response` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistryResponse {
+    /// 0 ok, 1 refused, 2 busy, 3 not final.
+    pub status: u64,
+    /// Sum: registrations in the range.
+    pub count: Option<u64>,
+    /// Sum: digest of their IDs.
+    pub sum: Option<Digest>,
+    /// Fetch: in ID order.
+    pub regs: Option<Vec<Registration>>,
+    /// Fetch: whether the range holds more after these.
+    pub more: Option<bool>,
+    /// Roots: epoch-root records; prove: a final quorum.
+    pub votes: Option<Vec<Signed>>,
+    /// Prove: LP-31-R22, root first.
+    pub siblings: Option<Vec<Digest>>,
+    /// Prove: the key of the leaf the proof ends in.
+    pub leaf_key: Option<Digest>,
+    /// Prove: and its value.
+    pub leaf_value: Option<Digest>,
+}
+
+impl FromValue for RegistryResponse {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            status: r.one_of("status", &[0, 1, 2, 3]),
+            count: r.opt("count"),
+            sum: r.opt("sum"),
+            regs: r.opt("regs"),
+            more: r.opt("more"),
+            votes: r.opt("votes"),
+            siblings: r.opt("siblings"),
+            leaf_key: r.opt("leaf-key"),
+            leaf_value: r.opt("leaf-value"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for RegistryResponse {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("status", &self.status)
+            .opt("count", self.count.as_ref())
+            .opt("sum", self.sum.as_ref())
+            .opt("regs", self.regs.as_ref())
+            .opt("more", self.more.as_ref())
+            .opt("votes", self.votes.as_ref())
+            .opt("siblings", self.siblings.as_ref())
+            .opt("leaf-key", self.leaf_key.as_ref())
+            .opt("leaf-value", self.leaf_value.as_ref())
+            .finish()
+    }
+}
+
+impl Record for RegistryResponse {
+    const NAME: &'static str = "registry-response";
+
+    fn sample() -> Self {
+        Self {
+            status: 3,
+            count: Some(1),
+            sum: Some([7; 32]),
+            regs: Some(vec![Registration::sample()]),
+            more: Some(true),
+            votes: Some(vec![Bytes(vec![1, 2, 3])]),
+            siblings: Some(vec![[7; 32]]),
+            leaf_key: Some([7; 32]),
+            leaf_value: Some([7; 32]),
+        }
+    }
+}
+
 /// Lands in the registry CRDT, latest wins per n-doc. `registration` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Registration {
@@ -3416,6 +3561,8 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<RevocationEvent>(),
         round_trip::<DeletionEvent>(),
         round_trip::<WitnessReceipt>(),
+        round_trip::<RegistryRequest>(),
+        round_trip::<RegistryResponse>(),
         round_trip::<Registration>(),
         round_trip::<MockReg>(),
         round_trip::<PersonhoodBinding>(),
@@ -3492,6 +3639,8 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (RevocationEvent::NAME, RevocationEvent::sample().encode()),
         (DeletionEvent::NAME, DeletionEvent::sample().encode()),
         (WitnessReceipt::NAME, WitnessReceipt::sample().encode()),
+        (RegistryRequest::NAME, RegistryRequest::sample().encode()),
+        (RegistryResponse::NAME, RegistryResponse::sample().encode()),
         (Registration::NAME, Registration::sample().encode()),
         (MockReg::NAME, MockReg::sample().encode()),
         (
@@ -3571,6 +3720,8 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         RevocationEvent::NAME => Some(re_encode::<RevocationEvent>(bytes)),
         DeletionEvent::NAME => Some(re_encode::<DeletionEvent>(bytes)),
         WitnessReceipt::NAME => Some(re_encode::<WitnessReceipt>(bytes)),
+        RegistryRequest::NAME => Some(re_encode::<RegistryRequest>(bytes)),
+        RegistryResponse::NAME => Some(re_encode::<RegistryResponse>(bytes)),
         Registration::NAME => Some(re_encode::<Registration>(bytes)),
         MockReg::NAME => Some(re_encode::<MockReg>(bytes)),
         PersonhoodBinding::NAME => Some(re_encode::<PersonhoodBinding>(bytes)),
@@ -3645,6 +3796,8 @@ pub const RECORD_NAMES: &[&str] = &[
     RevocationEvent::NAME,
     DeletionEvent::NAME,
     WitnessReceipt::NAME,
+    RegistryRequest::NAME,
+    RegistryResponse::NAME,
     Registration::NAME,
     MockReg::NAME,
     PersonhoodBinding::NAME,
