@@ -1,6 +1,9 @@
 //! Mailboxes between native nodes over QUIC on loopback.
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    time::{Duration, Instant},
+};
 
 use love_crypto::sig::{
     CompositeAlg, CompositeSigningKey, Curve, MlDsaLevel, MlDsaSigningKey, SoftwareEcdsa,
@@ -125,9 +128,18 @@ impl Service for Seen<'_> {
 }
 
 /// Rounds of lookups and requests a helper tries, and the pause between
-/// them: a slow, busy test machine times out lookups for a while.
+/// them: a slow, busy test machine times out lookups for a while. All the
+/// helpers of one test stop trying again after [`SETTLE`] in all, so that
+/// a broken build fails well within a mutation test's timeout.
 const ROUNDS: usize = 10;
-const PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+const PAUSE: Duration = Duration::from_secs(1);
+const SETTLE: Duration = Duration::from_mins(1);
+
+/// Pause before another round; whether there is time left for one.
+async fn pause(until: Instant) -> bool {
+    tokio::time::sleep(PAUSE).await;
+    Instant::now() < until
+}
 
 /// Store `envelope` from a throwaway node of its own (LP-51-R18), with
 /// `dht` to resolve the anchors of `ranking`: how many of them it found,
@@ -139,6 +151,7 @@ async fn store<C: ClassicalSigner>(
     ranking: &[NodeId],
     envelope: &MailboxEnvelope,
     probe: [NodeId; 2],
+    until: Instant,
 ) -> Result<(usize, Vec<NodeId>, [bool; 2], Vec<(usize, usize)>), Box<dyn std::error::Error>> {
     let node = throwaway(Network::Other(NET))?;
     let listener = node.listen(RelayMap::empty()).await?;
@@ -151,7 +164,9 @@ async fn store<C: ClassicalSigner>(
         if known == ranking.len() - 1 {
             break;
         }
-        tokio::time::sleep(PAUSE).await;
+        if !pause(until).await {
+            break;
+        }
     }
     let mut on = deliver(&courier, ranking, envelope).await;
     // What the first attempt left it knowing.
@@ -166,7 +181,9 @@ async fn store<C: ClassicalSigner>(
         if on.len() == 3 {
             break;
         }
-        tokio::time::sleep(PAUSE).await;
+        if !pause(until).await {
+            break;
+        }
         let found = courier.resolve(ranking).await;
         on = deliver(&courier, ranking, envelope).await;
         attempts.push((found, on.len()));
@@ -184,6 +201,7 @@ async fn drain<C: ClassicalSigner>(
     key: &InboxKey<SoftwareEcdsa>,
     ranking: &[NodeId],
     anchors: &[Anchor],
+    until: Instant,
 ) -> Result<(Vec<MailboxEnvelope>, u64), Box<dyn std::error::Error>> {
     let fetcher = throwaway(Network::Other(NET))?;
     let fetching = fetcher.listen(RelayMap::empty()).await?;
@@ -199,7 +217,9 @@ async fn drain<C: ClassicalSigner>(
         if anchors.iter().all(|a| a.with_mailboxes(|m| m.is_empty())) {
             break;
         }
-        tokio::time::sleep(PAUSE).await;
+        if !pause(until).await {
+            break;
+        }
     }
     Ok((received, deleted))
 }
@@ -244,6 +264,7 @@ async fn a_sender_and_an_owner_exchange_envelopes_through_anchors() -> Test {
     providers.extend([gone, moved.id()]);
     let ranking = rank(&NET, &key.address(), &providers);
 
+    let until = Instant::now() + SETTLE;
     let test = async {
         let seed = Contact {
             node: nodes[2].id(),
@@ -259,11 +280,12 @@ async fn a_sender_and_an_owner_exchange_envelopes_through_anchors() -> Test {
         publish(&moved, &drivers[2], loopback(&listeners[2])).await?;
         let probe = [moved.id(), nodes[2].id()];
         let (known, on_first, cached, tried_first) =
-            store(&drivers[1], &ranking, &first, probe).await?;
-        let (_, on_second, _, tried_second) = store(&drivers[1], &ranking, &second, probe).await?;
+            store(&drivers[1], &ranking, &first, probe, until).await?;
+        let (_, on_second, _, tried_second) =
+            store(&drivers[1], &ranking, &second, probe, until).await?;
         let stored = [on_first, on_second];
         let tried = [tried_first, tried_second];
-        let (received, deleted) = drain(&drivers[0], &key, &ranking, &anchors).await?;
+        let (received, deleted) = drain(&drivers[0], &key, &ranking, &anchors, until).await?;
         Ok::<_, Box<dyn std::error::Error>>((known, stored, received, deleted, cached, tried))
     };
     let seen: Vec<_> = anchors
