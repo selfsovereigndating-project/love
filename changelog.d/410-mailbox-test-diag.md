@@ -1,1 +1,2 @@
 `love_net::mailbox::QuicCourier::resolve` runs at most `LOOKUPS` (2) endpoint-record lookups at once. On a busy machine, starting them all together starved their requests into timeouts, so the lookups found no anchor; this made the mailbox loopback test fail on CI (#410). That test now reports what the sender's DHT knew in each round when it fails.
+It looks up the shard's anchors in the order of their node IDs rather than of the ranking, so the timing of the lookups does not reveal the inbox's ranking (LP-51 security considerations).

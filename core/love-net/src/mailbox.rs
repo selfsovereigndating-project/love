@@ -205,10 +205,13 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
     /// lookups then show interest in the shard, not in the inbox (LP-51
     /// security considerations). At most [`LOOKUPS`] run at once, so that
     /// on a busy machine they do not starve each other's requests into
-    /// timeouts.
+    /// timeouts, in the order of their node IDs: the order of a ranking
+    /// would tell an observer of their timing which inbox it is for.
     pub async fn resolve(&self, nodes: &[NodeId]) -> usize {
         let net = self.listener.node.net();
-        let found: Vec<_> = stream::iter(nodes)
+        let mut order: Vec<_> = nodes.iter().collect();
+        order.sort_unstable();
+        let found: Vec<_> = stream::iter(order)
             .map(|node| self.dht.resolve(net, self.devnet, node))
             .buffer_unordered(LOOKUPS)
             .collect()
