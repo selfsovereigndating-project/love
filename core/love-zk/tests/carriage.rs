@@ -20,7 +20,7 @@ use love_zk::{
         op, registration_id, status, sum, valid_request, valid_response,
     },
     epoch::{AnchorSet, EpochError, Finality, Root},
-    registry::{Entry, MAX_CATCH_UP, NEVER, Registry},
+    registry::{Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
     smt::{self, End},
 };
 
@@ -139,7 +139,7 @@ fn entry_of(r: &Registration) -> Entry {
         c: r.c,
         epoch: r.epoch,
         exp: NEVER,
-        issuer: None,
+        issuer: r.issuer,
     }
 }
 
@@ -1472,4 +1472,22 @@ fn a_root_it_could_not_store_is_never_served() {
     };
     let r = a.handle(&roots, E + E / 2).0.unwrap();
     assert_eq!(r.votes, Some(Vec::new()));
+}
+
+#[test]
+fn a_revoked_issuer_leaves_the_trees_of_its_epochs() {
+    // spec: LP-31-R24
+    let (ids, _, mut anchors) = net(1);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    let mut revoked = reg(1, 1);
+    revoked.issuer = Some([9; 32]);
+    let mut other = reg(2, 1);
+    other.issuer = Some([8; 32]);
+    for r in [&revoked, &other] {
+        a.handle(&submit(r), 0);
+    }
+    assert_eq!(a.revoke([9; 32], 2), Ok(()));
+    assert_eq!(a.revoke([9; 32], u64::MAX), Err(RegistryError::EpochRange));
+    let leaves = |a: &Anchor, e| a.registry().tree(e).unwrap().len();
+    assert_eq!((leaves(a, 1), leaves(a, 2)), (2, 1));
 }

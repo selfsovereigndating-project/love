@@ -164,6 +164,15 @@ pub fn anchor_node(i: u16) -> Res<Node<SoftwareEcdsa>> {
     Seeds::new("love-sim anchor", &[u64::from(i)]).node()
 }
 
+/// The node key of anchor `i`, the one [`anchor_node`] signs with: for
+/// the registry scenario's `epoch-root` records.
+///
+/// # Errors
+/// Only if key generation fails.
+pub fn anchor_signing(i: u16) -> Res<CompositeSigningKey<SoftwareEcdsa>> {
+    Seeds::new("love-sim anchor", &[u64::from(i)]).signing()
+}
+
 /// The address of mailbox anchor `i`: `80.i.1.1` for the first 200.
 #[must_use]
 pub fn anchor_addr(i: u16) -> SocketAddr {

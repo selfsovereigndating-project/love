@@ -1,5 +1,6 @@
 //! LP-21 DHT node for the Shadow scenarios, run by `sim/shadow/eclipse.py`
-//! (P1.NET.2) and `sim/shadow/anchors.py` (P1.NET.6):
+//! (P1.NET.2), `sim/shadow/anchors.py` (P1.NET.6), `sim/shadow/offline.py`
+//! (P1.MSG.1) and `sim/shadow/registry.py` (P1.ZK.4):
 //!
 //! ```text
 //! love-dhtnode server <i> [options]   honest server i; server 0 is the target
@@ -8,6 +9,8 @@
 //! love-dhtnode anchor <i>             mailbox anchor i (mailboxes.rs)
 //! love-dhtnode sender 0               the mailbox scenario's sender
 //! love-dhtnode owner 0                the mailbox scenario's owner
+//! love-dhtnode registrar <i>          registry anchor i (registry.rs)
+//! love-dhtnode registrant 0           the registry scenario's registrant
 //!
 //! options: --honest N --sybil-hosts N --per-host N --bits N --anchors N
 //!          --sybil-anchors N --refresh-ms T --lookup-ms T --lookups N
@@ -50,6 +53,7 @@ use love_net::{
 use tokio::time::{Instant, sleep};
 
 mod mailboxes;
+mod registry;
 
 struct Args {
     role: String,
@@ -63,7 +67,7 @@ struct Args {
 fn parse(argv: &[String]) -> Res<Args> {
     let [role, index, rest @ ..] = argv else {
         return Err(
-            "usage: love-dhtnode <server|sybil|client|anchor|sender|owner> <index> [options]"
+            "usage: love-dhtnode <server|sybil|client|anchor|sender|owner|registrar|registrant> <index> [options]"
                 .into(),
         );
     };
@@ -395,6 +399,8 @@ async fn main() -> ExitCode {
             "anchor" => mailboxes::anchor(args.index).await,
             "sender" => mailboxes::sender().await,
             "owner" => mailboxes::owner().await,
+            "registrar" => registry::anchor(args.index).await,
+            "registrant" => registry::registrant().await,
             other => Err(format!("unknown role {other}").into()),
         }
     };

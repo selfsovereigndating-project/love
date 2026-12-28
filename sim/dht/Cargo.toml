@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 license = "0BSD"
 publish = false
-description = "LP-21 DHT node for the Shadow eclipse (P1.NET.2) and mailbox (P1.MSG.1) scenarios. Simulation only, never shipped."
+description = "LP-21 DHT node for the Shadow eclipse (P1.NET.2), mailbox (P1.MSG.1) and registry (P1.ZK.4) scenarios. Simulation only, never shipped."
 
 # A workspace of its own, like sim/node and the NAT-lab peer: a simulation
 # harness outside the core's coverage gate.
@@ -16,6 +16,7 @@ love-crypto = { path = "../../core/love-crypto" }
 love-mailbox = { path = "../../core/love-mailbox" }
 love-net = { path = "../../core/love-net" }
 love-proto = { path = "../../core/love-proto" }
+love-zk = { path = "../../core/love-zk" }
 futures-util = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "time", "io-util"] }
 

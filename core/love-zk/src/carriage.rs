@@ -19,7 +19,7 @@ use love_crypto::hash::blake3;
 
 use crate::{
     epoch::{Finality, Root},
-    registry::{Entry, MAX_CATCH_UP, Registry},
+    registry::{Entry, MAX_CATCH_UP, Registry, RegistryError},
     smt::End,
 };
 
@@ -282,6 +282,17 @@ impl Anchor {
     #[must_use]
     pub const fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    /// Records that the document signer with key hash `issuer` is revoked
+    /// from `epoch` on, as a trust-list update says (LP-31-R24): its
+    /// entries leave the trees of that epoch and later ones. Every anchor
+    /// applies it before it signs that epoch.
+    ///
+    /// # Errors
+    /// As [`Registry::revoke`].
+    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
+        self.registry.revoke(issuer, epoch)
     }
 
     /// The roots this anchor has signed, by epoch: keep them on durable
