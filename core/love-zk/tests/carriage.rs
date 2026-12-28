@@ -1256,8 +1256,12 @@ fn a_catch_up_fails_on_an_unsound_or_oversized_page() {
     let mut ones: Vec<Registration> = regs.iter().filter(|r| r.epoch == 1).cloned().collect();
     ones.sort_by_key(registration_id);
     let twice = [ones[0].clone(), ones[0].clone()];
+    let mut forged = vec![ones[0].clone(), reg(900, 1)];
+    forged[1].reg.sys = 1;
+    forged.sort_by_key(registration_id);
     ones.reverse();
-    for bad in [ones, twice.to_vec()] {
+    // A registration that does not verify stops it at once too.
+    for bad in [ones, twice.to_vec(), forged] {
         let (peer, one) = fetch_one(x);
         assert!(x.answer(peer, &one, &page(&bad), now).is_empty());
     }

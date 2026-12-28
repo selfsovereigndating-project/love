@@ -197,7 +197,7 @@ struct Catch {
     /// The epochs still being fetched.
     waiting: BTreeSet<u64>,
     /// The registrations fetched so far.
-    batch: Vec<Registration>,
+    batch: Vec<(Registration, Entry)>,
     /// When it started.
     since: Timestamp,
 }
@@ -787,12 +787,20 @@ impl Anchor {
             .as_mut()
             .filter(|c| c.peer == peer && bits == 0 && c.waiting.contains(&epoch))
         {
-            if !sound || c.batch.len() + regs.len() > MAX_CATCH_UP {
+            // Each page is verified as it comes (LP-31-R34).
+            let verify = &self.verify;
+            let checked: Option<Vec<(Registration, Entry)>> = regs
+                .into_iter()
+                .map(|r| verify(&r, now).map(|e| (r, e)))
+                .collect();
+            let Some(checked) =
+                checked.filter(|v| sound && c.batch.len() + v.len() <= MAX_CATCH_UP)
+            else {
                 // Failed: the next poll starts again from another signer.
                 self.catching = None;
                 return Vec::new();
-            }
-            c.batch.extend(regs);
+            };
+            c.batch.extend(checked);
             if !more {
                 c.waiting.remove(&epoch);
             }
@@ -800,7 +808,7 @@ impl Anchor {
                 let (target, root, batch) = (c.epoch, c.root, core::mem::take(&mut c.batch));
                 let epochs = core::mem::take(&mut c.epochs);
                 self.catching = None;
-                self.finish_catch_up(target, &root, batch, &epochs, now);
+                self.finish_catch_up(target, &root, batch, &epochs);
             }
         } else if sound && self.final_root(epoch).is_none() {
             // Outside a catch-up, a final epoch takes no entries from
@@ -822,21 +830,17 @@ impl Anchor {
         Vec::new()
     }
 
-    /// Ends catching up with the registrations fetched (LP-31-R29, R37):
+    /// Ends catching up with the registrations fetched, verified
+    /// (LP-31-R29, R37):
     /// on success every epoch fetched is settled; on failure the next poll
     /// starts again.
     fn finish_catch_up(
         &mut self,
         target: u64,
         root: &Digest,
-        batch: Vec<Registration>,
+        checked: Vec<(Registration, Entry)>,
         epochs: &[u64],
-        now: Timestamp,
     ) {
-        let checked: Vec<(Registration, Entry)> = batch
-            .into_iter()
-            .filter_map(|r| (self.verify)(&r, now).map(|e| (r, e)))
-            .collect();
         let entries: Vec<Entry> = checked.iter().map(|(_, e)| *e).collect();
         if self.registry.catch_up(&entries, target, root).is_ok() {
             for (reg, e) in checked {
