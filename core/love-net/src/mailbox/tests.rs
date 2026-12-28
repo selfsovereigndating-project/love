@@ -25,6 +25,7 @@ use crate::{
     Error, Network, Node, RelayMap, SecretKey,
     dht::{Contact, Mode, NoAsn},
     endpoint::{EndpointRules, Publisher},
+    ladder::Options,
 };
 
 type Test = Result<(), Box<dyn std::error::Error>>;
@@ -45,6 +46,17 @@ fn node(n: u8) -> Result<Node<SoftwareEcdsa>, Box<dyn std::error::Error>> {
         signing(n)?,
         Network::Other(NET),
     )?)
+}
+
+/// Endpoints bound to IPv4 loopback alone, so that a CI machine's other
+/// interfaces give no QUIC paths, and no DHT contact addresses, off
+/// loopback: on CI the sender's lookups found the anchors once, then none.
+fn local() -> Options {
+    Options {
+        port_mapping: false,
+        bind: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 0))],
+        ..Options::default()
+    }
 }
 
 fn loopback<C: ClassicalSigner>(listener: &Listener<'_, C>) -> SocketAddr {
@@ -154,7 +166,9 @@ async fn store<C: ClassicalSigner>(
     until: Instant,
 ) -> Result<(usize, Vec<NodeId>, [bool; 2], Vec<(usize, usize)>), Box<dyn std::error::Error>> {
     let node = throwaway(Network::Other(NET))?;
-    let listener = node.listen(RelayMap::empty()).await?;
+    let listener = node
+        .listen_with_options(RelayMap::empty(), &local())
+        .await?;
     let courier = QuicCourier::new(&listener, dht, true);
     // All but one have records; on a loaded machine lookups time out, so
     // look up again, after a pause, until they all answer.
@@ -204,7 +218,9 @@ async fn drain<C: ClassicalSigner>(
     until: Instant,
 ) -> Result<(Vec<MailboxEnvelope>, u64), Box<dyn std::error::Error>> {
     let fetcher = throwaway(Network::Other(NET))?;
-    let fetching = fetcher.listen(RelayMap::empty()).await?;
+    let fetching = fetcher
+        .listen_with_options(RelayMap::empty(), &local())
+        .await?;
     let owner = QuicCourier::new(&fetching, dht, true);
     let mut inbox = Owner::new();
     let mut received = Vec::new();
@@ -232,7 +248,7 @@ async fn a_sender_and_an_owner_exchange_envelopes_through_anchors() -> Test {
     let nodes = (1..=6).map(node).collect::<Result<Vec<_>, _>>()?;
     let mut listeners = Vec::new();
     for n in &nodes {
-        listeners.push(n.listen(RelayMap::empty()).await?);
+        listeners.push(n.listen_with_options(RelayMap::empty(), &local()).await?);
     }
     let modes = [
         Mode::Client,
@@ -352,10 +368,12 @@ fn an_anchor_that_provides_no_shard_does_not_answer() -> Test {
 #[tokio::test]
 async fn a_courier_carries_one_envelope_or_one_inbox() -> Test {
     let a = node(1)?;
-    let la = a.listen(RelayMap::empty()).await?;
+    let la = a.listen_with_options(RelayMap::empty(), &local()).await?;
     let dht = dht(&la, Mode::Client);
     let once = throwaway(Network::Other(NET))?;
-    let lo = once.listen(RelayMap::empty()).await?;
+    let lo = once
+        .listen_with_options(RelayMap::empty(), &local())
+        .await?;
     assert_ne!(once.id(), a.id());
     let (key, other) = (
         InboxKey::new(NET, signing(100)?)?,
