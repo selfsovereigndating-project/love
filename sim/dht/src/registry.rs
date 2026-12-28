@@ -179,11 +179,8 @@ pub async fn anchor(i: u16) -> Res<()> {
             // Look up the anchors not found yet, every ten seconds: late
             // ones publish their records only once they start.
             if known < all.len() && now() >= next_lookup {
-                let missing: Vec<NodeId> = all
-                    .iter()
-                    .filter(|n| !carrier.knows(n))
-                    .copied()
-                    .collect();
+                let missing: Vec<NodeId> =
+                    all.iter().filter(|n| !carrier.knows(n)).copied().collect();
                 carrier.resolve(&dht, &network_id(), true, &missing).await;
                 known = all.iter().filter(|n| carrier.knows(n)).count();
                 next_lookup = now() + 10;

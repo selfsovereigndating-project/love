@@ -290,11 +290,17 @@ impl Anchor {
     /// applies it before it signs that epoch.
     ///
     /// # Errors
-    /// [`RegistryError::Sealed`] if `epoch` is one this anchor has already
-    /// signed or seen final: its tree no longer changes (LP-31-R35);
+    /// [`RegistryError::Sealed`] if `epoch`, or a later one, is one this
+    /// anchor has already signed or seen final: those trees no longer
+    /// change (LP-31-R35);
     /// otherwise as [`Registry::revoke`].
     pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
-        if self.registry.sealed().is_some_and(|s| epoch <= s) {
+        let final_since = self
+            .finality
+            .epochs()
+            .into_iter()
+            .any(|k| k >= epoch && self.final_root(k).is_some());
+        if final_since || self.registry.sealed().is_some_and(|s| epoch <= s) {
             return Err(RegistryError::Sealed);
         }
         self.registry.revoke(issuer, epoch)

@@ -935,6 +935,11 @@ fn votes_and_roots_make_a_root_final() {
     let d = anchors.get_mut(&ids[3]).unwrap();
     assert!(d.answer(ids[2], &roots, &theirs, now).is_empty());
     assert_eq!(d.final_root(1).map(|r| r.count), Some(0));
+    // spec: LP-31-R24
+    // A final epoch, sealed or not, and those before it keep their trees.
+    assert_eq!(d.revoke([9; 32], 1), Err(RegistryError::Sealed));
+    assert_eq!(d.revoke([9; 32], 0), Err(RegistryError::Sealed));
+    assert_eq!(d.revoke([9; 32], 2), Ok(()));
 }
 
 /// Four anchors; registrations for epochs 1 and 2 reach every anchor but
