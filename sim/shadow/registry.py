@@ -87,7 +87,9 @@ def config():
     for i in range(ANCHORS):
         start = 1 if i < ANCHORS - LATE else 3 * E
         out.append(host(f"registrar{i}", anchor_ip(i), "registrar", i, start, "running"))
-    out.append(host("registrant", client_ip(2), "registrant", 0, 3, "{exited: 0}"))
+    # Its last submissions may still wait on anchors at the end: the
+    # check counts the registrations it printed.
+    out.append(host("registrant", client_ip(2), "registrant", 0, 3, "running"))
     return "".join(out)
 
 

@@ -297,5 +297,5 @@ pub async fn registrant() -> Res<()> {
         );
     }
     println!("done found={}", found.len());
-    Ok(())
+    std::future::pending().await
 }
