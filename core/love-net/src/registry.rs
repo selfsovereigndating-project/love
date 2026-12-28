@@ -7,7 +7,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -20,7 +20,7 @@ use love_proto::{
     records::{NetworkId, NodeId, Registration, RegistryRequest, RegistryResponse},
 };
 use love_zk::carriage::{Anchor, FORWARD, Outgoing, op, status, valid_response};
-use tokio::time::timeout;
+use tokio::{sync::Mutex as AsyncMutex, time::timeout};
 
 use crate::{
     ClassicalSigner, Listener,
@@ -156,11 +156,15 @@ impl Service for RegistryAnchor {
 
 /// Carries an anchor's requests to the other anchors of its set over
 /// LP-20 QUIC, dialling each where its endpoint record says and pinning
+/// The connection kept to one anchor, if any, behind a lock that lets one
+/// request at a time use it.
+type Kept = Arc<AsyncMutex<Option<Connection>>>;
+
 /// its keys (LP-21-R39), one stream per request (LP-31-R31).
 pub struct Carrier<'a, C: ClassicalSigner> {
     listener: &'a Listener<'a, C>,
     peers: Mutex<HashMap<NodeId, Resolved>>,
-    conns: Mutex<HashMap<NodeId, Connection>>,
+    conns: Mutex<HashMap<NodeId, Kept>>,
 }
 
 impl<'a, C: ClassicalSigner> Carrier<'a, C> {
@@ -178,7 +182,7 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         self.peers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Connection>> {
+    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Kept>> {
         self.conns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -218,12 +222,15 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
     pub async fn send(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
         let resolved = self.peers().get(to).cloned()?;
         let bytes = request.encode();
-        let kept = self.conns().get(to).cloned();
-        if let Some(conn) = kept {
-            if let Some(response) = exchange(self.listener, &conn, &bytes).await {
+        // One request at a time per anchor: an anchor answers the streams
+        // of one connection in turn, so more would only wait there.
+        let kept = Arc::clone(self.conns().entry(*to).or_default());
+        let mut kept = kept.lock().await;
+        if let Some(conn) = kept.as_ref() {
+            if let Some(response) = exchange(self.listener, conn, &bytes).await {
                 return Some(response);
             }
-            self.conns().remove(to);
+            *kept = None;
         }
         let conn = timeout(REQUEST_TIMEOUT, async {
             self.listener
@@ -235,7 +242,7 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         .ok()
         .flatten()?;
         let response = exchange(self.listener, &conn, &bytes).await;
-        self.conns().insert(*to, conn);
+        *kept = Some(conn);
         response
     }
 }

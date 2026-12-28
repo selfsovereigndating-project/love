@@ -398,8 +398,12 @@ async fn exchange<C: ClassicalSigner>(
     // not where it says is not reached.
     let fresh = Carrier::new(&listeners[0]);
     assert!(!fresh.knows(&ids[1]) && carriers[0].knows(&ids[1]));
-    let kept = carriers[0].conns().get(&ids[1]).cloned().unwrap();
-    kept.close(VarInt::from_u32(0), b"");
+    let kept = Arc::clone(carriers[0].conns().get(&ids[1]).unwrap());
+    kept.lock()
+        .await
+        .as_ref()
+        .unwrap()
+        .close(VarInt::from_u32(0), b"");
     assert!(carriers[0].send(&ids[1], &roots).await.is_some());
     let mut wrong = resolved[1].clone();
     wrong.node = ids[2];
