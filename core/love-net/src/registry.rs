@@ -11,8 +11,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::future::join_all;
-use iroh::endpoint::VarInt;
+use futures_util::{StreamExt, future::join_all, stream};
+use iroh::endpoint::{Connection, VarInt};
 use love_proto::{
     Record,
     dht::Prefix,
@@ -47,6 +47,10 @@ pub const MAX_OUTBOX: usize = 1024;
 /// or submits that keep coming, wait for the next round rather than keep
 /// the anchor from polling and signing.
 pub const PASSES: usize = 8;
+
+/// The most endpoint lookups a [`Carrier`] runs at once: many at once let
+/// their requests time out on a busy node.
+pub const LOOKUPS: usize = 4;
 
 /// The system clock, in seconds since 1970.
 fn system_clock() -> u64 {
@@ -156,6 +160,7 @@ impl Service for RegistryAnchor {
 pub struct Carrier<'a, C: ClassicalSigner> {
     listener: &'a Listener<'a, C>,
     peers: Mutex<HashMap<NodeId, Resolved>>,
+    conns: Mutex<HashMap<NodeId, Connection>>,
 }
 
 impl<'a, C: ClassicalSigner> Carrier<'a, C> {
@@ -165,6 +170,7 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         Self {
             listener,
             peers: Mutex::default(),
+            conns: Mutex::default(),
         }
     }
 
@@ -172,8 +178,18 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         self.peers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Connection>> {
+        self.conns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it knows where `node` is.
+    #[must_use]
+    pub fn knows(&self, node: &NodeId) -> bool {
+        self.peers().contains_key(node)
+    }
+
     /// Look up the endpoint records of `nodes` through `dht` (LP-21-R38)
-    /// on network `net`, `devnet` as for
+    /// on network `net`, [`LOOKUPS`] at a time, `devnet` as for
     /// [`crate::endpoint::EndpointRules::new`], and keep those found;
     /// returns how many of them it knows.
     pub async fn resolve<W: Wire>(
@@ -183,7 +199,11 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         devnet: bool,
         nodes: &[NodeId],
     ) -> usize {
-        let found = join_all(nodes.iter().map(|node| dht.resolve(net, devnet, node))).await;
+        let found: Vec<_> = stream::iter(nodes)
+            .map(|node| dht.resolve(net, devnet, node))
+            .buffer_unordered(LOOKUPS)
+            .collect()
+            .await;
         let mut peers = self.peers();
         for resolved in found.into_iter().flatten() {
             peers.insert(resolved.node, resolved);
@@ -191,12 +211,52 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         nodes.iter().filter(|n| peers.contains_key(*n)).count()
     }
 
-    /// Send `request` to the anchor `to`, if it is known: its response, or
-    /// `None` if it could not be reached or did not answer in time.
+    /// Send `request` to the anchor `to`, if it is known, each on a stream
+    /// of its own (LP-31-R31) over one connection kept per anchor, dialled
+    /// again when it fails: the response, or `None` if the anchor could
+    /// not be reached or did not answer in time.
     pub async fn send(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
         let resolved = self.peers().get(to).cloned()?;
-        ask(self.listener, &resolved.reach, &resolved.node, request).await
+        let bytes = request.encode();
+        let kept = self.conns().get(to).cloned();
+        if let Some(conn) = kept {
+            if let Some(response) = exchange(self.listener, &conn, &bytes).await {
+                return Some(response);
+            }
+            self.conns().remove(to);
+        }
+        let conn = timeout(REQUEST_TIMEOUT, async {
+            self.listener
+                .connect_reach(&resolved.reach, &resolved.node)
+                .await
+                .ok()
+        })
+        .await
+        .ok()
+        .flatten()?;
+        let response = exchange(self.listener, &conn, &bytes).await;
+        self.conns().insert(*to, conn);
+        response
     }
+}
+
+/// Send the encoded request `bytes` on a new stream of `conn`, within
+/// [`REQUEST_TIMEOUT`]: the response if one came that decodes.
+async fn exchange<C: ClassicalSigner>(
+    listener: &Listener<'_, C>,
+    conn: &Connection,
+    bytes: &[u8],
+) -> Option<RegistryResponse> {
+    let answer = timeout(REQUEST_TIMEOUT, async {
+        listener
+            .exchange(conn, (PROTOCOL, MAJOR), bytes, LIMITS)
+            .await
+            .ok()
+    })
+    .await
+    .ok()
+    .flatten()?;
+    RegistryResponse::decode(&answer).ok()
 }
 
 /// Send `request` to `node` where `reach` says, on a stream of its own
@@ -208,18 +268,15 @@ pub async fn ask<C: ClassicalSigner>(
     node: &NodeId,
     request: &RegistryRequest,
 ) -> Option<RegistryResponse> {
-    let bytes = timeout(REQUEST_TIMEOUT, async {
-        let conn = listener.connect_reach(reach, node).await.ok()?;
-        let response = listener
-            .exchange(&conn, (PROTOCOL, MAJOR), &request.encode(), LIMITS)
-            .await;
-        conn.close(VarInt::from_u32(0), b"");
-        response.ok()
+    let conn = timeout(REQUEST_TIMEOUT, async {
+        listener.connect_reach(reach, node).await.ok()
     })
     .await
     .ok()
     .flatten()?;
-    RegistryResponse::decode(&bytes).ok()
+    let response = exchange(listener, &conn, &request.encode()).await;
+    conn.close(VarInt::from_u32(0), b"");
+    response
 }
 
 /// Where a client dials an anchor to submit (PLAN §8.3, threat model

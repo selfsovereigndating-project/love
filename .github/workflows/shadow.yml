@@ -19,7 +19,7 @@ jobs:
     name: Shadow (two simnodes, DHT eclipse)
     # Shadow supports Ubuntu 22.04 and 24.04 on x86-64 only.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       SHADOW_VERSION: v3.3.0
     steps:

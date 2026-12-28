@@ -172,11 +172,21 @@ pub async fn anchor(i: u16) -> Res<()> {
         println!("published bootstrap={answered} stored={stored}");
         let mut last_published = now();
         let mut known = 0;
+        let mut next_lookup = 0;
         let mut revoked = false;
         let mut reported = BTreeSet::new();
         loop {
-            if known < all.len() {
-                known = carrier.resolve(&dht, &network_id(), true, &all).await;
+            // Look up the anchors not found yet, every ten seconds: late
+            // ones publish their records only once they start.
+            if known < all.len() && now() >= next_lookup {
+                let missing: Vec<NodeId> = all
+                    .iter()
+                    .filter(|n| !carrier.knows(n))
+                    .copied()
+                    .collect();
+                carrier.resolve(&dht, &network_id(), true, &missing).await;
+                known = all.iter().filter(|n| carrier.knows(n)).count();
+                next_lookup = now() + 10;
             }
             if now() >= last_published + REPUBLISH {
                 publisher.publish(&node, &dht, &reach).await?;
@@ -201,7 +211,7 @@ pub async fn anchor(i: u16) -> Res<()> {
                     reported.insert(k);
                 }
             }
-            sleep(Duration::from_secs(1)).await;
+            sleep(Duration::from_secs(2)).await;
         }
     };
     let services: [&dyn Service; 1] = [&registry];

@@ -394,6 +394,17 @@ async fn exchange<C: ClassicalSigner>(
     );
     let elsewhere = ask(&listeners[0], &resolved[1].reach, &ids[2], &roots).await;
     assert!(elsewhere.is_none());
+    // A connection kept that fails is dialled again; an anchor that is
+    // not where it says is not reached.
+    let fresh = Carrier::new(&listeners[0]);
+    assert!(!fresh.knows(&ids[1]) && carriers[0].knows(&ids[1]));
+    let kept = carriers[0].conns().get(&ids[1]).cloned().unwrap();
+    kept.close(VarInt::from_u32(0), b"");
+    assert!(carriers[0].send(&ids[1], &roots).await.is_some());
+    let mut wrong = resolved[1].clone();
+    wrong.node = ids[2];
+    fresh.peers().insert(ids[2], wrong);
+    assert!(fresh.send(&ids[2], &roots).await.is_none());
     Ok([good, forged])
 }
 

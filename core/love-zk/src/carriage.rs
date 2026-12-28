@@ -290,8 +290,13 @@ impl Anchor {
     /// applies it before it signs that epoch.
     ///
     /// # Errors
-    /// As [`Registry::revoke`].
+    /// [`RegistryError::Sealed`] if `epoch` is one this anchor has already
+    /// signed or seen final: its tree no longer changes (LP-31-R35);
+    /// otherwise as [`Registry::revoke`].
     pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
+        if self.registry.sealed().is_some_and(|s| epoch <= s) {
+            return Err(RegistryError::Sealed);
+        }
         self.registry.revoke(issuer, epoch)
     }
 
