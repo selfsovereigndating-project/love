@@ -344,6 +344,10 @@ async fn exchange<C: ClassicalSigner>(
         )
         .await?;
     assert!(only.endpoint.bound_sockets().is_empty());
+    // Relay-only, it may submit anywhere, but anchors that list no relay
+    // are not dialled.
+    let none = submit(&only, &resolved, &reg(3, FIRST + 1, false), false).await;
+    assert_eq!(none, Some(Vec::new()));
     let direct = timeout(
         Duration::from_secs(20),
         submit(&only, &resolved, &reg(3, FIRST + 1, false), true),
