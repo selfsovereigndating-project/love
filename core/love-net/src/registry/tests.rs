@@ -188,10 +188,14 @@ fn a_submit_goes_through_relays_alone() {
     assert_eq!(hop(&direct, true), Some(direct.clone()));
     let relayed = Reach {
         relays: vec!["https://relay.invalid".into()],
+        wt: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 2))],
         ..direct.clone()
     };
     let only = hop(&relayed, false).unwrap();
-    assert_eq!((only.relays, only.quic), (relayed.relays, Vec::new()));
+    assert_eq!(
+        (only.relays, only.quic, only.wt),
+        (relayed.relays, Vec::new(), Vec::new())
+    );
 }
 
 #[test]
@@ -208,11 +212,15 @@ fn an_anchor_resets_invalid_requests_and_bounds_what_waits() -> Test {
     assert_eq!(a.protocol(), (PROTOCOL, MAJOR));
     assert_eq!(a.limits(), LIMITS);
     assert_eq!(a.answer(&[0xff], &ids[1], None), None);
-    // With the system clock, a submit of an epoch long past is refused.
+    // With the system clock, a submit of the next epoch is taken.
     let real = anchor(0, &ids, &keys, &clock)?;
     let late = RegistryRequest {
         op: op::SUBMIT,
-        reg: Some(reg(0, FIRST + 1, false)),
+        reg: Some(reg(
+            0,
+            SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / E + 1,
+            false,
+        )),
         epoch: None,
         prefix: None,
         bits: None,
@@ -223,7 +231,7 @@ fn an_anchor_resets_invalid_requests_and_bounds_what_waits() -> Test {
     let r = real.answer(&late.encode(), &ids[1], None);
     assert_eq!(
         r.map(|b| RegistryResponse::decode(&b).map(|r| r.status)),
-        Some(Ok(status::REFUSED))
+        Some(Ok(status::OK))
     );
     // Each submit is passed on to three anchors; what waits stops at its
     // cap.

@@ -37,7 +37,8 @@ pub const PROTOCOL: &str = "registry";
 pub const MAJOR: u32 = 1;
 
 /// The largest request and the largest response, in bytes (LP-31-R31):
-/// [`carriage::MAX_REQUEST`] and [`carriage::MAX_RESPONSE`].
+/// [`love_zk::carriage::MAX_REQUEST`] and
+/// [`love_zk::carriage::MAX_RESPONSE`].
 pub const LIMITS: (u32, u32) = (262_144, 1_048_576);
 
 /// The most requests an anchor's answers may leave waiting for its next
