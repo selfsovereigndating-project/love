@@ -13,7 +13,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::future::join_all;
+use futures_util::{StreamExt, stream};
 use iroh::endpoint::VarInt;
 use love_mailbox::{
     MAJOR, MAX_REQUEST, MAX_RESPONSE, PROTOCOL,
@@ -138,6 +138,9 @@ impl Service for Anchor {
     }
 }
 
+/// Most endpoint-record lookups [`QuicCourier::resolve`] runs at once.
+pub const LOOKUPS: usize = 2;
+
 /// Carries mailbox requests to anchors over LP-20 QUIC from the
 /// [`throwaway`] node of its listener (LP-51-R18), for one envelope or one
 /// inbox: the first request it carries binds it, to that store's envelope
@@ -200,15 +203,16 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
     /// requester's own DHT node, so pass every provider of the shard, the
     /// whole ranking, rather than the few anchors of one inbox: the
     /// lookups then show interest in the shard, not in the inbox (LP-51
-    /// security considerations).
+    /// security considerations). At most [`LOOKUPS`] run at once, so that
+    /// on a busy machine they do not starve each other's requests into
+    /// timeouts.
     pub async fn resolve(&self, nodes: &[NodeId]) -> usize {
         let net = self.listener.node.net();
-        let found = join_all(
-            nodes
-                .iter()
-                .map(|node| self.dht.resolve(net, self.devnet, node)),
-        )
-        .await;
+        let found: Vec<_> = stream::iter(nodes)
+            .map(|node| self.dht.resolve(net, self.devnet, node))
+            .buffer_unordered(LOOKUPS)
+            .collect()
+            .await;
         let mut cache = self.cache();
         for resolved in found.into_iter().flatten() {
             cache.insert(resolved.node, resolved);
