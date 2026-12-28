@@ -1496,8 +1496,11 @@ fn a_revoked_issuer_leaves_the_trees_of_its_epochs() {
     let leaves = |a: &Anchor, e| a.registry().tree(e).unwrap().len();
     assert_eq!((leaves(a, 1), leaves(a, 2)), (2, 1));
     // A signed or final epoch's tree no longer changes.
+    // Signed here, though not final yet.
+    let (ids, _, mut anchors) = net(4);
+    let a = anchors.get_mut(&ids[0]).unwrap();
     a.poll(E + E / 2);
-    assert_eq!(a.registry().sealed(), Some(1));
+    assert_eq!((a.registry().sealed(), a.final_root(1)), (Some(1), None));
     assert_eq!(a.revoke([9; 32], 1), Err(RegistryError::Sealed));
     assert_eq!(a.revoke([9; 32], 2), Ok(()));
 }
