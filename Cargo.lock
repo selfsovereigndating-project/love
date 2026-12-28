@@ -1866,6 +1866,7 @@ dependencies = [
  "iroh-base",
  "js-sys",
  "love-crypto",
+ "love-mailbox",
  "love-proto",
  "n0-error",
  "noq",

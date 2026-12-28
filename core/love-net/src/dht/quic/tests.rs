@@ -5,7 +5,11 @@ use std::{future::Future, net::Ipv4Addr, pin::pin};
 use love_crypto::sig::{
     CompositeAlg, CompositeSigningKey, Curve, MlDsaLevel, MlDsaSigningKey, SoftwareEcdsa,
 };
-use love_proto::dht::{Request, Response};
+use love_proto::{
+    anchor::Caps,
+    dht::{Request, Response},
+    records::NodeId,
+};
 
 use super::*;
 use crate::{
@@ -319,6 +323,10 @@ async fn serving_ends_when_the_endpoint_closes() -> Test {
     let server = dht(&lb, Mode::Server);
     let (stopped, ()) = tokio::join!(server.serve(), lb.endpoint.close());
     assert_eq!(stopped, Error::Io);
+    let lb = b.listen(RelayMap::empty()).await?;
+    let server = dht(&lb, Mode::Server);
+    let (stopped, ()) = tokio::join!(server.serve_with(&[]), lb.endpoint.close());
+    assert_eq!(stopped, Error::Io);
     Ok(())
 }
 
@@ -543,6 +551,97 @@ async fn a_stream_of_another_protocol_is_reset_before_its_request() -> Test {
     })
     .await??;
     assert!(matches!(reset, Ok(Err(_))));
+    Ok(())
+}
+
+/// Answers streams of its protocol of up to 16 bytes with the request,
+/// whether its prefix group is exempt and the first byte of the peer's node
+/// ID; nothing to an empty request, and 17 bytes to `long`.
+struct Echo(&'static str);
+
+impl Service for Echo {
+    fn protocol(&self) -> (&str, u32) {
+        (self.0, 1)
+    }
+
+    fn limits(&self) -> (u32, u32) {
+        (16, 16)
+    }
+
+    fn answer(&self, request: &[u8], peer: &NodeId, from: Option<Prefix>) -> Option<Vec<u8>> {
+        match request {
+            [] => None,
+            b"long" => Some(vec![0; 17]),
+            _ => Some([request, &[u8::from(from.is_none()), peer[0]]].concat()),
+        }
+    }
+}
+
+// spec: LP-20-R10, LP-20-R11, LP-21-R17, LP-21-R68
+#[tokio::test]
+async fn a_server_answers_the_streams_of_its_service() -> Test {
+    let (a, b, c) = (node(1)?, node(2)?, node(3)?);
+    let (la, lb, lc) = (
+        a.listen(RelayMap::empty()).await?,
+        b.listen(RelayMap::empty()).await?,
+        c.listen(RelayMap::empty()).await?,
+    );
+    let (server, leaf) = (dht(&lb, Mode::Server), dht(&lc, Mode::Client));
+    let at = |n: &Node<SoftwareEcdsa>, l: &Listener<'_, SoftwareEcdsa>| {
+        EndpointAddr::new(n.peer().endpoint).with_ip_addr(contact(n, l).addrs[0])
+    };
+    let (bob, carol) = (at(&b, &lb), at(&c, &lc));
+    let echo = |conn: Connection, request: &'static [u8], protocol| {
+        let la = &la;
+        // Limits above the server's, so that the server's own apply.
+        async move { la.exchange(&conn, protocol, request, (32, 32)).await }
+    };
+    let (answers, ping, leaf_answer) = tokio::select! {
+        e = server.serve_with(&[&Echo("echo"), &Echo("other")]) => Err(e),
+        e = leaf.serve_with(&[&Echo("echo")]) => Err(e),
+        t = async {
+            let (conn, _) = la.connect_node(bob, &b.id()).await?;
+            let mut answers = Vec::new();
+            for (request, protocol) in [
+                (&b"hi"[..], ("echo", 1)),
+                (b"yo", ("other", 1)),
+                (b"", ("echo", 1)),
+                (b"long", ("echo", 1)),
+                (&[7; 17], ("echo", 1)),
+                (b"hi", ("echo", 2)),
+            ] {
+                answers.push(echo(conn.clone(), request, protocol).await);
+            }
+            // The caps apply to a service's traffic: a response the month
+            // cannot hold is withheld, and a request the rate refuses is
+            // not answered.
+            let big = 1 << 30;
+            server.set_caps(Some(Caps { storage: big, rate: big, monthly: 2 }));
+            answers.push(echo(conn.clone(), b"hi", ("echo", 1)).await);
+            server.set_caps(Some(Caps { storage: big, rate: 0, monthly: big }));
+            answers.push(echo(conn.clone(), b"hi", ("echo", 1)).await);
+            server.set_caps(None);
+            // A stream whose protocol ID is empty is reset.
+            let (mut send, mut recv) = conn.open_bi().await.or(Err(Error::Io))?;
+            send.write_all(&[0]).await.or(Err(Error::Io))?;
+            let empty = timeout(Duration::from_secs(5), recv.read_to_end(64)).await;
+            answers.push(match empty {
+                Ok(Ok(bytes)) => Ok(bytes),
+                _ => Err(Error::Binding),
+            });
+            // The DHT still answers on the same connection.
+            let ping = la.converse(&conn, &Request::Ping.encode()).await;
+            let (conn, _) = la.connect_node(carol, &c.id()).await?;
+            Ok::<_, Error>((answers, ping, echo(conn, b"hi", ("echo", 1)).await))
+        } => t,
+    }?;
+    // Loopback is exempt from prefix groups.
+    assert_eq!(answers[0], Ok([&b"hi"[..], &[1, a.id()[0]]].concat()));
+    assert_eq!(answers[1], Ok([&b"yo"[..], &[1, a.id()[0]]].concat()));
+    assert!(answers[2..].iter().all(Result::is_err), "{answers:?}");
+    assert_eq!(ping, Ok(Response::Pong.encode()));
+    // A node in client mode resets them.
+    assert!(leaf_answer.is_err());
     Ok(())
 }
 

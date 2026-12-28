@@ -429,7 +429,7 @@ impl<W: Wire> Driver<W> {
         (self.clock)()
     }
 
-    fn dht(&self) -> MutexGuard<'_, Dht> {
+    pub(super) fn dht(&self) -> MutexGuard<'_, Dht> {
         lock(&self.dht)
     }
 

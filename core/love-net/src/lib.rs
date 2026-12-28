@@ -12,6 +12,8 @@ mod browser;
 pub mod dht;
 pub mod endpoint;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod mailbox;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mainline;
 #[cfg(target_arch = "wasm32")]
 pub use browser::BrowserByteStream;

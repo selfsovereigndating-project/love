@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "47 2 * * *"
   pull_request:
-    paths: ["sim/node/**", "sim/dht/**", "sim/shadow/**", "core/love-net/**", "third_party/noq-udp-1.7.0/**", ".github/workflows/shadow.yml"]
+    paths: ["sim/node/**", "sim/dht/**", "sim/shadow/**", "core/love-net/**", "core/love-mailbox/**", "third_party/noq-udp-1.7.0/**", ".github/workflows/shadow.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,6 +52,8 @@ jobs:
         run: sim/shadow/eclipse.sh
       - name: LP-21 anchor-role scenario (P1.NET.6)
         run: sim/shadow/anchors.sh
+      - name: LP-51 mailbox owner offline 7 days (P1.MSG.1)
+        run: sim/shadow/offline.sh
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: shadow-data, path: target/shadow }

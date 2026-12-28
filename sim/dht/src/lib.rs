@@ -19,7 +19,12 @@ use love_net::{
     Network, Node, SecretKey,
     dht::{Contact, Id, K, Request, Response, distance},
 };
-use love_proto::{cose::sig_alg_id, dht::bucket, records::CompositeKey, schema::Bytes};
+use love_proto::{
+    cose::sig_alg_id,
+    dht::bucket,
+    records::{CompositeKey, NetworkId},
+    schema::Bytes,
+};
 
 /// The port every node listens on; a Sybil host's identities take the
 /// ports after it.
@@ -31,7 +36,13 @@ pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 /// The simulated network: its own, so its protocol IDs match no real one.
 #[must_use]
 pub fn network() -> Network {
-    Network::Other(blake3(b"love-sim eclipse network"))
+    Network::Other(network_id())
+}
+
+/// The ID of the simulated network.
+#[must_use]
+pub fn network_id() -> NetworkId {
+    blake3(b"love-sim eclipse network")
 }
 
 /// The size of a scenario.
@@ -119,16 +130,19 @@ impl Seeds {
         }
     }
 
-    fn node(&self) -> Res<Node<SoftwareEcdsa>> {
+    fn signing(&self) -> Res<CompositeSigningKey<SoftwareEcdsa>> {
         let alg = CompositeAlg::MlDsa65P384;
-        let signing = CompositeSigningKey::new(
+        Ok(CompositeSigningKey::new(
             alg,
             MlDsaSigningKey::from_seed(alg.level(), &self.mldsa),
             SoftwareEcdsa::from_scalar(Curve::P384, &self.scalar)?,
-        )?;
+        )?)
+    }
+
+    fn node(&self) -> Res<Node<SoftwareEcdsa>> {
         Ok(Node::new(
             SecretKey::from_bytes(&self.endpoint),
-            signing,
+            self.signing()?,
             network(),
         )?)
     }
@@ -140,6 +154,29 @@ impl Seeds {
 /// Only if key generation fails.
 pub fn honest_node(i: u16) -> Res<Node<SoftwareEcdsa>> {
     Seeds::new("love-sim honest", &[u64::from(i)]).node()
+}
+
+/// The node of mailbox anchor `i` (`sim/shadow/mailbox.py`).
+///
+/// # Errors
+/// Only if key generation fails.
+pub fn anchor_node(i: u16) -> Res<Node<SoftwareEcdsa>> {
+    Seeds::new("love-sim anchor", &[u64::from(i)]).node()
+}
+
+/// The address of mailbox anchor `i`: `80.i.1.1` for the first 200.
+#[must_use]
+pub fn anchor_addr(i: u16) -> SocketAddr {
+    let [hi, lo] = [80 + i / 200, i % 200].map(|b| u8::try_from(b).unwrap_or(u8::MAX));
+    SocketAddr::from((Ipv4Addr::new(hi, lo, 1, 1), PORT))
+}
+
+/// The signing key of the mailbox scenario's inbox.
+///
+/// # Errors
+/// Only if key generation fails.
+pub fn inbox_signing() -> Res<CompositeSigningKey<SoftwareEcdsa>> {
+    Seeds::new("love-sim inbox", &[0]).signing()
 }
 
 /// The node of client `c`.
