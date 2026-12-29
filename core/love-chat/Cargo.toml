@@ -16,7 +16,7 @@ love-proto = { path = "../love-proto" }
 # Cargo.toml), and its feature turns on the suite. The feature of the same name
 # in `openmls` adds only defaults for other suites, and would lock some 160
 # crates we never build.
-openmls = { version = "=0.9.2", default-features = false }
+openmls = { version = "=0.10.0", default-features = false }
 openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 
 [dev-dependencies]
