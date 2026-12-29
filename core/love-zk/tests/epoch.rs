@@ -316,3 +316,29 @@ fn the_genesis_keys_are_the_anchor_set() {
     assert_eq!(set.len(), g.anchors.keys.len());
     assert!(!set.is_empty());
 }
+
+static CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn counting(
+    s: &AnchorSet,
+    n: &love_proto::records::NetworkId,
+    e: &[u8],
+) -> Result<(u64, love_proto::records::Digest, Root), EpochError> {
+    CHECKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    epoch::check(s, n, e)
+}
+
+#[test]
+fn a_record_held_is_not_checked_again() {
+    // spec: LP-31-R36
+    let keys: Vec<Key> = (1..=4).map(anchor).collect();
+    let mut f = Finality::with_check(set(&keys), NET, counting);
+    let v = vote(&keys[0], 2, root(1));
+    assert_eq!(f.add(&v, 2), Ok(2));
+    assert_eq!(f.add(&v, 2), Ok(2));
+    assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // Once its epoch is forgotten, it is refused like any other.
+    f.forget_before(3);
+    assert_eq!(f.add(&v, 3), Err(EpochError::Stale));
+    assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 2);
+}

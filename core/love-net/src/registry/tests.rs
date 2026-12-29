@@ -418,6 +418,9 @@ async fn links<C: ClassicalSigner>(
     // not where it says is not reached.
     let fresh = Carrier::new(&listeners[0]);
     assert!(!fresh.knows(&ids[1]) && carrier.knows(&ids[1]));
+    let told = Carrier::new(&listeners[0]);
+    told.know(resolved[1].clone());
+    assert!(told.knows(&ids[1]));
     // A request answered first, so that a connection is kept.
     tokio::time::sleep(SEND_TIMEOUT).await;
     assert!(carrier.send(&ids[1], roots).await.is_some());

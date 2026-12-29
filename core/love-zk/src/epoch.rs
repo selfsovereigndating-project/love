@@ -200,6 +200,10 @@ pub struct Finality {
     net: NetworkId,
     check: Check,
     votes: BTreeMap<u64, BTreeMap<Digest, BTreeMap<Root, Vec<u8>>>>,
+    /// The records already checked and held, with their epochs: anchors
+    /// pass the same records on again and again (LP-31-R36), and a record
+    /// checked once need not be checked again.
+    held: BTreeMap<Vec<u8>, u64>,
     floor: u64,
 }
 
@@ -220,6 +224,7 @@ impl Finality {
             net,
             check,
             votes: BTreeMap::new(),
+            held: BTreeMap::new(),
             floor: 0,
         }
     }
@@ -251,6 +256,9 @@ impl Finality {
     /// [`EpochError::Stale`] for one before [`Finality::forget_before`]
     /// was last called with, and as [`check`].
     pub fn add(&mut self, envelope: &[u8], started: u64) -> Result<u64, EpochError> {
+        if let Some(&epoch) = self.held.get(envelope) {
+            return Ok(epoch);
+        }
         let (epoch, anchor, vote) = (self.check)(&self.set, &self.net, envelope)?;
         if epoch > started {
             return Err(EpochError::Early);
@@ -266,6 +274,7 @@ impl Finality {
             .or_default();
         if votes.len() < 2 {
             votes.entry(vote).or_insert_with(|| envelope.to_vec());
+            self.held.insert(envelope.to_vec(), epoch);
         }
         Ok(epoch)
     }
@@ -275,6 +284,8 @@ impl Finality {
     pub fn forget_before(&mut self, epoch: u64) {
         self.floor = self.floor.max(epoch);
         self.votes = self.votes.split_off(&self.floor);
+        let floor = self.floor;
+        self.held.retain(|_, e| *e >= floor);
     }
 
     /// The number of votes held, counting each anchor's roots per epoch.

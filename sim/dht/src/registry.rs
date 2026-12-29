@@ -7,11 +7,11 @@
 //!
 //! [`ANCHORS`] anchors carry the registry over LP-20 QUIC with the epochs
 //! of a mock network, [`E`] seconds long; the last ten join when
-//! epoch [`FIRST`] + 3 starts and catch up. The registrant submits
+//! epoch `FIRST` + 3 starts and catch up. The registrant submits
 //! [`REGISTRATIONS`] registrations, each to [`love_zk::carriage::FORWARD`]
 //! anchors picked at random, and every fourth names the issuer [`REVOKED`],
-//! which a trust-list update revokes from epoch [`FIRST`] + 5 on: every
-//! anchor applies it once epoch [`FIRST`] + 4 has started, before it signs
+//! which a trust-list update revokes from epoch `FIRST` + 5 on: every
+//! anchor applies it once epoch `FIRST` + 4 has started, before it signs
 //! that epoch.
 //!
 //! Each anchor prints one `final epoch=<k> root=<hex> leaves=<n>` line per
@@ -40,13 +40,14 @@ use love_net::{
     registry::{Carrier, RegistryAnchor, submit},
 };
 use love_proto::{
-    endpoint::Reach,
-    records::{Digest, Header, NodeId, Proof, Registration},
+    Record, cose,
+    endpoint::{Reach, Resolved},
+    records::{Digest, EpochRoot, Header, NetworkId, NodeId, Proof, Registration},
     schema::Bytes,
 };
 use love_zk::{
     carriage::Anchor,
-    epoch::{self, AnchorSet, Finality},
+    epoch::{self, AnchorSet, EpochError, Finality, Root},
     registry::{Entry, NEVER, Registry},
 };
 use tokio::time::sleep;
@@ -74,7 +75,8 @@ fn e() -> u64 {
         .unwrap_or(E)
 }
 
-/// The first epoch of this run (see [`FIRST`]).
+/// The first epoch of this run: the one Shadow's clock starts in, at
+/// 2000-01-01T00:00:00Z.
 fn first() -> u64 {
     946_684_800 / e()
 }
@@ -83,16 +85,12 @@ fn first() -> u64 {
 fn at(k: u64) -> u64 {
     first() + k
 }
-/// The first epoch: the one Shadow's clock starts in, at
-/// 2000-01-01T00:00:00Z.
-pub const FIRST: u64 = 946_684_800 / E;
 /// Registrations the registrant submits.
 pub const REGISTRATIONS: u64 = 40;
 /// The issuer that the trust-list update revokes.
 pub const REVOKED: Digest = [0x58; 32];
-/// The first epoch without the revoked issuer's entries.
-pub const REVOKED_FROM: u64 = FIRST + 5;
 
+/// The first epoch without the revoked issuer's entries.
 fn revoked_from() -> u64 {
     at(5)
 }
@@ -159,6 +157,29 @@ fn hex(d: &Digest) -> String {
     })
 }
 
+/// A stand-in for [`epoch::check`] that reads a record without checking
+/// its signature: with `LOVE_SIM_UNSIGNED` set, for local runs of many
+/// anchors on one machine (`sim/shadow/local.sh`), whose processors the
+/// signature checks would saturate, which Shadow does not model. Never in
+/// Shadow: it would let unsigned votes make a root final.
+fn unsigned(
+    _: &AnchorSet,
+    net: &NetworkId,
+    envelope: &[u8],
+) -> Result<(u64, Digest, Root), EpochError> {
+    let payload = cose::unverified_payload(envelope).map_err(|_| EpochError::Malformed)?;
+    let r = EpochRoot::decode(&payload).map_err(|_| EpochError::Malformed)?;
+    if r.hdr.net != *net {
+        return Err(EpochError::Header);
+    }
+    let vote = Root {
+        root: r.root,
+        count: r.count,
+        trust: r.trust,
+    };
+    Ok((r.epoch, r.anchor, vote))
+}
+
 /// The anchor's state machine, with the stand-in proof check and a signer
 /// that keeps its record in memory: no anchor restarts in this scenario.
 fn state(i: u16) -> Res<Anchor> {
@@ -172,7 +193,11 @@ fn state(i: u16) -> Res<Anchor> {
         me,
         ids()?,
         Registry::new(e())?,
-        Finality::new(AnchorSet::new(&keys), net),
+        if std::env::var_os("LOVE_SIM_UNSIGNED").is_some() {
+            Finality::with_check(AnchorSet::new(&keys), net, unsigned)
+        } else {
+            Finality::new(AnchorSet::new(&keys), net)
+        },
         BTreeMap::new(),
         first(),
         (
@@ -221,6 +246,11 @@ pub async fn anchor(i: u16) -> Res<()> {
             sleep(Duration::from_secs(2)).await;
         }
         let mut last_published = now();
+        if direct() {
+            for j in 0..anchors() {
+                carrier.know(record(j)?);
+            }
+        }
         // Late anchors publish their records only once they start.
         loop {
             let missing: Vec<NodeId> = all.iter().filter(|n| !carrier.knows(n)).copied().collect();
@@ -259,7 +289,10 @@ pub async fn anchor(i: u16) -> Res<()> {
                 registry.with_anchor(|a| a.signed().iter().map(|(k, r)| (*k, r.count)).collect());
             for (k, n) in signed {
                 if signs.insert(k) {
-                    println!("signed epoch={k} leaves={n} at={} step_ms={took}", now() - first() * e());
+                    println!(
+                        "signed epoch={k} leaves={n} at={} step_ms={took}",
+                        now() - first() * e()
+                    );
                 }
             }
             if took > 3000 {
@@ -288,6 +321,30 @@ pub async fn anchor(i: u16) -> Res<()> {
         r = work => r,
         r = find => r,
     }
+}
+
+/// Whether anchors are handed one another's records instead of looking
+/// them up through the DHT: with `LOVE_SIM_DIRECT` set, for local runs of
+/// many anchors on one machine, where the lookups' handshakes would
+/// saturate its processors. Shadow runs always look them up.
+fn direct() -> bool {
+    std::env::var_os("LOVE_SIM_DIRECT").is_some()
+}
+
+/// The record of anchor `i`, as its endpoint record would give it.
+fn record(i: u16) -> Res<Resolved> {
+    let node = anchor_node(i)?;
+    Ok(Resolved {
+        node: node.id(),
+        key: node.key(),
+        seq: 0,
+        exp: u64::MAX,
+        reach: Reach {
+            ep: *node.peer().endpoint.as_bytes(),
+            quic: vec![anchor_addr(i)],
+            ..Reach::default()
+        },
+    })
 }
 
 /// A small deterministic generator, to pick anchors at random.
@@ -352,7 +409,19 @@ pub async fn registrant() -> Res<()> {
     let net = network_id();
     // Again until most are found: their records may not be stored yet.
     let mut found = Vec::new();
+    if direct() {
+        let picked: Vec<_> = wanted.iter().collect();
+        for i in 0..anchors() {
+            let r = record(i)?;
+            if picked.contains(&&r.node) {
+                found.push(r);
+            }
+        }
+    }
     for _ in 0..10 {
+        if found.len() >= 9 {
+            break;
+        }
         found = stream::iter(&wanted)
             .map(|id| dht.resolve(&net, true, id))
             .buffer_unordered(4)

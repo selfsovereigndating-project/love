@@ -30,6 +30,7 @@ docker run --rm --cap-add NET_ADMIN --ulimit nofile=65536 \
   -v love-sim-rustup:/usr/local/rustup \
   -e CARGO_TARGET_DIR=/t -e LOVE_DHTNODE=/t/release/love-dhtnode \
   -e LOVE_SIM_ANCHORS="${LOVE_SIM_ANCHORS:-}" -e LOVE_SIM_EPOCH="${LOVE_SIM_EPOCH:-}" \
+  ${LOVE_SIM_UNSIGNED:+-e LOVE_SIM_UNSIGNED=1} ${LOVE_SIM_DIRECT:+-e LOVE_SIM_DIRECT=1} \
   -w /w rust:1-bookworm bash -euc "
     command -v ip >/dev/null || { apt-get -qq update && apt-get -qq install -y iproute2; } >/dev/null
     ip route add local 70.0.0.0/8 dev lo

@@ -11,7 +11,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::{StreamExt, future::join_all, stream};
+use futures_util::{StreamExt, stream};
 use iroh::endpoint::{Connection, VarInt};
 use love_proto::{
     Record,
@@ -50,6 +50,11 @@ pub const MAX_OUTBOX: usize = 1024;
 /// or submits that keep coming, wait for the next round rather than keep
 /// the anchor from polling and signing.
 pub const PASSES: usize = 8;
+
+/// The most requests a round has in flight at once: when every anchor
+/// signs and votes at the same moment, more would open connections to
+/// every other anchor at once.
+pub const SENDS: usize = 16;
 
 /// How long [`Carrier::send`] waits for a dial and the answer, once it is
 /// its turn: with [`PASSES`], and an anchor that failed counting as down
@@ -123,7 +128,10 @@ impl RegistryAnchor {
             if out.is_empty() {
                 break;
             }
-            let answers = join_all(out.iter().map(|(to, req)| carrier.send(to, req))).await;
+            let answers: Vec<_> = stream::iter(out.iter().map(|(to, req)| carrier.send(to, req)))
+                .buffered(SENDS)
+                .collect()
+                .await;
             let now = (self.clock)();
             let mut next = core::mem::take(&mut *self.outbox());
             for ((to, req), resp) in out.into_iter().zip(answers) {
@@ -242,6 +250,12 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         self.conns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Keep `resolved`, a record found otherwise than through
+    /// [`Carrier::resolve`], whose validity the caller has checked.
+    pub fn know(&self, resolved: Resolved) {
+        self.peers().insert(resolved.node, resolved);
+    }
+
     /// Whether it knows where `node` is.
     #[must_use]
     pub fn knows(&self, node: &NodeId) -> bool {
@@ -313,9 +327,8 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
             link.conn = Some(kept);
             response
         })
-        .await
-        .ok()
-        .flatten();
+        .await;
+        let response = response.ok().flatten();
         link.down_until = response.is_none().then(|| Instant::now() + SEND_TIMEOUT);
         response
     }

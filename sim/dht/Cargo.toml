@@ -16,7 +16,7 @@ love-crypto = { path = "../../core/love-crypto" }
 love-mailbox = { path = "../../core/love-mailbox" }
 love-net = { path = "../../core/love-net" }
 love-proto = { path = "../../core/love-proto" }
-love-zk = { path = "../../core/love-zk" }
+love-zk = { path = "../../core/love-zk", features = ["simulation"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "time", "io-util"] }
 
