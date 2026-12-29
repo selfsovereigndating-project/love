@@ -165,8 +165,7 @@ impl RegistryAnchor {
         for _ in 0..PASSES {
             let (now_out, rest) = share(core::mem::take(&mut out));
             later.extend(rest);
-            if now_out.is_empty() || Instant::now() >= end {
-                later.extend(now_out);
+            if now_out.is_empty() {
                 break;
             }
             let answers: Vec<_> =

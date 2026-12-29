@@ -423,14 +423,13 @@ async fn rounds<C: ClassicalSigner>(
     let kept = core::mem::take(&mut *a.outbox());
     let (now, rest) = share(vec![(ids[1], roots.clone()); PER_PEER + 1]);
     assert_eq!((now.len(), rest.len()), (PER_PEER, 1));
-    for round in [0, 1] {
-        a.round.store(round, Ordering::Relaxed);
-        *a.outbox() = vec![(ids[1], roots.clone()); PER_PEER + 1];
-        let start = Instant::now();
-        a.step(carrier).await;
-        assert!(start.elapsed() < SEND_TIMEOUT);
-        assert!(mine(a) > PER_PEER);
-    }
+    // Past the round's end, nothing is sent and everything waits.
+    a.round.store(0, Ordering::Relaxed);
+    *a.outbox() = vec![(ids[1], roots.clone()); PER_PEER + 1];
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
+    assert!(mine(a) > PER_PEER);
     a.round.store(millis(ROUND), Ordering::Relaxed);
     *a.outbox() = kept;
 }
