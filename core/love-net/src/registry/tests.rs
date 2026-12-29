@@ -460,6 +460,15 @@ async fn links<C: ClassicalSigner>(
     let again = std::time::Instant::now();
     assert!(fresh.send(&ids[2], roots).await.is_none());
     assert!(again.elapsed() < Duration::from_secs(1));
+    let link = Arc::clone(fresh.conns().get(&ids[2]).unwrap());
+    let until = link.lock().await.down_until.unwrap();
+    assert!(until > Instant::now());
+    // Even where it is now found, it is not tried before that time...
+    fresh.know(resolved[2].clone());
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    // ...and is from then on.
+    link.lock().await.down_until = Some(Instant::now());
+    assert!(fresh.send(&ids[2], roots).await.is_some());
 }
 
 // spec: LP-31-R31, LP-31-R33, LP-31-R35, LP-31-R36

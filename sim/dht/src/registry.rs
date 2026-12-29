@@ -30,6 +30,7 @@ use std::{
 
 use futures_util::{StreamExt, stream};
 use love_crypto::sig::SoftwareEcdsa;
+use love_crypto::sig::{CompositeAlg, CompositePublicKey};
 use love_dhtnode::{
     Res, anchor_addr, anchor_node, anchor_signing, client_addr, client_node, contact, network_id,
 };
@@ -246,11 +247,7 @@ pub async fn anchor(i: u16) -> Res<()> {
             sleep(Duration::from_secs(2)).await;
         }
         let mut last_published = now();
-        if direct() {
-            for j in 0..anchors() {
-                carrier.know(record(j)?);
-            }
-        }
+        hand_out(&carrier)?;
         // Late anchors publish their records only once they start.
         loop {
             let missing: Vec<NodeId> = all.iter().filter(|n| !carrier.knows(n)).copied().collect();
@@ -336,7 +333,7 @@ fn record(i: u16) -> Res<Resolved> {
     let node = anchor_node(i)?;
     Ok(Resolved {
         node: node.id(),
-        key: node.key(),
+        key: CompositePublicKey::from_bytes(CompositeAlg::MlDsa65P384, &node.key().pk.0)?,
         seq: 0,
         exp: u64::MAX,
         reach: Reach {
@@ -345,6 +342,16 @@ fn record(i: u16) -> Res<Resolved> {
             ..Reach::default()
         },
     })
+}
+
+/// With [`direct`], give `carrier` every anchor's record.
+fn hand_out<C: love_crypto::sig::ClassicalSigner>(carrier: &Carrier<'_, C>) -> Res<()> {
+    if direct() {
+        for j in 0..anchors() {
+            carrier.know(record(j)?);
+        }
+    }
+    Ok(())
 }
 
 /// A small deterministic generator, to pick anchors at random.
