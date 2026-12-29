@@ -394,22 +394,69 @@ async fn exchange<C: ClassicalSigner>(
     );
     let elsewhere = ask(&listeners[0], &resolved[1].reach, &ids[2], &roots).await;
     assert!(elsewhere.is_none());
+    links(listeners, &carriers[0], &ids, &resolved, &roots).await;
+    // A node with no record is not kept.
+    assert_eq!(
+        carriers[0]
+            .resolve(&drivers[0], &NET, true, &[[7; 32]])
+            .await,
+        0
+    );
+    Ok([good, forged])
+}
+
+/// What [`Carrier::send`] does with a kept connection that fails and with
+/// an anchor that is not where it says.
+async fn links<C: ClassicalSigner>(
+    listeners: &[Listener<'_, C>],
+    carrier: &Carrier<'_, C>,
+    ids: &[NodeId],
+    resolved: &[Resolved],
+    roots: &RegistryRequest,
+) {
     // A connection kept that fails is dialled again; an anchor that is
     // not where it says is not reached.
     let fresh = Carrier::new(&listeners[0]);
-    assert!(!fresh.knows(&ids[1]) && carriers[0].knows(&ids[1]));
-    let kept = Arc::clone(carriers[0].conns().get(&ids[1]).unwrap());
+    assert!(!fresh.knows(&ids[1]) && carrier.knows(&ids[1]));
+    // A request answered first, so that a connection is kept.
+    tokio::time::sleep(SEND_TIMEOUT).await;
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    let kept = Arc::clone(carrier.conns().get(&ids[1]).unwrap());
     kept.lock()
         .await
+        .conn
         .as_ref()
         .unwrap()
+        .conn
         .close(VarInt::from_u32(0), b"");
-    assert!(carriers[0].send(&ids[1], &roots).await.is_some());
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    // One the anchor would no longer answer on is not used: after too many
+    // streams, a pause or too long.
+    let long = tokio::time::Instant::now()
+        .checked_sub(KEPT_LIFETIME)
+        .unwrap();
+    for spoil in [0, 1, 2] {
+        {
+            let mut link = kept.lock().await;
+            let k = link.conn.as_mut().unwrap();
+            match spoil {
+                0 => k.streams = crate::dht::MAX_STREAMS,
+                1 => k.used = long,
+                _ => k.opened = long,
+            }
+            assert!(!k.fresh());
+        }
+        assert!(carrier.send(&ids[1], roots).await.is_some());
+        assert!(kept.lock().await.conn.as_ref().unwrap().fresh());
+    }
     let mut wrong = resolved[1].clone();
     wrong.node = ids[2];
     fresh.peers().insert(ids[2], wrong);
-    assert!(fresh.send(&ids[2], &roots).await.is_none());
-    Ok([good, forged])
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    // Down for a while: not dialled again at once.
+    let again = std::time::Instant::now();
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    assert!(again.elapsed() < Duration::from_secs(1));
 }
 
 // spec: LP-31-R31, LP-31-R33, LP-31-R35, LP-31-R36

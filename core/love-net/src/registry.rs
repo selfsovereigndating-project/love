@@ -20,7 +20,10 @@ use love_proto::{
     records::{NetworkId, NodeId, Registration, RegistryRequest, RegistryResponse},
 };
 use love_zk::carriage::{Anchor, FORWARD, Outgoing, op, status, valid_response};
-use tokio::{sync::Mutex as AsyncMutex, time::timeout};
+use tokio::{
+    sync::Mutex as AsyncMutex,
+    time::{Instant, timeout},
+};
 
 use crate::{
     ClassicalSigner, Listener,
@@ -46,12 +49,21 @@ pub const MAX_OUTBOX: usize = 1024;
 /// The most passes of requests one round sends: answers that keep asking,
 /// or submits that keep coming, wait for the next round rather than keep
 /// the anchor from polling and signing.
-pub const PASSES: usize = 2;
+pub const PASSES: usize = 8;
 
-/// How long [`Carrier::send`] waits in all, for the anchor's connection,
-/// a dial and the answer: with [`PASSES`], a round ends in seconds even
-/// when anchors are down, so that the anchor signs every epoch on time.
+/// How long [`Carrier::send`] waits for a dial and the answer, once it is
+/// its turn: with [`PASSES`], and an anchor that failed counting as down
+/// for as long, a round ends in seconds even when anchors are down, so
+/// that the anchor signs every epoch on time.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long a kept connection may go unused and still be used: half the
+/// pause after which an anchor's server ends it.
+pub const KEPT_IDLE: Duration = Duration::from_secs(5);
+
+/// How long a kept connection is used in all: well within the lifetime
+/// an anchor's server gives it.
+pub const KEPT_LIFETIME: Duration = Duration::from_secs(45);
 
 /// The most endpoint lookups a [`Carrier`] runs at once: many at once let
 /// their requests time out on a busy node.
@@ -159,9 +171,48 @@ impl Service for RegistryAnchor {
     }
 }
 
-/// The connection kept to one anchor, if any, behind a lock that lets one
-/// request at a time use it.
-type Kept = Arc<AsyncMutex<Option<Connection>>>;
+/// The connection kept to one anchor, if any, and until when the anchor
+/// counts as down after a request to it failed.
+#[derive(Default)]
+struct Link {
+    conn: Option<Kept>,
+    down_until: Option<Instant>,
+}
+
+/// A connection kept, with what decides whether the anchor still answers
+/// on it: an anchor's server ends a connection after
+/// [`crate::dht::MAX_STREAMS`] streams, a pause or a lifetime, and opens
+/// no stream on it after that.
+struct Kept {
+    conn: Connection,
+    opened: Instant,
+    used: Instant,
+    streams: usize,
+}
+
+impl Kept {
+    fn new(conn: Connection) -> Self {
+        let now = Instant::now();
+        Self {
+            conn,
+            opened: now,
+            used: now,
+            streams: 0,
+        }
+    }
+
+    /// Whether a new stream on it is still answered: well within the
+    /// server's limits.
+    fn fresh(&self) -> bool {
+        let now = Instant::now();
+        self.streams < crate::dht::MAX_STREAMS
+            && now.duration_since(self.used) < KEPT_IDLE
+            && now.duration_since(self.opened) < KEPT_LIFETIME
+    }
+}
+
+/// A [`Link`] behind a lock that lets one request at a time use it.
+type Shared = Arc<AsyncMutex<Link>>;
 
 /// Carries an anchor's requests to the other anchors of its set over
 /// LP-20 QUIC, dialling each where its endpoint record says and pinning
@@ -169,7 +220,7 @@ type Kept = Arc<AsyncMutex<Option<Connection>>>;
 pub struct Carrier<'a, C: ClassicalSigner> {
     listener: &'a Listener<'a, C>,
     peers: Mutex<HashMap<NodeId, Resolved>>,
-    conns: Mutex<HashMap<NodeId, Kept>>,
+    conns: Mutex<HashMap<NodeId, Shared>>,
 }
 
 impl<'a, C: ClassicalSigner> Carrier<'a, C> {
@@ -187,7 +238,7 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         self.peers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Kept>> {
+    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Shared>> {
         self.conns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -208,15 +259,18 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         devnet: bool,
         nodes: &[NodeId],
     ) -> usize {
-        let found: Vec<_> = stream::iter(nodes)
+        // Each kept as it comes, for rounds running meanwhile to use.
+        stream::iter(nodes)
             .map(|node| dht.resolve(net, devnet, node))
             .buffer_unordered(LOOKUPS)
-            .collect()
+            .for_each(|found| {
+                if let Some(resolved) = found {
+                    self.peers().insert(resolved.node, resolved);
+                }
+                async {}
+            })
             .await;
-        let mut peers = self.peers();
-        for resolved in found.into_iter().flatten() {
-            peers.insert(resolved.node, resolved);
-        }
+        let peers = self.peers();
         nodes.iter().filter(|n| peers.contains_key(*n)).count()
     }
 
@@ -225,32 +279,44 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
     /// again when it fails: the response, or `None` if the anchor could
     /// not be reached or did not answer in time.
     pub async fn send(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
-        timeout(SEND_TIMEOUT, self.send_now(to, request))
-            .await
-            .ok()
-            .flatten()
-    }
-
-    async fn send_now(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
         let resolved = self.peers().get(to).cloned()?;
         let bytes = request.encode();
         // One request at a time per anchor: an anchor answers the streams
-        // of one connection in turn, so more would only wait there.
-        let kept = Arc::clone(self.conns().entry(*to).or_default());
-        let mut kept = kept.lock().await;
-        if let Some(conn) = kept.as_ref() {
-            if let Some(response) = exchange(self.listener, conn, &bytes).await {
-                return Some(response);
-            }
-            *kept = None;
+        // of one connection in turn, so more would only wait there. The
+        // wait for the turn is not timed; the request is.
+        let link = Arc::clone(self.conns().entry(*to).or_default());
+        let mut link = link.lock().await;
+        // An anchor that just failed is not tried again at once: requests
+        // queued behind the failure would each wait out the timeout.
+        if link.down_until.is_some_and(|t| Instant::now() < t) {
+            return None;
         }
-        let conn = self
-            .listener
-            .connect_reach(&resolved.reach, &resolved.node)
-            .await
-            .ok()?;
-        let response = exchange(self.listener, &conn, &bytes).await;
-        *kept = Some(conn);
+        let response = timeout(SEND_TIMEOUT, async {
+            if let Some(kept) = link.conn.as_mut().filter(|k| k.fresh()) {
+                kept.streams += 1;
+                kept.used = Instant::now();
+                if let Some(response) = exchange(self.listener, &kept.conn, &bytes).await {
+                    return Some(response);
+                }
+            }
+            if let Some(stale) = link.conn.take() {
+                stale.conn.close(VarInt::from_u32(0), b"");
+            }
+            let conn = self
+                .listener
+                .connect_reach(&resolved.reach, &resolved.node)
+                .await
+                .ok()?;
+            let mut kept = Kept::new(conn);
+            kept.streams = 1;
+            let response = exchange(self.listener, &kept.conn, &bytes).await;
+            link.conn = Some(kept);
+            response
+        })
+        .await
+        .ok()
+        .flatten();
+        link.down_until = response.is_none().then(|| Instant::now() + SEND_TIMEOUT);
         response
     }
 }

@@ -33,3 +33,14 @@ docker run -it --shm-size=4g --security-opt seccomp=unconfined -v "$PWD:/love" u
 `love-dhtnode` (in `sim/dht/`) is the LP-21 DHT of `love-net` behind a small command line: an honest server, all Sybil identities of one host, or a client; or, for the anchor scenario, a seed, a home server or a phone, each stepping the anchor role every 10 seconds. The Sybils answer every lookup with other Sybils and with false claims: the target's node ID at a Sybil's address and a made-up node ID at the target's address. `eclipse.py yaml` writes the Shadow configuration and `eclipse.py check` reads each host's stdout. The node runs `love-net` unchanged with two simulator-only build changes: a [patched `noq-udp`](../../third_party/README.md#noq-udp-simulator-only), because Shadow lacks `IP_PKTINFO` and `recvmmsg`, and AWS-LC without CPU jitter entropy (`sim/dht/.cargo/config.toml`), because Shadow emulates the cycle counter.
 
 `just sim-test` checks `love-simnode` and the Python checkers without Shadow, as part of `just check`; `just sim-dht` checks `love-dhtnode`, in the Shadow workflow.
+
+## Without Shadow
+
+`sim/shadow/local.sh <scenario>` runs a scenario's `love-dhtnode` processes
+in a Linux container on any machine with Docker, then checks the result, in
+minutes rather than a CI run, with every host's output under
+`target/shadow-local/<scenario>/hosts`. The scenario's addresses are routed
+to loopback inside the container, so nodes keep their Shadow addresses and
+prefix groups. All nodes share the machine's processors, which Shadow does
+not model: try large scenarios smaller first (`LOVE_SIM_ANCHORS=20` for
+the registry). Scenarios that support it: `registry`.

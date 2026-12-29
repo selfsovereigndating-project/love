@@ -53,8 +53,36 @@ use tokio::time::sleep;
 
 /// Anchors in the set.
 pub const ANCHORS: u16 = 100;
+
+/// The anchors of this run: [`ANCHORS`], or fewer with `LOVE_SIM_ANCHORS`
+/// set, to try the scenario on a small machine.
+fn anchors() -> u16 {
+    std::env::var("LOVE_SIM_ANCHORS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(ANCHORS)
+}
 /// The epoch length of a mock network, in seconds (P1.ZK.4).
 pub const E: u64 = 15;
+
+/// The epoch length of this run: [`E`], or longer with `LOVE_SIM_EPOCH`
+/// set, to run the scenario on a machine slower than Shadow's clock.
+fn e() -> u64 {
+    std::env::var("LOVE_SIM_EPOCH")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(E)
+}
+
+/// The first epoch of this run (see [`FIRST`]).
+fn first() -> u64 {
+    946_684_800 / e()
+}
+
+/// Epoch `FIRST + k` of this run.
+fn at(k: u64) -> u64 {
+    first() + k
+}
 /// The first epoch: the one Shadow's clock starts in, at
 /// 2000-01-01T00:00:00Z.
 pub const FIRST: u64 = 946_684_800 / E;
@@ -64,26 +92,38 @@ pub const REGISTRATIONS: u64 = 40;
 pub const REVOKED: Digest = [0x58; 32];
 /// The first epoch without the revoked issuer's entries.
 pub const REVOKED_FROM: u64 = FIRST + 5;
+
+fn revoked_from() -> u64 {
+    at(5)
+}
 /// How often an anchor republishes its endpoint record, in seconds
 /// (LP-21-R36).
 const REPUBLISH: u64 = 25 * 60;
 
+/// Seconds since 1970 on the scenario's clock: Shadow's, which starts at
+/// 2000-01-01, or outside Shadow the same, counted from `LOVE_SIM_T0`, the
+/// Unix time at which the run started.
 fn now() -> u64 {
-    SystemTime::now()
+    let real = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+        .map_or(0, |d| d.as_secs());
+    std::env::var("LOVE_SIM_T0")
+        .ok()
+        .and_then(|t| t.parse::<u64>().ok())
+        .map_or(real, |t0| first() * e() + real.saturating_sub(t0))
 }
 
 /// Sleep until `at` seconds after Shadow's start.
 async fn until(at: u64) {
-    let at = FIRST * E + at;
+    let at = first() * e() + at;
     sleep(Duration::from_secs(at.saturating_sub(now()))).await;
 }
 
 fn options(addr: SocketAddr) -> Options {
     Options {
         port_mapping: false,
-        bind: vec![SocketAddr::from(([0, 0, 0, 0], addr.port()))],
+        // Its own address: outside Shadow, the hosts share one machine.
+        bind: vec![addr],
         ..Options::default()
     }
 }
@@ -109,7 +149,7 @@ fn seeds(own: &NodeId) -> Res<Vec<Contact>> {
 }
 
 fn ids() -> Res<Vec<NodeId>> {
-    (0..ANCHORS).map(|i| Ok(anchor_node(i)?.id())).collect()
+    (0..anchors()).map(|i| Ok(anchor_node(i)?.id())).collect()
 }
 
 fn hex(d: &Digest) -> String {
@@ -123,7 +163,7 @@ fn hex(d: &Digest) -> String {
 /// that keeps its record in memory: no anchor restarts in this scenario.
 fn state(i: u16) -> Res<Anchor> {
     let me = anchor_node(i)?.id();
-    let keys = (0..ANCHORS)
+    let keys = (0..anchors())
         .map(|j| Ok(anchor_node(j)?.key()))
         .collect::<Res<Vec<_>>>()?;
     let signer = anchor_signing(i)?;
@@ -131,10 +171,10 @@ fn state(i: u16) -> Res<Anchor> {
     Ok(Anchor::new(
         me,
         ids()?,
-        Registry::new(E)?,
+        Registry::new(e())?,
         Finality::new(AnchorSet::new(&keys), net),
         BTreeMap::new(),
-        FIRST,
+        first(),
         (
             Box::new(|r: &Registration, _| {
                 (r.reg.sys == 0).then_some(Entry {
@@ -158,7 +198,7 @@ pub async fn anchor(i: u16) -> Res<()> {
         .listen_with_options(RelayMap::empty(), &options(anchor_addr(i)))
         .await?;
     let dht = dht(&listener, Mode::Server);
-    let registry = RegistryAnchor::new(state(i)?);
+    let registry = RegistryAnchor::with_clock(state(i)?, Box::new(now));
     let carrier = Carrier::new(&listener);
     let reach = Reach {
         ep: *node.peer().endpoint.as_bytes(),
@@ -166,45 +206,75 @@ pub async fn anchor(i: u16) -> Res<()> {
         ..Reach::default()
     };
     let all = ids()?;
-    let work = async {
-        let answered = dht.bootstrap(&seeds(&node.id())?).await;
+    // Finding the others runs beside the rounds, which must not wait on
+    // lookups: an anchor signs each epoch half an epoch after it starts.
+    let find = async {
+        // Until its record is stored somewhere: the seeds may not be up yet.
         let mut publisher = Publisher::new(Mode::Server, true);
-        let stored = publisher.publish(&node, &dht, &reach).await?;
-        println!("published bootstrap={answered} stored={stored}");
-        let mut last_published = now();
-        let mut known = 0;
-        let mut next_lookup = 0;
-        let mut revoked = false;
-        let mut reported = BTreeSet::new();
         loop {
-            // Look up the anchors not found yet, every ten seconds: late
-            // ones publish their records only once they start.
-            if known < all.len() && now() >= next_lookup {
-                let missing: Vec<NodeId> =
-                    all.iter().filter(|n| !carrier.knows(n)).copied().collect();
+            let answered = dht.bootstrap(&seeds(&node.id())?).await;
+            let stored = publisher.publish(&node, &dht, &reach).await?;
+            println!("published bootstrap={answered} stored={stored}");
+            if stored > 0 {
+                break;
+            }
+            sleep(Duration::from_secs(2)).await;
+        }
+        let mut last_published = now();
+        // Late anchors publish their records only once they start.
+        loop {
+            let missing: Vec<NodeId> = all.iter().filter(|n| !carrier.knows(n)).copied().collect();
+            if !missing.is_empty() {
+                let began = std::time::Instant::now();
                 carrier.resolve(&dht, &network_id(), true, &missing).await;
-                known = all.iter().filter(|n| carrier.knows(n)).count();
-                next_lookup = now() + 10;
+                let known = all.iter().filter(|n| carrier.knows(n)).count();
+                println!(
+                    "known={known} at={} lookup_ms={}",
+                    now() - first() * e(),
+                    began.elapsed().as_millis()
+                );
             }
             if now() >= last_published + REPUBLISH {
                 publisher.publish(&node, &dht, &reach).await?;
                 last_published = now();
             }
-            if !revoked && now() / E >= REVOKED_FROM - 1 {
-                registry.with_anchor(|a| a.revoke(REVOKED, REVOKED_FROM))?;
-                println!("revoked epoch={REVOKED_FROM} known={known}");
+            sleep(Duration::from_secs(2)).await;
+        }
+    };
+    let work = async {
+        let mut revoked = false;
+        let mut reported = BTreeSet::new();
+        let mut signs = BTreeSet::new();
+        loop {
+            if !revoked && now() / e() >= revoked_from() - 1 {
+                let known = all.iter().filter(|n| carrier.knows(n)).count();
+                let from = registry.with_anchor(|a| a.revoke(REVOKED, revoked_from()))?;
+                println!("revoked epoch={from} known={known}");
                 revoked = true;
             }
+            let began = std::time::Instant::now();
             registry.step(&carrier).await;
-            for k in FIRST..=now() / E {
+            let took = began.elapsed().as_millis();
+            let signed: Vec<(u64, u64)> =
+                registry.with_anchor(|a| a.signed().iter().map(|(k, r)| (*k, r.count)).collect());
+            for (k, n) in signed {
+                if signs.insert(k) {
+                    println!("signed epoch={k} leaves={n} at={} step_ms={took}", now() - first() * e());
+                }
+            }
+            if took > 3000 {
+                println!("slow step_ms={took} at={}", now() - first() * e());
+            }
+            for k in first()..=now() / e() {
                 if reported.contains(&k) {
                     continue;
                 }
                 if let Some(root) = registry.with_anchor(|a| a.final_root(k)) {
                     println!(
-                        "final epoch={k} root={} leaves={}",
+                        "final epoch={k} root={} leaves={} at={}",
                         hex(&root.root),
-                        root.count
+                        root.count,
+                        now() - first() * e()
                     );
                     reported.insert(k);
                 }
@@ -216,6 +286,7 @@ pub async fn anchor(i: u16) -> Res<()> {
     tokio::select! {
         e = dht.serve_with(&services) => Err(format!("serving stopped: {e}").into()),
         r = work => r,
+        r = find => r,
     }
 }
 
@@ -245,7 +316,7 @@ fn registration(n: u64) -> Registration {
             seq: 0,
             exp: None,
         },
-        epoch: now() / E + 1,
+        epoch: now() / e() + 1,
         n_doc: d(1),
         c: d(2),
         issuer: Some(if n.is_multiple_of(4) { REVOKED } else { d(3) }),
@@ -271,20 +342,30 @@ pub async fn registrant() -> Res<()> {
     // A dozen anchors of those there from the start, found at once: each
     // registration goes to anchors picked at random among them.
     let mut rng = Rng(0x5eed);
-    let mut wanted: Vec<NodeId> = ids()?.into_iter().take(90).collect();
+    let starting = usize::from(anchors() - anchors() / 10);
+    let mut wanted: Vec<NodeId> = ids()?.into_iter().take(starting).collect();
     for k in (1..wanted.len()).rev() {
         let j = usize::try_from(rng.next() % (k as u64 + 1))?;
         wanted.swap(k, j);
     }
     wanted.truncate(12);
     let net = network_id();
-    let mut found: Vec<_> = stream::iter(&wanted)
-        .map(|id| dht.resolve(&net, true, id))
-        .buffer_unordered(4)
-        .filter_map(|r| async move { r })
-        .collect()
-        .await;
-    println!("found anchors={}", found.len());
+    // Again until most are found: their records may not be stored yet.
+    let mut found = Vec::new();
+    for _ in 0..10 {
+        found = stream::iter(&wanted)
+            .map(|id| dht.resolve(&net, true, id))
+            .buffer_unordered(4)
+            .filter_map(|r| async move { r })
+            .collect()
+            .await;
+        println!("found anchors={}", found.len());
+        if found.len() >= 9 {
+            break;
+        }
+        dht.bootstrap(&seeds(&node.id())?).await;
+        sleep(Duration::from_secs(2)).await;
+    }
     for n in 0..REGISTRATIONS {
         until(5 + n * 5 / 2).await;
         for k in (1..found.len()).rev() {

@@ -3,6 +3,7 @@
 
     registry.py yaml  <out.yaml>        write the Shadow configuration
     registry.py check <data-directory>  check a finished run
+    registry.py local <data-directory>  run it as local processes, then check
 
 A hundred registry anchors, each in its own /16, run `love-dhtnode
 registrar`: DHT servers that publish their endpoint records and carry the
@@ -22,9 +23,11 @@ import re
 import sys
 from pathlib import Path
 
-ANCHORS = 100
-LATE = 10
-E = 15
+import os
+
+ANCHORS = int(os.environ.get("LOVE_SIM_ANCHORS") or "100")
+LATE = ANCHORS // 10
+E = int(os.environ.get("LOVE_SIM_EPOCH") or "15")
 FIRST = 946_684_800 // E
 REVOKED_FROM = FIRST + 5
 CHECKED = range(FIRST + 2, FIRST + 9)
@@ -97,7 +100,7 @@ def finals(text):
     """An anchor's final roots: epoch -> (root, leaves)."""
     return {
         int(k): (root, int(n))
-        for k, root, n in re.findall(r"^final epoch=(\d+) root=(\w+) leaves=(\d+)$", text, re.M)
+        for k, root, n in re.findall(r"^final epoch=(\d+) root=(\w+) leaves=(\d+)(?: at=\d+)?$", text, re.M)
     }
 
 
@@ -140,13 +143,46 @@ def stdout(directory):
     return "".join(f.read_text() for f in sorted(directory.glob("love-dhtnode.*.stdout")))
 
 
+def local(directory, binary=None):
+    """Run the scenario as processes on this machine, on loopback, with
+    the scenario's clock counted from now (LOVE_SIM_T0), as
+    sim/shadow/local.sh does in a container;
+    write each host's stdout where Shadow would, and stop them all after
+    STOP_S seconds."""
+    import os
+    import subprocess
+    import time
+
+    binary = binary or os.environ.get("LOVE_DHTNODE", "sim/dht/target/release/love-dhtnode")
+    hosts = Path(directory) / "hosts"
+    t0 = int(time.time())
+    env = dict(os.environ, LOVE_SIM_T0=str(t0))
+    plan = [(f"registrar{i}", ["registrar", str(i)], 1 if i < ANCHORS - LATE else 3 * E)
+            for i in range(ANCHORS)]
+    plan.append(("registrant", ["registrant", "0"], 3))
+    procs = []
+    for name, args, start in sorted(plan, key=lambda p: p[2]):
+        time.sleep(max(0, t0 + start - time.time()))
+        out = hosts / name
+        out.mkdir(parents=True, exist_ok=True)
+        with open(out / "love-dhtnode.1000.stdout", "w") as so, open(out / "love-dhtnode.1000.stderr", "w") as se:
+            procs.append(subprocess.Popen([binary, *args], stdout=so, stderr=se, env=env))
+    time.sleep(max(0, t0 + STOP_S - time.time()))
+    for p in procs:
+        p.terminate()
+    for p in procs:
+        p.wait()
+
+
 def main(argv):
-    if len(argv) != 3 or argv[1] not in ("yaml", "check"):
+    if len(argv) != 3 or argv[1] not in ("yaml", "check", "local"):
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     if argv[1] == "yaml":
         Path(argv[2]).write_text(config())
         return 0
+    if argv[1] == "local":
+        local(argv[2])
     root = Path(argv[2]) / "hosts"
     if not root.is_dir():
         print(f"no hosts in {argv[2]}")
@@ -158,7 +194,7 @@ def main(argv):
     for p in problems:
         print(f"FAIL: {p}")
     if not problems:
-        print("ok: 100 anchors agree on every final root, and the revocation removed exactly its entries")
+        print(f"ok: {ANCHORS} anchors agree on every final root, and the revocation removed exactly its entries")
     return 1 if problems else 0
 
 

@@ -272,7 +272,10 @@ impl Anchor {
             verify,
             sign,
             trust,
-            turn: 0,
+            // Each anchor starts its turns elsewhere: were all to ask the
+            // same peer each round, what that peer lacks would spread to
+            // nobody else.
+            turn: usize::from(u16::from_be_bytes([me[0], me[1]])),
             tries: 0,
             first,
         }
@@ -289,21 +292,24 @@ impl Anchor {
     /// entries leave the trees of that epoch and later ones. Every anchor
     /// applies it before it signs that epoch.
     ///
+    /// The trees of epochs this anchor has signed or seen final no longer
+    /// change (LP-31-R35): a revocation that reaches it too late takes
+    /// effect from the first epoch after them. Returns the epoch it takes
+    /// effect from.
+    ///
     /// # Errors
-    /// [`RegistryError::Sealed`] if `epoch`, or a later one, is one this
-    /// anchor has already signed or seen final: those trees no longer
-    /// change (LP-31-R35);
-    /// otherwise as [`Registry::revoke`].
-    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
-        let final_since = self
+    /// As [`Registry::revoke`].
+    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<u64, RegistryError> {
+        let closed = self
             .finality
             .epochs()
             .into_iter()
-            .any(|k| k >= epoch && self.final_root(k).is_some());
-        if final_since || self.registry.sealed().is_some_and(|s| epoch <= s) {
-            return Err(RegistryError::Sealed);
-        }
-        self.registry.revoke(issuer, epoch)
+            .filter(|k| self.final_root(*k).is_some())
+            .chain(self.registry.sealed())
+            .max();
+        let from = closed.map_or(epoch, |c| epoch.max(c.saturating_add(1)));
+        self.registry.revoke(issuer, from)?;
+        Ok(from)
     }
 
     /// The roots this anchor has signed, by epoch: keep them on durable
