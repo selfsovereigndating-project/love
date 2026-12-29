@@ -105,7 +105,8 @@ fn capabilities() -> Capabilities {
         Some(&[SUITE]),
         Some(&[ExtensionType::Unknown(MOVED)]),
         None,
-        None,
+        // OpenMLS 0.10 no longer fills in Basic when this is None.
+        Some(&[openmls::prelude::CredentialType::Basic]),
     )
 }
 
@@ -672,5 +673,6 @@ pub fn export<S: StorageProvider<CURRENT_VERSION>>(
             context,
             len,
         )
+        .map(|secret| secret.as_slice().to_vec())
         .map_err(|_| GroupError::Message)
 }

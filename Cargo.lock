@@ -1790,7 +1790,7 @@ dependencies = [
  "mls-rs",
  "openmls",
  "openmls_memory_storage",
- "openmls_traits 0.6.0",
+ "openmls_traits",
  "serde_json",
  "zeroize",
 ]
@@ -1923,7 +1923,7 @@ dependencies = [
  "love-zk",
  "openmls",
  "openmls_memory_storage",
- "openmls_traits 0.6.0",
+ "openmls_traits",
  "serde_json",
 ]
 
@@ -2535,7 +2535,7 @@ checksum = "36162dca903ac9162dd359d6683b343373028bdc16a2fff2701ab4b614b207b7"
 dependencies = [
  "log",
  "openmls_serialization_helpers",
- "openmls_traits 0.7.0",
+ "openmls_traits",
  "rayon",
  "serde",
  "serde_bytes",
@@ -2546,12 +2546,12 @@ dependencies = [
 
 [[package]]
 name = "openmls_memory_storage"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce927945a16eaa19302ed5ccef052f01ba68f2ba7ae67e4ac4ff2fc661445364"
+checksum = "ee9949127e387f0d9e890421606a55086aac1c78adbd3d4eaec7fa5127f296cc"
 dependencies = [
  "log",
- "openmls_traits 0.6.0",
+ "openmls_traits",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2571,17 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "openmls_traits"
-version = "0.6.0"
-dependencies = [
- "serde",
- "tls_codec",
-]
-
-[[package]]
-name = "openmls_traits"
 version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dde5fa55156feb1164629d3026842e09904dd23d59015d0656788611893a3206"
 dependencies = [
  "maybe-async",
  "serde",

@@ -6,7 +6,7 @@ It is outside the workspace, so Love's lints and coverage do not apply to it.
 
 ## openmls_traits
 
-`openmls_traits` 0.6.0 from crates.io (MIT), plus
+`openmls_traits` 0.7.0 from crates.io (MIT), plus
 [openmls_traits.patch](openmls_traits.patch).
 
 OpenMLS keeps its cipher suites in a closed enum, so a private-use suite cannot

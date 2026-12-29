@@ -9,6 +9,7 @@ use love_chat::{
     group::{self, EXPORT_PREFIX, GroupError, Received},
     suite::{CODE_POINT, SUITE},
 };
+use openmls::prelude::CredentialType;
 use openmls::prelude::{tls_codec::Deserialize as _, *};
 
 // spec: LP-52-R1
@@ -451,7 +452,7 @@ fn members_export_the_same_secret_per_use() {
     let raw = a
         .export_secret(a_dev.provider.crypto(), "love 2026 inbox", b"ctx", 32)
         .unwrap();
-    assert_eq!(raw, inbox);
+    assert_eq!(raw.as_slice(), inbox.as_slice());
     let typing = group::export(&a, &a_dev.provider, "typing", b"ctx", 32).unwrap();
     assert_ne!(typing, inbox);
     let too_long = group::export(&a, &a_dev.provider, "inbox", b"", 1 << 16);
@@ -538,7 +539,7 @@ fn a_member_refuses_an_external_commit() {
                     Some(&[SUITE]),
                     Some(&[ExtensionType::Unknown(group::MOVED)]),
                     None,
-                    None,
+                    Some(&[CredentialType::Basic]),
                 ))
                 .build(),
         )
