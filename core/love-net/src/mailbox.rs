@@ -149,9 +149,10 @@ pub const LOOKUPS: usize = 2;
 ///
 /// It reaches only the anchors that [`QuicCourier::resolve`] found: that
 /// looks up their endpoint records through the requester's DHT
-/// (LP-21-R38), all at once and before any request is signed or sent, so
-/// that lookups of single anchors never follow an inbox's ranking and an
-/// owner's signed fetches arrive within their 300 seconds (LP-51-R10).
+/// (LP-21-R38), at most [`LOOKUPS`] at a time in the order of their node
+/// IDs, and all before any request is signed or sent, so that lookups of
+/// single anchors never follow an inbox's ranking and an owner's signed
+/// fetches arrive within their 300 seconds (LP-51-R10).
 /// Each request dials its anchor pinning its keys (LP-21-R39) and goes on a
 /// stream of its own (LP-51-R8), within [`REQUEST_TIMEOUT`]; an anchor it
 /// could not reach is forgotten until resolved again.
@@ -198,7 +199,7 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
         subject.is_some_and(|subject| *bound.get_or_insert(subject) == subject)
     }
 
-    /// Look up the endpoint records of `nodes` at once and keep those
+    /// Look up the endpoint records of `nodes` and keep those
     /// found; returns how many it knows of them. The lookups run on the
     /// requester's own DHT node, so pass every provider of the shard, the
     /// whole ranking, rather than the few anchors of one inbox: the
