@@ -46,7 +46,12 @@ pub const MAX_OUTBOX: usize = 1024;
 /// The most passes of requests one round sends: answers that keep asking,
 /// or submits that keep coming, wait for the next round rather than keep
 /// the anchor from polling and signing.
-pub const PASSES: usize = 8;
+pub const PASSES: usize = 2;
+
+/// How long [`Carrier::send`] waits in all, for the anchor's connection,
+/// a dial and the answer: with [`PASSES`], a round ends in seconds even
+/// when anchors are down, so that the anchor signs every epoch on time.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The most endpoint lookups a [`Carrier`] runs at once: many at once let
 /// their requests time out on a busy node.
@@ -154,12 +159,12 @@ impl Service for RegistryAnchor {
     }
 }
 
-/// Carries an anchor's requests to the other anchors of its set over
-/// LP-20 QUIC, dialling each where its endpoint record says and pinning
 /// The connection kept to one anchor, if any, behind a lock that lets one
 /// request at a time use it.
 type Kept = Arc<AsyncMutex<Option<Connection>>>;
 
+/// Carries an anchor's requests to the other anchors of its set over
+/// LP-20 QUIC, dialling each where its endpoint record says and pinning
 /// its keys (LP-21-R39), one stream per request (LP-31-R31).
 pub struct Carrier<'a, C: ClassicalSigner> {
     listener: &'a Listener<'a, C>,
@@ -220,6 +225,13 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
     /// again when it fails: the response, or `None` if the anchor could
     /// not be reached or did not answer in time.
     pub async fn send(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
+        timeout(SEND_TIMEOUT, self.send_now(to, request))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn send_now(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
         let resolved = self.peers().get(to).cloned()?;
         let bytes = request.encode();
         // One request at a time per anchor: an anchor answers the streams
@@ -232,37 +244,28 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
             }
             *kept = None;
         }
-        let conn = timeout(REQUEST_TIMEOUT, async {
-            self.listener
-                .connect_reach(&resolved.reach, &resolved.node)
-                .await
-                .ok()
-        })
-        .await
-        .ok()
-        .flatten()?;
+        let conn = self
+            .listener
+            .connect_reach(&resolved.reach, &resolved.node)
+            .await
+            .ok()?;
         let response = exchange(self.listener, &conn, &bytes).await;
         *kept = Some(conn);
         response
     }
 }
 
-/// Send the encoded request `bytes` on a new stream of `conn`, within
-/// [`REQUEST_TIMEOUT`]: the response if one came that decodes.
+/// Send the encoded request `bytes` on a new stream of `conn`: the
+/// response if one came that decodes. Callers bound the wait.
 async fn exchange<C: ClassicalSigner>(
     listener: &Listener<'_, C>,
     conn: &Connection,
     bytes: &[u8],
 ) -> Option<RegistryResponse> {
-    let answer = timeout(REQUEST_TIMEOUT, async {
-        listener
-            .exchange(conn, (PROTOCOL, MAJOR), bytes, LIMITS)
-            .await
-            .ok()
-    })
-    .await
-    .ok()
-    .flatten()?;
+    let answer = listener
+        .exchange(conn, (PROTOCOL, MAJOR), bytes, LIMITS)
+        .await
+        .ok()?;
     RegistryResponse::decode(&answer).ok()
 }
 
@@ -275,15 +278,15 @@ pub async fn ask<C: ClassicalSigner>(
     node: &NodeId,
     request: &RegistryRequest,
 ) -> Option<RegistryResponse> {
-    let conn = timeout(REQUEST_TIMEOUT, async {
-        listener.connect_reach(reach, node).await.ok()
+    timeout(REQUEST_TIMEOUT, async {
+        let conn = listener.connect_reach(reach, node).await.ok()?;
+        let response = exchange(listener, &conn, &request.encode()).await;
+        conn.close(VarInt::from_u32(0), b"");
+        response
     })
     .await
     .ok()
-    .flatten()?;
-    let response = exchange(listener, &conn, &request.encode()).await;
-    conn.close(VarInt::from_u32(0), b"");
-    response
+    .flatten()
 }
 
 /// Where a client dials an anchor to submit (PLAN §8.3, threat model

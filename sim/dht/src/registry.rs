@@ -28,6 +28,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use futures_util::{StreamExt, stream};
 use love_crypto::sig::SoftwareEcdsa;
 use love_dhtnode::{
     Res, anchor_addr, anchor_node, anchor_signing, client_addr, client_node, contact, network_id,
@@ -267,27 +268,32 @@ pub async fn registrant() -> Res<()> {
         "bootstrap anchors={}",
         dht.bootstrap(&seeds(&node.id())?).await
     );
-    let all = ids()?;
+    // A dozen anchors of those there from the start, found at once: each
+    // registration goes to anchors picked at random among them.
     let mut rng = Rng(0x5eed);
-    let mut found = BTreeMap::new();
+    let mut wanted: Vec<NodeId> = ids()?.into_iter().take(90).collect();
+    for k in (1..wanted.len()).rev() {
+        let j = usize::try_from(rng.next() % (k as u64 + 1))?;
+        wanted.swap(k, j);
+    }
+    wanted.truncate(12);
+    let net = network_id();
+    let mut found: Vec<_> = stream::iter(&wanted)
+        .map(|id| dht.resolve(&net, true, id))
+        .buffer_unordered(4)
+        .filter_map(|r| async move { r })
+        .collect()
+        .await;
+    println!("found anchors={}", found.len());
     for n in 0..REGISTRATIONS {
         until(5 + n * 5 / 2).await;
-        if found.len() < all.len() {
-            for id in &all {
-                if !found.contains_key(id)
-                    && let Some(r) = dht.resolve(&network_id(), true, id).await
-                {
-                    found.insert(*id, r);
-                }
-            }
-        }
-        let mut anchors: Vec<_> = found.values().cloned().collect();
-        for k in (1..anchors.len()).rev() {
+        for k in (1..found.len()).rev() {
             let j = usize::try_from(rng.next() % (k as u64 + 1))?;
-            anchors.swap(k, j);
+            found.swap(k, j);
         }
+        let anchors = &found;
         let reg = registration(n);
-        let took = submit(&listener, &anchors, &reg, true)
+        let took = submit(&listener, anchors, &reg, true)
             .await
             .map_or(0, |t| t.len());
         println!(
@@ -296,6 +302,6 @@ pub async fn registrant() -> Res<()> {
             u8::from(reg.issuer == Some(REVOKED))
         );
     }
-    println!("done found={}", found.len());
+    println!("done");
     std::future::pending().await
 }
