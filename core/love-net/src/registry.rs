@@ -7,7 +7,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -56,6 +59,34 @@ pub const PASSES: usize = 8;
 /// every other anchor at once.
 pub const SENDS: usize = 16;
 
+/// The longest a round waits for answers: past it, the requests not
+/// answered wait for the next round, so that a slow anchor cannot hold up
+/// the next poll, and with it the signing of an epoch (LP-31-R35).
+pub const ROUND: Duration = Duration::from_secs(10);
+
+/// The most requests one anchor is sent in a pass: an anchor's answers
+/// decide how many requests follow them, so more wait for a later pass.
+pub const PER_PEER: usize = 4;
+
+/// `d` in whole milliseconds.
+fn millis(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Requests and the anchors they are for.
+type Requests = Vec<Outgoing>;
+
+/// Splits `out` into the requests a pass sends, at most [`PER_PEER`] to
+/// each anchor, and the rest, in their order.
+fn share(out: Requests) -> (Requests, Requests) {
+    let mut count: HashMap<NodeId, usize> = HashMap::new();
+    out.into_iter().partition(|(to, _)| {
+        let n = count.entry(*to).or_default();
+        *n += 1;
+        *n <= PER_PEER
+    })
+}
+
 /// How long [`Carrier::send`] waits for a dial and the answer, once it is
 /// its turn: with [`PASSES`], and an anchor that failed counting as down
 /// for as long, a round ends in seconds even when anchors are down, so
@@ -87,6 +118,8 @@ pub struct RegistryAnchor {
     anchor: Mutex<Anchor>,
     outbox: Mutex<Vec<Outgoing>>,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// The longest a round waits for answers, in milliseconds: [`ROUND`].
+    round: AtomicU64,
 }
 
 impl RegistryAnchor {
@@ -103,6 +136,7 @@ impl RegistryAnchor {
             anchor: Mutex::new(anchor),
             outbox: Mutex::default(),
             clock,
+            round: AtomicU64::new(millis(ROUND)),
         }
     }
 
@@ -124,24 +158,36 @@ impl RegistryAnchor {
         let now = (self.clock)();
         let mut out = self.with_anchor(|a| a.poll(now));
         out.append(&mut self.outbox());
+        // Requests left for a later step: those past a peer's share of a
+        // pass, and those not answered before the round's end.
+        let mut later = Vec::new();
+        let end = Instant::now() + Duration::from_millis(self.round.load(Ordering::Relaxed));
         for _ in 0..PASSES {
-            if out.is_empty() {
+            let (now_out, rest) = share(core::mem::take(&mut out));
+            later.extend(rest);
+            if now_out.is_empty() || Instant::now() >= end {
+                later.extend(now_out);
                 break;
             }
-            let answers: Vec<_> = stream::iter(out.iter().map(|(to, req)| carrier.send(to, req)))
-                .buffered(SENDS)
-                .collect()
-                .await;
+            let answers: Vec<_> =
+                stream::iter(now_out.iter().map(|(to, req)| carrier.send(to, req)))
+                    .buffered(SENDS)
+                    .take_until(tokio::time::sleep_until(end))
+                    .collect()
+                    .await;
             let now = (self.clock)();
             let mut next = core::mem::take(&mut *self.outbox());
-            for ((to, req), resp) in out.into_iter().zip(answers) {
+            let mut asked = now_out.into_iter();
+            for ((to, req), resp) in asked.by_ref().zip(answers) {
                 // An anchor that did not answer is asked nothing more now.
                 if let Some(resp) = resp {
                     next.extend(self.with_anchor(|a| a.answer(to, &req, &resp, now)));
                 }
             }
+            later.extend(asked);
             out = next;
         }
+        out.append(&mut later);
         let mut outbox = self.outbox();
         out.append(&mut outbox);
         out.truncate(MAX_OUTBOX);

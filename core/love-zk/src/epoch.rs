@@ -272,8 +272,12 @@ impl Finality {
             .or_default()
             .entry(anchor)
             .or_default();
-        if votes.len() < 2 {
-            votes.entry(vote).or_insert_with(|| envelope.to_vec());
+        // Only the record kept is remembered: an anchor may sign one vote
+        // any number of times, each signature different.
+        if votes.len() < 2
+            && let std::collections::btree_map::Entry::Vacant(v) = votes.entry(vote)
+        {
+            v.insert(envelope.to_vec());
             self.held.insert(envelope.to_vec(), epoch);
         }
         Ok(epoch)

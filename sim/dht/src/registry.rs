@@ -275,7 +275,8 @@ pub async fn anchor(i: u16) -> Res<()> {
         loop {
             if !revoked && now() / e() >= revoked_from() - 1 {
                 let known = all.iter().filter(|n| carrier.knows(n)).count();
-                let from = registry.with_anchor(|a| a.revoke(REVOKED, revoked_from()))?;
+                let from = revoked_from();
+                registry.with_anchor(|a| a.revoke(REVOKED, from))?;
                 println!("revoked epoch={from} known={known}");
                 revoked = true;
             }

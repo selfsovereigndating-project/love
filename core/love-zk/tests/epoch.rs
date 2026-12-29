@@ -337,8 +337,15 @@ fn a_record_held_is_not_checked_again() {
     assert_eq!(f.add(&v, 2), Ok(2));
     assert_eq!(f.add(&v, 2), Ok(2));
     assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // Another signature of the same vote is checked, but not kept.
+    let w = vote(&keys[0], 2, root(1));
+    assert_ne!(v, w);
+    assert_eq!(f.add(&w, 2), Ok(2));
+    assert_eq!(f.add(&w, 2), Ok(2));
+    assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 3);
+    assert_eq!(f.held(), 1);
     // Once its epoch is forgotten, it is refused like any other.
     f.forget_before(3);
     assert_eq!(f.add(&v, 3), Err(EpochError::Stale));
-    assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(CHECKS.load(std::sync::atomic::Ordering::SeqCst), 4);
 }

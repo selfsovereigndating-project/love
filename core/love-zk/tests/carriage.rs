@@ -936,11 +936,10 @@ fn votes_and_roots_make_a_root_final() {
     assert!(d.answer(ids[2], &roots, &theirs, now).is_empty());
     assert_eq!(d.final_root(1).map(|r| r.count), Some(0));
     // spec: LP-31-R24
-    // A final epoch, sealed or not, and those before it keep their trees:
-    // the revocation takes effect after them.
+    // A revocation that comes after an epoch is final still takes effect
+    // from the epoch the trust list says.
     assert_eq!(d.registry().sealed(), Some(0));
-    assert_eq!(d.revoke([9; 32], 0), Ok(2));
-    assert_eq!(d.revoke([9; 32], 3), Ok(3));
+    assert_eq!(d.revoke([9; 32], 0), Ok(()));
 }
 
 /// Four anchors; registrations for epochs 1 and 2 reach every anchor but
@@ -1492,16 +1491,23 @@ fn a_revoked_issuer_leaves_the_trees_of_its_epochs() {
     for r in [&revoked, &other] {
         a.handle(&submit(r), 0);
     }
-    assert_eq!(a.revoke([9; 32], 2), Ok(2));
+    assert_eq!(a.revoke([9; 32], 2), Ok(()));
     assert_eq!(a.revoke([9; 32], u64::MAX), Err(RegistryError::EpochRange));
     let leaves = |a: &Anchor, e| a.registry().tree(e).unwrap().len();
     assert_eq!((leaves(a, 1), leaves(a, 2)), (2, 1));
-    // A signed or final epoch's tree no longer changes.
-    // Signed here, though not final yet.
+    // Late for an epoch it signed: the tree drops the entry, the signed
+    // root stays, and it is not signed again.
     let (ids, _, mut anchors) = net(4);
     let a = anchors.get_mut(&ids[0]).unwrap();
+    for r in [&revoked, &other] {
+        a.handle(&submit(r), 0);
+    }
     a.poll(E + E / 2);
-    assert_eq!((a.registry().sealed(), a.final_root(1)), (Some(1), None));
-    assert_eq!(a.revoke([9; 32], 1), Ok(2));
-    assert_eq!(a.revoke([8; 32], 2), Ok(2));
+    let signed = a.signed().get(&1).copied();
+    assert_eq!(signed.map(|r| r.count), Some(2));
+    assert_eq!(a.registry().sealed(), Some(1));
+    assert_eq!(a.revoke([9; 32], 1), Ok(()));
+    assert_eq!(leaves(a, 1), 1);
+    a.poll(E + E / 2 + 1);
+    assert_eq!(a.signed().get(&1).copied(), signed);
 }

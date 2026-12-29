@@ -395,6 +395,7 @@ async fn exchange<C: ClassicalSigner>(
     let elsewhere = ask(&listeners[0], &resolved[1].reach, &ids[2], &roots).await;
     assert!(elsewhere.is_none());
     links(listeners, &carriers[0], &ids, &resolved, &roots).await;
+    rounds(&anchors[0], &carriers[0], &ids, &roots).await;
     // A node with no record is not kept.
     assert_eq!(
         carriers[0]
@@ -403,6 +404,35 @@ async fn exchange<C: ClassicalSigner>(
         0
     );
     Ok([good, forged])
+}
+
+/// What a round leaves for the next: requests past an anchor's share of
+/// a pass, and those not answered in time.
+async fn rounds<C: ClassicalSigner>(
+    a: &RegistryAnchor,
+    carrier: &Carrier<'_, C>,
+    ids: &[NodeId],
+    roots: &RegistryRequest,
+) {
+    let mine = |a: &RegistryAnchor| {
+        a.outbox()
+            .iter()
+            .filter(|(to, r)| *to == ids[1] && r == roots)
+            .count()
+    };
+    let kept = core::mem::take(&mut *a.outbox());
+    let (now, rest) = share(vec![(ids[1], roots.clone()); PER_PEER + 1]);
+    assert_eq!((now.len(), rest.len()), (PER_PEER, 1));
+    for round in [0, 1] {
+        a.round.store(round, Ordering::Relaxed);
+        *a.outbox() = vec![(ids[1], roots.clone()); PER_PEER + 1];
+        let start = Instant::now();
+        a.step(carrier).await;
+        assert!(start.elapsed() < SEND_TIMEOUT);
+        assert!(mine(a) > PER_PEER);
+    }
+    a.round.store(millis(ROUND), Ordering::Relaxed);
+    *a.outbox() = kept;
 }
 
 /// What [`Carrier::send`] does with a kept connection that fails and with

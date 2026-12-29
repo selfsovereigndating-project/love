@@ -292,24 +292,16 @@ impl Anchor {
     /// entries leave the trees of that epoch and later ones. Every anchor
     /// applies it before it signs that epoch.
     ///
-    /// The trees of epochs this anchor has signed or seen final no longer
-    /// change (LP-31-R35): a revocation that reaches it too late takes
-    /// effect from the first epoch after them. Returns the epoch it takes
-    /// effect from.
+    /// A revocation that reaches it late still takes effect from
+    /// `epoch`, as the trust list fixes it (LP-31-R25): the tree of an
+    /// epoch it signed then differs from its signed root, which it never
+    /// signs again (LP-31-R35), and catching up to the final root of an
+    /// epoch matches the other anchors'.
     ///
     /// # Errors
     /// As [`Registry::revoke`].
-    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<u64, RegistryError> {
-        let closed = self
-            .finality
-            .epochs()
-            .into_iter()
-            .filter(|k| self.final_root(*k).is_some())
-            .chain(self.registry.sealed())
-            .max();
-        let from = closed.map_or(epoch, |c| epoch.max(c.saturating_add(1)));
-        self.registry.revoke(issuer, from)?;
-        Ok(from)
+    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
+        self.registry.revoke(issuer, epoch)
     }
 
     /// The roots this anchor has signed, by epoch: keep them on durable
