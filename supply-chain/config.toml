@@ -321,7 +321,7 @@ criteria = "safe-to-deploy"
 notes = "Reviewed and held. A peer can reset streams that wait for connection send capacity, and they are then never freed, so memory grows without limit on one connection. A server that promises a stream and drops it can abort the process. Use: Only hyper and reqwest use it, as a client. The relay probes of iroh send no request body, so they are not affected. When system DNS fails, iroh by default posts small queries over HTTPS to public DNS resolvers. Accepted risk: a hostile one of those resolvers could slowly grow memory. Condition: No HTTP/2 server, no server push, and no other HTTP/2 request with a body to an untrusted server."
 
 [[exemptions.h3o]]
-version = "0.11.2"
+version = "0.12.0"
 criteria = "safe-to-deploy"
 notes = "H3 grid library for love-discovery (P1.DISC.1, LP-40), used without its std feature so it pulls no RNG or wasm-bindgen tree; pure computation on cell indexes and coordinates."
 
