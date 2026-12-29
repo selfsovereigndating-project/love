@@ -1,6 +1,5 @@
-diff -ruN a/Cargo.toml b/Cargo.toml
---- a/Cargo.
-+++ b/Cargo.
+--- a/Cargo.toml
++++ b/Cargo.toml
 @@ -23,7 +23,6 @@
  autobenches = false
  description = "Traits used by OpenMLS"
@@ -9,9 +8,8 @@ diff -ruN a/Cargo.toml b/Cargo.toml
  license = "MIT"
  repository = "https://github.com/openmls/openmls/tree/main/traits"
  
-diff -ruN a/src/types.rs b/src/types.rs
---- a/src/
-+++ b/src/
+--- a/src/types.rs
++++ b/src/types.rs
 @@ -570,6 +570,11 @@
      /// [draft-ietf-mls-pq-ciphersuites]: https://datatracker.ietf.org/doc/draft-ietf-mls-pq-ciphersuites
      #[cfg(feature = "draft-ietf-mls-pq-ciphersuites")]

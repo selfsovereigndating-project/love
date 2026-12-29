@@ -18,6 +18,7 @@ love-proto = { path = "../love-proto" }
 # crates we never build.
 openmls = { version = "=0.10.0", default-features = false }
 openmls_traits = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+zeroize = "1.8"
 
 [dev-dependencies]
 # A second MLS implementation for the interoperability test (LP-52, #420),
@@ -30,7 +31,6 @@ hex = "0.4"
 love-identity = { path = "../love-identity" }
 openmls_memory_storage = "0.7"
 serde_json = "1"
-zeroize = "1.8"
 
 [lints]
 workspace = true

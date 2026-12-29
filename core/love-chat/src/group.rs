@@ -664,7 +664,7 @@ pub fn export<S: StorageProvider<CURRENT_VERSION>>(
     name: &str,
     context: &[u8],
     len: usize,
-) -> Result<Vec<u8>, GroupError> {
+) -> Result<zeroize::Zeroizing<Vec<u8>>, GroupError> {
     use openmls_traits::OpenMlsProvider as _;
     group
         .export_secret(
@@ -673,6 +673,6 @@ pub fn export<S: StorageProvider<CURRENT_VERSION>>(
             context,
             len,
         )
-        .map(|secret| secret.as_slice().to_vec())
+        .map(|secret| zeroize::Zeroizing::new(secret.as_slice().to_vec()))
         .map_err(|_| GroupError::Message)
 }
