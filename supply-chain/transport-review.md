@@ -59,7 +59,7 @@ outstanding for each of these versions.
 | rustls 0.23.49, tokio-rustls 0.26.6, rustls-pki-types 1.16.0 | The browser experiment locks the same three crate archives as the root workspace. Love's [TLS adapter](../core/love-net/src/tls.rs) pins raw peer keys, verifies handshake signatures, forces TLS 1.3, disables server tickets and checks the negotiated ALPN and key exchange group before channel binding. |
 | rustls-webpki 0.103.17 and iroh-relay 1.7.0 | The [WebSocket client](../core/love-net/src/websocket.rs) validates the server name and chain against bundled roots before the upgrade and the inner peer handshake. The server adapter expects its caller to establish HTTPS. The iroh relay client uses embedded roots for TLS, but configured `http` and `ws` relay URLs use raw TCP. Confirm production relay configuration requires HTTPS if the outer relay connection must be encrypted. The review did not identify a production cleartext relay. |
 | Browser provider experiment | The [preparation script](../spikes/browser-tls/prepare-provider.sh) verifies the upstream archive before applying the patch. Love checks the supplied provider's advertised group and set size. Those checks cannot establish the provenance or correctness of the provider implementation. The patched provider remains outside the root audit lock and needs an independent review. |
-| iroh 1.7.0, noq, noq-proto and noq-udp 1.7.0, Tokio 1.54.2 | The [QUIC adapter](../core/love-net/src/quic.rs) starts with iroh's empty preset, explicitly sets the ALPN and ticket policy, uses only the supplied relay map and checks the destination against the pinned endpoint ID before dialing. The three noq archives declare the same Git revision. The source wires noq to noq-proto and noq-udp. The vendored netwatch Rust source, tests and build script match the cached registry version byte for byte. The netwatch dependency patch remains in the queue. |
+| iroh 1.7.0, noq, noq-proto and noq-udp 1.7.0, Tokio 1.55.0 | The [QUIC adapter](../core/love-net/src/quic.rs) starts with iroh's empty preset, explicitly sets the ALPN and ticket policy, uses only the supplied relay map and checks the destination against the pinned endpoint ID before dialing. The three noq archives declare the same Git revision. The source wires noq to noq-proto and noq-udp. The vendored netwatch Rust source, tests and build script match the cached registry version byte for byte. The netwatch dependency patch remains in the queue. |
 | aws-lc-rs 1.20.0, aws-lc-sys 0.48.0 | The dependency graph enables prebuilt NASM objects. On non-FIPS Windows x86-64, a build may use the bundled objects if NASM is absent. [AWS documents the fallback](https://aws.github.io/aws-lc-rs/requirements/windows.html). The locked build script also probes for a system AWS-LC by default. To require the locked native source in release builds, set `AWS_LC_SYS_USE_SYSTEM=0`. Set `AWS_LC_SYS_PREBUILT_NASM=0` and provide NASM for Windows x86-64 release builds. The review did not reproduce the bundled objects or exercise these settings on Windows. |
 | ring 0.17.14 | The offline workspace graph with all features and targets showed no active inverse path, while the locked cargo-vet report still lists ring. Its cached archive matches Cargo.lock. The archive's VCS metadata marks the source tree dirty, so the recorded revision alone cannot establish equivalence to the archive. |
 
@@ -227,7 +227,7 @@ exemption, or remove the dependency (#321).
 |---|---|---|
 | `iroh@1.7.0` | `love-net@0.0.0` | build script |
 | `rustls@0.23.49` | `love-net@0.0.0` | build script |
-| `tokio@1.54.2` | `love-net@0.0.0` | run only |
+| `tokio@1.55.0` | `love-net@0.0.0` | run only |
 
 ## TLS, identity and transport (8)
 
@@ -277,12 +277,12 @@ exemption, or remove the dependency (#321).
 | `indexmap@2.15.0` | `h2@0.4.21` | — |
 | `jni@0.21.1` | `netdev@0.48.1` | — |
 | `jobserver@0.1.36` | `cc@1.14.0` | — |
-| `mio@1.2.6` | `tokio@1.54.2` | — |
+| `mio@1.2.6` | `tokio@1.55.0` | — |
 | `objc2-security@0.3.2` | `objc2-system-configuration@0.3.2` | — |
 | `same-file@1.0.6` | `walkdir@2.5.1` | — |
 | `scoped-tls@1.0.1` | `loom@0.7.3` | — |
 | `slab@0.4.12` | `futures-util@0.3.34` | run only |
-| `socket2@0.6.7` | `tokio@1.54.2` | — |
+| `socket2@0.6.7` | `tokio@1.55.0` | — |
 | `toml_edit@0.25.22+spec-1.1.0` | `proc-macro-crate@3.5.0` | — |
 | `tracing-core@0.1.37` | `tracing@0.1.45` | — |
 | `tracing-subscriber@0.3.24` | `loom@0.7.3` | — |

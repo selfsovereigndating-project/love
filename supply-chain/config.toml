@@ -876,12 +876,12 @@ criteria = "safe-to-deploy"
 notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
 
 [[exemptions.tokio]]
-version = "1.54.2"
+version = "1.55.0"
 criteria = "safe-to-deploy"
 notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
 
 [[exemptions.tokio]]
-version = "1.54.2"
+version = "1.55.0"
 criteria = "safe-to-run"
 
 [[exemptions.tokio-websockets]]
