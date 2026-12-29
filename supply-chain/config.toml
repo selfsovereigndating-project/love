@@ -323,7 +323,7 @@ notes = "Reviewed and held. A peer can reset streams that wait for connection se
 [[exemptions.h3o]]
 version = "0.12.0"
 criteria = "safe-to-deploy"
-notes = "H3 grid library for love-discovery (P1.DISC.1, LP-40), used without its std feature so it pulls no RNG or wasm-bindgen tree; pure computation on cell indexes and coordinates."
+notes = "Maintainer decision 2026-12-30 (#465): upgrade from 0.11.2 accepted without a source audit. H3 grid library for love-discovery (P1.DISC.1, LP-40) on the location-privacy path; its dependency tree is unchanged (either, float_eq, h3o-bit, libm) and it is still used without std, so it pulls no RNG or wasm-bindgen tree. The pure-computation claim was checked for 0.11.2, not re-checked for 0.12.0."
 
 [[exemptions.h3o-bit]]
 version = "0.1.2"
