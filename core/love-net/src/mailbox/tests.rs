@@ -22,10 +22,9 @@ use love_proto::{
 
 use super::*;
 use crate::{
-    Error, Network, Node, RelayMap, SecretKey,
+    ClassicalSigner, Error, Network, Node, RelayMap, SecretKey,
     dht::{Answer, Contact, Driver, Mode, NoAsn, Wire},
     endpoint::{EndpointRules, Publisher},
-    ladder::Options,
 };
 
 type Test = Result<(), Box<dyn std::error::Error>>;
@@ -98,6 +97,11 @@ fn envelope(to: [u8; 32], fill: u8) -> MailboxEnvelope {
         exp: now() + 3600,
         body: Bytes(vec![fill; 2048]),
     }
+}
+
+/// A courier on loopback, resolving through `dht`.
+async fn courier<W: Wire>(dht: &Driver<W>) -> Result<QuicCourier<'_, W>, Error> {
+    QuicCourier::new(Network::Other(NET), RelayMap::empty(), &local(), dht, true).await
 }
 
 /// Publish the endpoint record of `node` at `addr` through `dht`.
@@ -178,7 +182,7 @@ async fn pause(until: Instant) -> bool {
     Instant::now() < until
 }
 
-/// Store `envelope` from a throwaway node of its own (LP-51-R18), with
+/// Store `envelope` with a courier of its own (LP-51-R18), with
 /// `dht` to resolve the anchors of `ranking`: how many of them it found,
 /// where it stored it and whether it still knows where `probe` are.
 /// Storing again is safe (LP-51-R12): it retries when a busy test machine
@@ -190,11 +194,7 @@ async fn store<C: ClassicalSigner>(
     probe: [NodeId; 2],
     until: Instant,
 ) -> Result<(usize, Vec<NodeId>, [bool; 2], Vec<String>), Box<dyn std::error::Error>> {
-    let node = throwaway(Network::Other(NET))?;
-    let listener = node
-        .listen_with_options(RelayMap::empty(), &local())
-        .await?;
-    let courier = QuicCourier::new(&listener, dht, true);
+    let courier = courier(dht).await?;
     // All but one have records; on a loaded machine lookups time out, so
     // look up again, after a pause, until they all answer.
     let mut known = 0;
@@ -247,11 +247,7 @@ async fn drain<C: ClassicalSigner>(
     anchors: &[Anchor],
     until: Instant,
 ) -> Result<(Vec<MailboxEnvelope>, u64), Box<dyn std::error::Error>> {
-    let fetcher = throwaway(Network::Other(NET))?;
-    let fetching = fetcher
-        .listen_with_options(RelayMap::empty(), &local())
-        .await?;
-    let owner = QuicCourier::new(&fetching, dht, true);
+    let owner = courier(dht).await?;
     let mut inbox = Owner::new();
     let mut received = Vec::new();
     let mut deleted = 0;
@@ -375,6 +371,9 @@ async fn a_sender_and_an_owner_exchange_envelopes_through_anchors() -> Test {
         .collect();
     assert!(peers.len() >= 6);
     assert!(!peers.contains(&nodes[0].id()) && !peers.contains(&nodes[1].id()));
+    // They saw one identity for each envelope and one for the inbox.
+    let identities: std::collections::HashSet<_> = peers.iter().collect();
+    assert_eq!(identities.len(), 3);
     Ok(())
 }
 
@@ -400,11 +399,6 @@ async fn a_courier_carries_one_envelope_or_one_inbox() -> Test {
     let a = node(1)?;
     let la = a.listen_with_options(RelayMap::empty(), &local()).await?;
     let dht = dht(&la, Mode::Client);
-    let once = throwaway(Network::Other(NET))?;
-    let lo = once
-        .listen_with_options(RelayMap::empty(), &local())
-        .await?;
-    assert_ne!(once.id(), a.id());
     let (key, other) = (
         InboxKey::new(NET, signing(100)?)?,
         InboxKey::new(NET, signing(101)?)?,
@@ -417,26 +411,60 @@ async fn a_courier_carries_one_envelope_or_one_inbox() -> Test {
     };
     // A sender's courier stores one envelope, on as many anchors as it
     // needs, and nothing else.
-    let sending = QuicCourier::new(&lo, &dht, true);
+    let sending = courier(&dht).await?;
     assert!(sending.admits(&store(1)));
     assert!(sending.admits(&store(1)));
     assert!(!sending.admits(&store(2)));
     assert!(!sending.admits(&fetch(&key)?));
     // An owner's courier fetches and acks one inbox.
-    let fetching = QuicCourier::new(&lo, &dht, true);
+    let fetching = courier(&dht).await?;
     assert!(fetching.admits(&fetch(&key)?));
     let auth = key.auth(&[9; 32], now()).ok_or("no auth")?;
     assert!(fetching.admits(&Request::Ack(auth, vec![[1; 32]]).encode()));
     assert!(!fetching.admits(&fetch(&other)?));
     assert!(!fetching.admits(&store(1)));
     // Requests it cannot read bind nothing.
-    let fresh = QuicCourier::new(&lo, &dht, true);
+    let fresh = courier(&dht).await?;
     assert!(!fresh.admits(b"junk"));
     assert!(!fresh.admits(&Request::Fetch(vec![0]).encode()));
     assert!(fresh.admits(&store(3)));
+    // Each has an identity of its own, which it dials under and which is
+    // not the requester's.
+    let ids = [&sending, &fetching, &fresh].map(|c| {
+        let listener = c.listener();
+        assert_eq!(listener.endpoint.id(), c.node.peer().endpoint);
+        assert_eq!(listener.node.id(), c.node.id());
+        c.node.id()
+    });
+    assert!(!ids.contains(&a.id()));
+    assert_eq!(
+        ids.iter().collect::<std::collections::HashSet<_>>().len(),
+        3
+    );
     // It sends nothing to an anchor it has not resolved, nor looks it up.
     assert_eq!(fresh.send(&[9; 32], &store(3)).await, None);
     assert_eq!(fresh.send(&[9; 32], b"junk").await, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_courier_whose_endpoint_cannot_bind_is_an_error() -> Test {
+    let wire = Recorder::default();
+    let dht = Driver::new(
+        &wire,
+        [7; 32],
+        Mode::Client,
+        Box::new(NoAsn),
+        Box::new(crate::dht::NoRules),
+        Box::new(now),
+    );
+    // No IP socket and no relay: the endpoint has no transport.
+    let nowhere = Options {
+        relay_only: true,
+        ..local()
+    };
+    let made = QuicCourier::new(Network::Other(NET), RelayMap::empty(), &nowhere, &dht, true).await;
+    assert!(matches!(made, Err(Error::Io)));
     Ok(())
 }
 
@@ -504,11 +532,7 @@ async fn a_courier_looks_up_anchors_in_node_id_order_a_few_at_once() -> Test {
         addrs: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 9))],
     };
     assert_eq!(dht.bootstrap(&[seed]).await, 1);
-    let once = throwaway(Network::Other(NET))?;
-    let listener = once
-        .listen_with_options(RelayMap::empty(), &local())
-        .await?;
-    let courier = QuicCourier::new(&listener, &dht, true);
+    let courier = courier(&dht).await?;
     // A ranking in an order of its own.
     let ranking = [[9; 32], [3; 32], [200; 32], [4; 32], [60; 32]];
     assert_eq!(courier.resolve(&ranking).await, 0);
