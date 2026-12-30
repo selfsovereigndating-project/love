@@ -394,7 +394,151 @@ async fn exchange<C: ClassicalSigner>(
     );
     let elsewhere = ask(&listeners[0], &resolved[1].reach, &ids[2], &roots).await;
     assert!(elsewhere.is_none());
+    links(listeners, &carriers[0], &ids, &resolved, &roots).await;
+    rounds(&anchors[0], &carriers[0], &ids, &roots).await;
+    // A node with no record is not kept.
+    assert_eq!(
+        carriers[0]
+            .resolve(&drivers[0], &NET, true, &[[7; 32]])
+            .await,
+        0
+    );
     Ok([good, forged])
+}
+
+/// The record `carrier` keeps for `node`.
+fn resolved_of<C: ClassicalSigner>(carrier: &Carrier<'_, C>, node: NodeId) -> Resolved {
+    carrier.peers().get(&node).unwrap().clone()
+}
+
+/// What a round leaves for the next: the requests not answered in time.
+async fn rounds<C: ClassicalSigner>(
+    a: &RegistryAnchor,
+    carrier: &Carrier<'_, C>,
+    ids: &[NodeId],
+    roots: &RegistryRequest,
+) {
+    let mine = |a: &RegistryAnchor| {
+        a.outbox()
+            .iter()
+            .filter(|(to, r)| *to == ids[1] && r == roots)
+            .count()
+    };
+    let kept = core::mem::take(&mut *a.outbox());
+    // Past the round's end, nothing is sent and everything waits.
+    a.round.store(0, Ordering::Relaxed);
+    *a.outbox() = vec![(ids[1], roots.clone()); 5];
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
+    assert_eq!(mine(a), 5);
+    // An anchor that never answers holds up only its own requests, and
+    // only until the round's end; at most LEFT_PER_ANCHOR of them wait.
+    let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ghost = node(9).unwrap();
+    let mut nowhere = resolved_of(carrier, ids[1]);
+    nowhere.node = ghost.id();
+    nowhere.reach.ep = *ghost.peer().endpoint.as_bytes();
+    nowhere.reach.quic = vec![silent.local_addr().unwrap()];
+    nowhere.reach.relays.clear();
+    carrier.know(nowhere);
+    a.round.store(2000, Ordering::Relaxed);
+    let mut out = vec![(ghost.id(), roots.clone()); LEFT_PER_ANCHOR + 1];
+    out.push((ids[2], roots.clone()));
+    *a.outbox() = out;
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
+    let left = |a: &RegistryAnchor, to| {
+        a.outbox()
+            .iter()
+            .filter(|(t, r)| *t == to && r == roots)
+            .count()
+    };
+    assert_eq!((left(a, ghost.id()), left(a, ids[2])), (LEFT_PER_ANCHOR, 0));
+    a.round.store(millis(ROUND), Ordering::Relaxed);
+    // With nothing to send, a round ends at once.
+    a.outbox().clear();
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
+    // Within the round, one anchor's requests all go, one after another:
+    // a catch-up's many fetches to one signer.
+    *a.outbox() = vec![(ids[1], roots.clone()); 12];
+    a.step(carrier).await;
+    assert_eq!(mine(a), 0);
+    *a.outbox() = kept;
+}
+
+/// What [`Carrier::send`] does with a kept connection that fails and with
+/// an anchor that is not where it says.
+async fn links<C: ClassicalSigner>(
+    listeners: &[Listener<'_, C>],
+    carrier: &Carrier<'_, C>,
+    ids: &[NodeId],
+    resolved: &[Resolved],
+    roots: &RegistryRequest,
+) {
+    // A connection kept that fails is dialled again; an anchor that is
+    // not where it says is not reached.
+    let fresh = Carrier::new(&listeners[0]);
+    assert!(!fresh.knows(&ids[1]) && carrier.knows(&ids[1]));
+    let told = Carrier::new(&listeners[0]);
+    told.know(resolved[1].clone());
+    assert!(told.knows(&ids[1]));
+    // A request answered first, so that a connection is kept.
+    tokio::time::sleep(SEND_TIMEOUT).await;
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    let kept = Arc::clone(carrier.conns().get(&ids[1]).unwrap());
+    kept.lock()
+        .await
+        .conn
+        .as_ref()
+        .unwrap()
+        .conn
+        .close(VarInt::from_u32(0), b"");
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    // One the anchor would no longer answer on is not used: after too many
+    // streams, a pause or too long.
+    let long = tokio::time::Instant::now()
+        .checked_sub(KEPT_LIFETIME)
+        .unwrap();
+    for spoil in [0, 1, 2] {
+        {
+            let mut link = kept.lock().await;
+            let k = link.conn.as_mut().unwrap();
+            match spoil {
+                0 => k.streams = crate::dht::MAX_STREAMS,
+                1 => k.used = long,
+                _ => k.opened = long,
+            }
+            assert!(!k.fresh());
+        }
+        assert!(carrier.send(&ids[1], roots).await.is_some());
+        assert!(kept.lock().await.conn.as_ref().unwrap().fresh());
+    }
+    // Each request on a kept connection counts one stream more.
+    let streams = |l: &Link| l.conn.as_ref().unwrap().streams;
+    let before = streams(&*kept.lock().await);
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    assert_eq!(streams(&*kept.lock().await), before + 1);
+    let mut wrong = resolved[1].clone();
+    wrong.node = ids[2];
+    fresh.peers().insert(ids[2], wrong);
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    // Down for a while: not dialled again at once.
+    let again = std::time::Instant::now();
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    assert!(again.elapsed() < Duration::from_secs(1));
+    let link = Arc::clone(fresh.conns().get(&ids[2]).unwrap());
+    let until = link.lock().await.down_until.unwrap();
+    assert!(until > Instant::now());
+    // Even where it is now found, it is not tried before that time...
+    fresh.know(resolved[2].clone());
+    assert!(fresh.send(&ids[2], roots).await.is_none());
+    // ...and is from then on.
+    link.lock().await.down_until = Some(Instant::now());
+    assert!(fresh.send(&ids[2], roots).await.is_some());
 }
 
 // spec: LP-31-R31, LP-31-R33, LP-31-R35, LP-31-R36

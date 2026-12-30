@@ -6,13 +6,16 @@
 //! roots and proofs with [`ask`].
 
 use std::{
-    collections::HashMap,
-    sync::{Mutex, MutexGuard, PoisonError},
+    collections::{BTreeMap, HashMap, VecDeque},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::future::join_all;
-use iroh::endpoint::VarInt;
+use futures_util::{StreamExt, future::join_all, stream};
+use iroh::endpoint::{Connection, VarInt};
 use love_proto::{
     Record,
     dht::Prefix,
@@ -20,7 +23,10 @@ use love_proto::{
     records::{NetworkId, NodeId, Registration, RegistryRequest, RegistryResponse},
 };
 use love_zk::carriage::{Anchor, FORWARD, Outgoing, op, status, valid_response};
-use tokio::time::timeout;
+use tokio::{
+    sync::Mutex as AsyncMutex,
+    time::{Instant, timeout},
+};
 
 use crate::{
     ClassicalSigner, Listener,
@@ -43,10 +49,36 @@ pub const LIMITS: (u32, u32) = (262_144, 1_048_576);
 /// dropped, and reconciliation brings those registrations later.
 pub const MAX_OUTBOX: usize = 1024;
 
-/// The most passes of requests one round sends: answers that keep asking,
-/// or submits that keep coming, wait for the next round rather than keep
-/// the anchor from polling and signing.
-pub const PASSES: usize = 8;
+/// The most requests left over from a round that wait for the next one,
+/// per anchor: as many as a catch-up sends its signer, so that one
+/// anchor's backlog cannot crowd out the others'.
+pub const LEFT_PER_ANCHOR: usize = 64;
+
+/// The longest a round waits for answers: past it, the requests not
+/// answered wait for the next round, so that a slow anchor cannot hold up
+/// the next poll, and with it the signing of an epoch (LP-31-R35).
+pub const ROUND: Duration = Duration::from_secs(10);
+
+/// `d` in whole milliseconds.
+fn millis(d: Duration) -> u64 {
+    u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// How long [`Carrier::send`] waits for a dial and the answer, once it is
+/// its turn; an anchor that failed counts as down for as long.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long a kept connection may go unused and still be used: half the
+/// pause after which an anchor's server ends it.
+pub const KEPT_IDLE: Duration = Duration::from_secs(5);
+
+/// How long a kept connection is used in all: well within the lifetime
+/// an anchor's server gives it.
+pub const KEPT_LIFETIME: Duration = Duration::from_secs(45);
+
+/// The most endpoint lookups a [`Carrier`] runs at once: many at once let
+/// their requests time out on a busy node.
+pub const LOOKUPS: usize = 4;
 
 /// The system clock, in seconds since 1970.
 fn system_clock() -> u64 {
@@ -61,6 +93,8 @@ pub struct RegistryAnchor {
     anchor: Mutex<Anchor>,
     outbox: Mutex<Vec<Outgoing>>,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// The longest a round waits for answers, in milliseconds: [`ROUND`].
+    round: AtomicU64,
 }
 
 impl RegistryAnchor {
@@ -77,6 +111,7 @@ impl RegistryAnchor {
             anchor: Mutex::new(anchor),
             outbox: Mutex::default(),
             clock,
+            round: AtomicU64::new(millis(ROUND)),
         }
     }
 
@@ -93,30 +128,70 @@ impl RegistryAnchor {
     /// whose [`love_zk::carriage::Sign`] keeps what it signs on durable
     /// storage (LP-31-R35), and sends the requests the poll and earlier
     /// answers made through `carrier`, feeding every response back, for
-    /// at most [`PASSES`] passes; what is left waits for the next round.
+    /// in passes until [`ROUND`] ends; what is left waits for the next
+    /// round.
     pub async fn step<C: ClassicalSigner>(&self, carrier: &Carrier<'_, C>) {
         let now = (self.clock)();
         let mut out = self.with_anchor(|a| a.poll(now));
         out.append(&mut self.outbox());
-        for _ in 0..PASSES {
-            if out.is_empty() {
-                break;
+        // Requests left for a later step: those not answered before the
+        // round's end.
+        let mut later = Vec::new();
+        let end = Instant::now() + Duration::from_millis(self.round.load(Ordering::Relaxed));
+        // Each anchor's requests go one after another, as its link takes
+        // them, and each answer is taken as it comes; anchors are asked at
+        // the same time, so a slow one holds up only its own requests.
+        // Submits that come meanwhile go in another wave.
+        while !out.is_empty() && Instant::now() < end {
+            let mut queues: BTreeMap<NodeId, VecDeque<Outgoing>> = BTreeMap::new();
+            for o in out.drain(..) {
+                queues.entry(o.0).or_default().push_back(o);
             }
-            let answers = join_all(out.iter().map(|(to, req)| carrier.send(to, req))).await;
-            let now = (self.clock)();
-            let mut next = core::mem::take(&mut *self.outbox());
-            for ((to, req), resp) in out.into_iter().zip(answers) {
-                // An anchor that did not answer is asked nothing more now.
-                if let Some(resp) = resp {
-                    next.extend(self.with_anchor(|a| a.answer(to, &req, &resp, now)));
-                }
+            // Every anchor's queue at once: each holds at most its own
+            // link, so slow anchors take no turn from the others.
+            let left = join_all(
+                queues
+                    .into_values()
+                    .map(|q| self.ask_in_turn(carrier, q, end)),
+            )
+            .await;
+            for mut q in left {
+                q.truncate(LEFT_PER_ANCHOR);
+                later.extend(q);
             }
-            out = next;
+            out.append(&mut self.outbox());
         }
+        // What came in during the round first: votes and forwarded submits
+        // go before what is left over.
         let mut outbox = self.outbox();
-        out.append(&mut outbox);
-        out.truncate(MAX_OUTBOX);
-        *outbox = out;
+        let mut kept = core::mem::take(&mut *outbox);
+        kept.append(&mut out);
+        kept.append(&mut later);
+        kept.truncate(MAX_OUTBOX);
+        *outbox = kept;
+    }
+
+    /// Sends `queue`'s requests one after another until `end`, feeding
+    /// each answer back as it comes; the requests an answer makes join the
+    /// queue. Returns those left unsent or unanswered at `end`.
+    async fn ask_in_turn<C: ClassicalSigner>(
+        &self,
+        carrier: &Carrier<'_, C>,
+        mut queue: VecDeque<Outgoing>,
+        end: Instant,
+    ) -> VecDeque<Outgoing> {
+        while let Some((to, req)) = queue.pop_front() {
+            let Ok(resp) = tokio::time::timeout_at(end, carrier.send(&to, &req)).await else {
+                queue.push_front((to, req));
+                break;
+            };
+            // An anchor that did not answer is asked nothing more for this
+            // request.
+            let Some(answer) = resp else { continue };
+            let now = (self.clock)();
+            queue.extend(self.with_anchor(|a| a.answer(to, &req, &answer, now)));
+        }
+        queue
     }
 
     /// Runs [`RegistryAnchor::step`] every `every`, for as long as it is
@@ -150,12 +225,56 @@ impl Service for RegistryAnchor {
     }
 }
 
+/// The connection kept to one anchor, if any, and until when the anchor
+/// counts as down after a request to it failed.
+#[derive(Default)]
+struct Link {
+    conn: Option<Kept>,
+    down_until: Option<Instant>,
+}
+
+/// A connection kept, with what decides whether the anchor still answers
+/// on it: an anchor's server ends a connection after
+/// [`crate::dht::MAX_STREAMS`] streams, a pause or a lifetime, and opens
+/// no stream on it after that.
+struct Kept {
+    conn: Connection,
+    opened: Instant,
+    used: Instant,
+    streams: usize,
+}
+
+impl Kept {
+    fn new(conn: Connection) -> Self {
+        let now = Instant::now();
+        Self {
+            conn,
+            opened: now,
+            used: now,
+            streams: 0,
+        }
+    }
+
+    /// Whether a new stream on it is still answered: well within the
+    /// server's limits.
+    fn fresh(&self) -> bool {
+        let now = Instant::now();
+        self.streams < crate::dht::MAX_STREAMS
+            && now.duration_since(self.used) < KEPT_IDLE
+            && now.duration_since(self.opened) < KEPT_LIFETIME
+    }
+}
+
+/// A [`Link`] behind a lock that lets one request at a time use it.
+type Shared = Arc<AsyncMutex<Link>>;
+
 /// Carries an anchor's requests to the other anchors of its set over
 /// LP-20 QUIC, dialling each where its endpoint record says and pinning
 /// its keys (LP-21-R39), one stream per request (LP-31-R31).
 pub struct Carrier<'a, C: ClassicalSigner> {
     listener: &'a Listener<'a, C>,
     peers: Mutex<HashMap<NodeId, Resolved>>,
+    conns: Mutex<HashMap<NodeId, Shared>>,
 }
 
 impl<'a, C: ClassicalSigner> Carrier<'a, C> {
@@ -165,6 +284,7 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         Self {
             listener,
             peers: Mutex::default(),
+            conns: Mutex::default(),
         }
     }
 
@@ -172,8 +292,24 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         self.peers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn conns(&self) -> MutexGuard<'_, HashMap<NodeId, Shared>> {
+        self.conns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keep `resolved`, a record found otherwise than through
+    /// [`Carrier::resolve`], whose validity the caller has checked.
+    pub fn know(&self, resolved: Resolved) {
+        self.peers().insert(resolved.node, resolved);
+    }
+
+    /// Whether it knows where `node` is.
+    #[must_use]
+    pub fn knows(&self, node: &NodeId) -> bool {
+        self.peers().contains_key(node)
+    }
+
     /// Look up the endpoint records of `nodes` through `dht` (LP-21-R38)
-    /// on network `net`, `devnet` as for
+    /// on network `net`, [`LOOKUPS`] at a time, `devnet` as for
     /// [`crate::endpoint::EndpointRules::new`], and keep those found;
     /// returns how many of them it knows.
     pub async fn resolve<W: Wire>(
@@ -183,20 +319,79 @@ impl<'a, C: ClassicalSigner> Carrier<'a, C> {
         devnet: bool,
         nodes: &[NodeId],
     ) -> usize {
-        let found = join_all(nodes.iter().map(|node| dht.resolve(net, devnet, node))).await;
-        let mut peers = self.peers();
-        for resolved in found.into_iter().flatten() {
-            peers.insert(resolved.node, resolved);
-        }
+        // Each kept as it comes, for rounds running meanwhile to use.
+        stream::iter(nodes)
+            .map(|node| dht.resolve(net, devnet, node))
+            .buffer_unordered(LOOKUPS)
+            .for_each(|found| {
+                if let Some(resolved) = found {
+                    self.peers().insert(resolved.node, resolved);
+                }
+                async {}
+            })
+            .await;
+        let peers = self.peers();
         nodes.iter().filter(|n| peers.contains_key(*n)).count()
     }
 
-    /// Send `request` to the anchor `to`, if it is known: its response, or
-    /// `None` if it could not be reached or did not answer in time.
+    /// Send `request` to the anchor `to`, if it is known, each on a stream
+    /// of its own (LP-31-R31) over one connection kept per anchor, dialled
+    /// again when it fails: the response, or `None` if the anchor could
+    /// not be reached or did not answer in time.
     pub async fn send(&self, to: &NodeId, request: &RegistryRequest) -> Option<RegistryResponse> {
         let resolved = self.peers().get(to).cloned()?;
-        ask(self.listener, &resolved.reach, &resolved.node, request).await
+        let bytes = request.encode();
+        // One request at a time per anchor: an anchor answers the streams
+        // of one connection in turn, so more would only wait there. The
+        // wait for the turn is not timed; the request is.
+        let link = Arc::clone(self.conns().entry(*to).or_default());
+        let mut link = link.lock().await;
+        // An anchor that just failed is not tried again at once: requests
+        // queued behind the failure would each wait out the timeout.
+        if link.down_until.is_some_and(|t| Instant::now() < t) {
+            return None;
+        }
+        let response = timeout(SEND_TIMEOUT, async {
+            if let Some(kept) = link.conn.as_mut().filter(|k| k.fresh()) {
+                kept.streams += 1;
+                kept.used = Instant::now();
+                if let Some(response) = exchange(self.listener, &kept.conn, &bytes).await {
+                    return Some(response);
+                }
+            }
+            if let Some(stale) = link.conn.take() {
+                stale.conn.close(VarInt::from_u32(0), b"");
+            }
+            let conn = self
+                .listener
+                .connect_reach(&resolved.reach, &resolved.node)
+                .await
+                .ok()?;
+            let mut kept = Kept::new(conn);
+            kept.streams = 1;
+            let response = exchange(self.listener, &kept.conn, &bytes).await;
+            link.conn = Some(kept);
+            response
+        })
+        .await;
+        let response = response.ok().flatten();
+        link.down_until = response.is_none().then(|| Instant::now() + SEND_TIMEOUT);
+        response
     }
+}
+
+/// Send the encoded request `bytes` on a new stream of `conn`: the
+/// response if one came that decodes. Callers bound the wait.
+async fn exchange<C: ClassicalSigner>(
+    listener: &Listener<'_, C>,
+    conn: &Connection,
+    bytes: &[u8],
+) -> Option<RegistryResponse> {
+    let answer = listener
+        .exchange(conn, (PROTOCOL, MAJOR), bytes, LIMITS)
+        .await
+        .ok()?;
+    RegistryResponse::decode(&answer).ok()
 }
 
 /// Send `request` to `node` where `reach` says, on a stream of its own
@@ -208,18 +403,15 @@ pub async fn ask<C: ClassicalSigner>(
     node: &NodeId,
     request: &RegistryRequest,
 ) -> Option<RegistryResponse> {
-    let bytes = timeout(REQUEST_TIMEOUT, async {
+    timeout(REQUEST_TIMEOUT, async {
         let conn = listener.connect_reach(reach, node).await.ok()?;
-        let response = listener
-            .exchange(&conn, (PROTOCOL, MAJOR), &request.encode(), LIMITS)
-            .await;
+        let response = exchange(listener, &conn, &request.encode()).await;
         conn.close(VarInt::from_u32(0), b"");
-        response.ok()
+        response
     })
     .await
     .ok()
-    .flatten()?;
-    RegistryResponse::decode(&bytes).ok()
+    .flatten()
 }
 
 /// Where a client dials an anchor to submit (PLAN §8.3, threat model

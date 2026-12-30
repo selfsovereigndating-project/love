@@ -33,6 +33,17 @@ exclude_re = [
   # Equivalent: if_inet6 ORs the flags 0x08, 0x20 and 0x40, which share no
   # bit, so OR and XOR give the same mask.
   "replace \\| with \\^ in if_inet6",
+  # Equivalent for the two durations: time moves on between taking a
+  # connection's times and comparing them, so a duration never equals
+  # KEPT_IDLE or KEPT_LIFETIME exactly. The stream count's limit is pinned
+  # by registry::tests::links (streams == MAX_STREAMS is not fresh).
+  "replace < with <= in Kept::fresh",
+  # Equivalent: time moves on after an anchor is marked down, so the
+  # time a request is sent never equals the end of its down window.
+  "replace < with <= in Carrier<'a, C>::send",
+  # Equivalent: time moves on between taking a round's end and comparing
+  # with it, so the time never equals the end exactly.
+  "replace < with <= in RegistryAnchor::step",
 ]
 # love-net's unit tests and helpers (transport, DHT and endpoint records), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream

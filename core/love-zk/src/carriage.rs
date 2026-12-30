@@ -19,7 +19,7 @@ use love_crypto::hash::blake3;
 
 use crate::{
     epoch::{Finality, Root},
-    registry::{Entry, MAX_CATCH_UP, Registry},
+    registry::{Entry, MAX_CATCH_UP, Registry, RegistryError},
     smt::End,
 };
 
@@ -42,6 +42,11 @@ pub const ID_BITS: u64 = 256;
 
 /// How many anchors a new registration is passed on to (LP-31-R33).
 pub const FORWARD: usize = 3;
+
+/// How many anchors a poll reconciles each open epoch with: entries
+/// spread by pulls, and a set of a hundred needs several a poll for every
+/// anchor to hold them all before it signs (LP-31-R35).
+pub const RECONCILE: usize = 4;
 
 const REGISTRATION_TAG: &[u8] = b"love/v1/registration";
 const SUM_TAG: &[u8] = b"love/v1/registry-sum";
@@ -272,7 +277,10 @@ impl Anchor {
             verify,
             sign,
             trust,
-            turn: 0,
+            // Each anchor starts its turns elsewhere: were all to ask the
+            // same peer each round, what that peer lacks would spread to
+            // nobody else.
+            turn: usize::from(u16::from_be_bytes([me[0], me[1]])),
             tries: 0,
             first,
         }
@@ -282,6 +290,23 @@ impl Anchor {
     #[must_use]
     pub const fn registry(&self) -> &Registry {
         &self.registry
+    }
+
+    /// Records that the document signer with key hash `issuer` is revoked
+    /// from `epoch` on, as a trust-list update says (LP-31-R24): its
+    /// entries leave the trees of that epoch and later ones. Every anchor
+    /// applies it before it signs that epoch.
+    ///
+    /// A revocation that reaches it late still takes effect from
+    /// `epoch`, as the trust list fixes it (LP-31-R25): the tree of an
+    /// epoch it signed then differs from its signed root, which it never
+    /// signs again (LP-31-R35), and catching up to the final root of an
+    /// epoch matches the other anchors'.
+    ///
+    /// # Errors
+    /// As [`Registry::revoke`].
+    pub fn revoke(&mut self, issuer: Digest, epoch: u64) -> Result<(), RegistryError> {
+        self.registry.revoke(issuer, epoch)
     }
 
     /// The roots this anchor has signed, by epoch: keep them on durable
@@ -559,7 +584,7 @@ impl Anchor {
         let mut out = Vec::new();
         for epoch in [started, started.saturating_add(1)] {
             if !self.signed.contains_key(&epoch) {
-                for peer in self.next_peers(1) {
+                for peer in self.next_peers(RECONCILE) {
                     out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
                 }
             }

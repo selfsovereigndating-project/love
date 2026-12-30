@@ -16,11 +16,11 @@ use love_proto::{
 };
 use love_zk::{
     carriage::{
-        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_REQUEST, MAX_RESPONSE, Outgoing, halves, in_range,
-        op, registration_id, status, sum, valid_request, valid_response,
+        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_REQUEST, MAX_RESPONSE, Outgoing, RECONCILE, halves,
+        in_range, op, registration_id, status, sum, valid_request, valid_response,
     },
     epoch::{AnchorSet, EpochError, Finality, Root},
-    registry::{Entry, MAX_CATCH_UP, NEVER, Registry},
+    registry::{Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
     smt::{self, End},
 };
 
@@ -139,7 +139,7 @@ fn entry_of(r: &Registration) -> Entry {
         c: r.c,
         epoch: r.epoch,
         exp: NEVER,
-        issuer: None,
+        issuer: r.issuer,
     }
 }
 
@@ -849,7 +849,9 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     let a = anchors.get_mut(&ids[0]).unwrap();
     let ops = |out: &[Outgoing]| out.iter().map(|(_, q)| q.op).collect::<Vec<_>>();
     // Epoch 0 is before the network's first: no roots are asked for it.
-    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM, op::SUM]);
+    // Each open epoch is reconciled with up to RECONCILE other anchors.
+    let sums = 2 * RECONCILE.min(ids.len() - 1);
+    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM; sums]);
     assert!(a.signed().is_empty());
     let out = a.poll(E + E / 2);
     let votes: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::VOTE).collect();
@@ -867,9 +869,13 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     assert_eq!(a.registrations(1), None);
     // Signed: no more sums or votes for epoch 1, but roots until final.
     let out = a.poll(E + E / 2 + 1);
-    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS]);
+    let mut want = vec![op::SUM; sums / 2];
+    want.push(op::ROOTS);
+    assert_eq!(ops(&out), want);
     let epochs: Vec<Option<u64>> = out.iter().map(|(_, q)| q.epoch).collect();
-    assert_eq!(epochs, vec![Some(2), Some(1)]);
+    let mut want = vec![Some(2); sums / 2];
+    want.push(Some(1));
+    assert_eq!(epochs, want);
     // Restarted with its signing record, it does not sign epoch 1 again.
     let signed = a.signed().clone();
     let mut again = anchor_with(ids[0], &ids, &set, signed.clone(), true);
@@ -935,6 +941,11 @@ fn votes_and_roots_make_a_root_final() {
     let d = anchors.get_mut(&ids[3]).unwrap();
     assert!(d.answer(ids[2], &roots, &theirs, now).is_empty());
     assert_eq!(d.final_root(1).map(|r| r.count), Some(0));
+    // spec: LP-31-R24
+    // A revocation that comes after an epoch is final still takes effect
+    // from the epoch the trust list says.
+    assert_eq!(d.registry().sealed(), Some(0));
+    assert_eq!(d.revoke([9; 32], 0), Ok(()));
 }
 
 /// Four anchors; registrations for epochs 1 and 2 reach every anchor but
@@ -1472,4 +1483,37 @@ fn a_root_it_could_not_store_is_never_served() {
     };
     let r = a.handle(&roots, E + E / 2).0.unwrap();
     assert_eq!(r.votes, Some(Vec::new()));
+}
+
+#[test]
+fn a_revoked_issuer_leaves_the_trees_of_its_epochs() {
+    // spec: LP-31-R24
+    let (ids, _, mut anchors) = net(1);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    let mut revoked = reg(1, 1);
+    revoked.issuer = Some([9; 32]);
+    let mut other = reg(2, 1);
+    other.issuer = Some([8; 32]);
+    for r in [&revoked, &other] {
+        a.handle(&submit(r), 0);
+    }
+    assert_eq!(a.revoke([9; 32], 2), Ok(()));
+    assert_eq!(a.revoke([9; 32], u64::MAX), Err(RegistryError::EpochRange));
+    let leaves = |a: &Anchor, e| a.registry().tree(e).unwrap().len();
+    assert_eq!((leaves(a, 1), leaves(a, 2)), (2, 1));
+    // Late for an epoch it signed: the tree drops the entry, the signed
+    // root stays, and it is not signed again.
+    let (ids, _, mut anchors) = net(4);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    for r in [&revoked, &other] {
+        a.handle(&submit(r), 0);
+    }
+    a.poll(E + E / 2);
+    let signed = a.signed().get(&1).copied();
+    assert_eq!(signed.map(|r| r.count), Some(2));
+    assert_eq!(a.registry().sealed(), Some(1));
+    assert_eq!(a.revoke([9; 32], 1), Ok(()));
+    assert_eq!(leaves(a, 1), 1);
+    a.poll(E + E / 2 + 1);
+    assert_eq!(a.signed().get(&1).copied(), signed);
 }

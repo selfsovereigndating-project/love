@@ -1649,6 +1649,7 @@ dependencies = [
  "love-mailbox",
  "love-net",
  "love-proto",
+ "love-zk",
  "tokio",
 ]
 
