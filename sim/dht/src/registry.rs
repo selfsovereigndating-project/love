@@ -11,8 +11,8 @@
 //! the anchors have found one another, the registrant submits
 //! [`REGISTRATIONS`] registrations, each to [`love_zk::carriage::FORWARD`]
 //! anchors picked at random, and every fourth names the issuer [`REVOKED`],
-//! which a trust-list update revokes from epoch `FIRST` + 5 on: every
-//! anchor applies it once epoch `FIRST` + 4 has started, before it signs
+//! which a trust-list update revokes from epoch `FIRST` + 7 on: every
+//! anchor applies it once epoch `FIRST` + 6 has started, before it signs
 //! that epoch.
 //!
 //! Each anchor prints one `final epoch=<k> root=<hex> leaves=<n>` line per
@@ -94,7 +94,7 @@ pub const REVOKED: Digest = [0x58; 32];
 
 /// The first epoch without the revoked issuer's entries.
 fn revoked_from() -> u64 {
-    at(5)
+    at(7)
 }
 /// How often an anchor republishes its endpoint record, in seconds
 /// (LP-21-R36).

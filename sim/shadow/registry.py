@@ -11,13 +11,14 @@ registry over LP-20 QUIC, with 15-second epochs. The last ten join when
 epoch FIRST + 3 starts and catch up. A registrant submits a registration
 every 2.5 seconds, each to anchors picked at random, so that they arrive
 in shuffled order; every fourth names an issuer that a trust-list update
-revokes from epoch FIRST + 5 on.
+revokes from epoch FIRST + 7 on, after registrations of it in epochs
+FIRST + 5 and FIRST + 6.
 
 The check passes when, for every epoch from FIRST + 2 to FIRST + 8, the
 anchors that saw its root become final agree on it (all hundred from
 FIRST + 4 on, all ninety of the start before), and its tree holds exactly
 the registrations of that epoch and earlier, without those of the revoked
-issuer from FIRST + 5 on.
+issuer from FIRST + 7 on.
 """
 import re
 import sys
@@ -29,7 +30,7 @@ ANCHORS = int(os.environ.get("LOVE_SIM_ANCHORS") or "100")
 LATE = ANCHORS // 10
 E = int(os.environ.get("LOVE_SIM_EPOCH") or "15")
 FIRST = 946_684_800 // E
-REVOKED_FROM = FIRST + 5
+REVOKED_FROM = FIRST + 7
 CHECKED = range(FIRST + 2, FIRST + 9)
 ALL_FROM = FIRST + 4
 STOP_S = 9 * E + 60
