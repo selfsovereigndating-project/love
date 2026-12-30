@@ -168,22 +168,31 @@ impl RegistryAnchor {
             if now_out.is_empty() {
                 break;
             }
-            let answers: Vec<_> =
-                stream::iter(now_out.iter().map(|(to, req)| carrier.send(to, req)))
-                    .buffered(SENDS)
-                    .take_until(tokio::time::sleep_until(end))
-                    .collect()
-                    .await;
+            // Answers in the order they come: one slow anchor does not hold
+            // back those that others gave before the round's end.
+            let mut answers: Vec<Option<Option<RegistryResponse>>> = vec![None; now_out.len()];
+            stream::iter(now_out.iter().enumerate())
+                .map(|(i, (to, req))| async move { (i, carrier.send(to, req).await) })
+                .buffer_unordered(SENDS)
+                .take_until(tokio::time::sleep_until(end))
+                .for_each(|(i, resp)| {
+                    answers[i] = Some(resp);
+                    async {}
+                })
+                .await;
             let now = (self.clock)();
             let mut next = core::mem::take(&mut *self.outbox());
-            let mut asked = now_out.into_iter();
-            for ((to, req), resp) in asked.by_ref().zip(answers) {
-                // An anchor that did not answer is asked nothing more now.
-                if let Some(resp) = resp {
-                    next.extend(self.with_anchor(|a| a.answer(to, &req, &resp, now)));
+            for ((to, req), resp) in now_out.into_iter().zip(answers) {
+                match resp {
+                    // Not answered in time: it waits for the next round.
+                    None => later.push((to, req)),
+                    // An anchor that did not answer is asked nothing more now.
+                    Some(None) => {}
+                    Some(Some(answer)) => {
+                        next.extend(self.with_anchor(|a| a.answer(to, &req, &answer, now)));
+                    }
                 }
             }
-            later.extend(asked);
             out = next;
         }
         out.append(&mut later);
