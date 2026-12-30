@@ -255,7 +255,7 @@ impl Registry {
         let start = self.start(epoch)?;
         let mut base = self.clone();
         for versions in base.entries.values_mut() {
-            versions.retain(|v| v.0 < from || v.0 > epoch);
+            versions.retain(|v| !(from..=epoch).contains(&v.0));
         }
         let mut next = base.clone();
         let mut added = 0;
@@ -291,6 +291,46 @@ impl Registry {
         next.seal(epoch);
         *self = next;
         Ok(added)
+    }
+
+    /// Restores what this anchor held for epochs `from` to `epoch` when it
+    /// signed `root`, now final for `epoch` (LP-31-R37): its entries of
+    /// those epochs become `entries`, which it verified itself, so no batch
+    /// limit applies. Then seals `epoch`; nothing changes on an error.
+    ///
+    /// # Errors
+    /// As [`Registry::catch_up`], but never [`RegistryError::Batch`].
+    pub fn restore(
+        &mut self,
+        entries: &[Entry],
+        from: u64,
+        epoch: u64,
+        root: &Digest,
+    ) -> Result<(), RegistryError> {
+        if entries.iter().any(|e| e.epoch < from || e.epoch > epoch) {
+            return Err(RegistryError::WrongEpoch);
+        }
+        if self.sealed.is_some_and(|s| from <= s) {
+            return Err(RegistryError::Sealed);
+        }
+        self.start(epoch)?;
+        let mut next = self.clone();
+        for versions in next.entries.values_mut() {
+            versions.retain(|v| !(from..=epoch).contains(&v.0));
+        }
+        for e in entries {
+            next.entries
+                .entry(e.n_doc)
+                .or_default()
+                .insert((e.epoch, e.c, e.exp, e.issuer));
+        }
+        next.entries.retain(|_, v| !v.is_empty());
+        if next.tree(epoch).map(|t| t.root()) != Ok(*root) {
+            return Err(RegistryError::RootMismatch);
+        }
+        next.seal(epoch);
+        *self = next;
+        Ok(())
     }
 
     /// Once `root` is final for `epoch` and this registry's own root,

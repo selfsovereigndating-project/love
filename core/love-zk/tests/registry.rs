@@ -733,3 +733,46 @@ fn a_decoy_cannot_make_a_backdated_entry_look_needed() {
     assert_eq!(r.active(&d(1), 10), Some(holder));
     assert_eq!(r.sealed(), Some(5));
 }
+
+#[test]
+fn restoring_own_entries_has_no_batch_limit() {
+    // spec: LP-31-R37
+    // More entries for one document than an untrusted batch may hold, and
+    // more than a catch-up takes in all: what an anchor held itself when it
+    // signed is restored whole.
+    let mut many: Vec<Entry> = (0..=MAX_CATCH_UP_PER_DOC)
+        .map(|i| entry(1, u8::try_from(i).unwrap(), 10))
+        .collect();
+    many.extend((0..=MAX_CATCH_UP).map(|i| Entry {
+        n_doc: blake3(&i.to_be_bytes()),
+        ..entry(2, 2, 10)
+    }));
+    let root = registry(15, &many).tree(10).unwrap().root();
+    let late = entry(3, 3, 10);
+    let next = entry(4, 4, 11);
+    let mut r = registry(15, &[late, next]);
+    let before = r.clone();
+    assert_eq!(
+        r.restore(&many, 10, 10, &[0; 32]),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(
+        r.restore(&[next], 10, 10, &root),
+        Err(RegistryError::WrongEpoch)
+    );
+    assert_eq!(
+        r.restore(&[entry(1, 1, 9)], 10, 10, &root),
+        Err(RegistryError::WrongEpoch)
+    );
+    assert_eq!(
+        r.restore(&[], 10, u64::MAX, &root),
+        Err(RegistryError::EpochRange)
+    );
+    assert_eq!(r, before);
+    assert_eq!(r.restore(&many, 10, 10, &root), Ok(()));
+    assert_eq!(r.tree(10).unwrap().root(), root);
+    assert_eq!(r.active(&d(3), 10), None);
+    assert_eq!(r.active(&d(4), 11), Some(next));
+    assert_eq!(r.sealed(), Some(10));
+    assert_eq!(r.restore(&many, 10, 10, &root), Err(RegistryError::Sealed));
+}

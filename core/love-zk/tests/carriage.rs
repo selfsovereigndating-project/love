@@ -1611,6 +1611,47 @@ fn a_fetch_as_of_serves_what_was_held_at_signing() {
     assert_eq!(held(a, &range(op::FETCH, 1, [0; 32], 0)), (status::OK, 2));
     assert_eq!(held(a, &as_of(1, 1)), (status::OK, 1));
     assert_eq!(held(a, &as_of(1, 2)), (status::REFUSED, 0));
+    // A registration of the same entry with a lower ID replaces it after
+    // signing: a fetch as of the signing still gets the one held then.
+    let first = reg(1, 1);
+    let lower = |than: &Registration| {
+        (1..1000)
+            .map(|seq| {
+                let mut t = than.clone();
+                t.hdr.seq = seq;
+                t
+            })
+            .find(|t| registration_id(t) < registration_id(than))
+            .unwrap()
+    };
+    let twin = lower(&first);
+    let page = RegistryResponse {
+        regs: Some(vec![twin.clone()]),
+        more: Some(false),
+        ..ok()
+    };
+    a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &page, E + E / 2);
+    assert!(
+        a.registrations(1)
+            .unwrap()
+            .contains_key(&registration_id(&twin))
+    );
+    let r = a.handle(&as_of(1, 1), E + E / 2).0.unwrap().regs.unwrap();
+    assert_eq!(r, vec![first.clone()]);
+    // One stored and dropped after signing was never held then.
+    let third = lower(&twin);
+    let page = RegistryResponse {
+        regs: Some(vec![third]),
+        ..page
+    };
+    a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &page, E + E / 2);
+    a.poll(E + E / 2 + 1);
+    let r = a.handle(&as_of(1, 1), E + E / 2).0.unwrap().regs.unwrap();
+    assert_eq!(r, vec![first]);
+    // Once its signing record is past, what it dropped goes too.
+    let late = (carriage::CATCH_UP_EPOCHS + 3) * E;
+    a.poll(late);
+    assert_eq!(held(a, &as_of(1, 1)), (status::REFUSED, 0));
     // A fetched registration of an epoch too far ahead is not taken.
     let ahead = RegistryResponse {
         regs: Some(vec![reg(3, 9)]),
@@ -1636,7 +1677,15 @@ fn an_entry_taken_after_signing_leaves_when_the_signed_root_is_final() {
     a.poll(E + E / 2);
     let signed = a.signed()[&1].root;
     // Taken after it signed: one of the signed epoch, one of the next.
-    for (r, epoch) in [(reg(2, 1), 1), (reg(3, 2), 2)] {
+    let mut twin = reg(1, 1);
+    twin.hdr.seq = (1..1000)
+        .find(|seq| {
+            let mut t = reg(1, 1);
+            t.hdr.seq = *seq;
+            registration_id(&t) < registration_id(&reg(1, 1))
+        })
+        .unwrap();
+    for (r, epoch) in [(reg(2, 1), 1), (reg(3, 2), 2), (twin, 1)] {
         let page = RegistryResponse {
             regs: Some(vec![r]),
             more: Some(false),
@@ -1664,4 +1713,37 @@ fn an_entry_taken_after_signing_leaves_when_the_signed_root_is_final() {
     assert_eq!(a.registry().tree(1).unwrap().root(), signed);
     assert_eq!(only(a), Some(1));
     assert_eq!(a.registrations(2).map(BTreeMap::len), Some(1));
+}
+
+#[test]
+fn a_split_longer_than_the_open_window_heals() {
+    // spec: LP-31-R34, LP-31-R40
+    // Split for more epochs than OPEN_EPOCHS: every open epoch is
+    // reconciled again in turn once it heals, and a root becomes final.
+    let (ids, _, mut anchors) = net(4);
+    let half = |d: &Digest| ids[..2].contains(d);
+    let split = move |a: &Digest, b: &Digest| half(a) != half(b);
+    let long = carriage::OPEN_EPOCHS as u64 + 3;
+    let mut rng = Rng(13);
+    let mut regs = Vec::new();
+    for k in 0..long {
+        for (i, side) in [(0, ids[0]), (1, ids[2])] {
+            let r = reg(u32::try_from(2 * k + i).unwrap(), k + 1);
+            anchors.get_mut(&side).unwrap().handle(&submit(&r), k * E);
+            regs.push(r);
+        }
+        run(&mut anchors, k * E..(k + 1) * E, &mut rng, &split);
+    }
+    let end = (long + 3) * E;
+    run(&mut anchors, long * E..end, &mut rng, &|_, _| false);
+    let last = end / E - 1;
+    let mut want = Registry::new(E).unwrap();
+    for r in &regs {
+        want.insert(entry_of(r)).unwrap();
+    }
+    let root = want.tree(last).unwrap().root();
+    for a in anchors.values() {
+        assert!((1..long).all(|k| a.final_root(k).is_none()));
+        assert_eq!(a.final_root(last).map(|r| r.root), Some(root));
+    }
 }
