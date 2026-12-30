@@ -612,10 +612,17 @@ fn anchor_hex(k: &Anchor) -> String {
 /// A signed root of epoch 9 by `k`, on network `net`, for root byte `b`.
 #[cfg(test)]
 fn root_by(k: &Anchor, net: u8, b: u8) -> String {
+    root_on(k, net, b, None)
+}
+
+/// As [`root_by`], building on the final epoch `base` (LP-31-R40).
+#[cfg(test)]
+fn root_on(k: &Anchor, net: u8, b: u8, base: Option<u64>) -> String {
     let r = love_zk::epoch::Root {
         root: [b; 32],
         count: u64::from(b),
         trust: 3,
+        base,
     };
     hex::encode(love_zk::epoch::sign(k, &[net; 32], 9, r).unwrap())
 }
@@ -628,6 +635,7 @@ fn finality_vectors() -> Vec<Value> {
     let set = |n: usize| keys[..n].iter().map(anchor_hex).collect::<Vec<_>>();
     finality_cases(&keys)
         .into_iter()
+        .chain(base_cases(&keys))
         .map(|(id, description, n, roots)| {
             let started = if id == "final-early" { 8 } else { 9 };
             let trust = if id == "final-other-trust" { 4 } else { 3 };
@@ -1243,5 +1251,35 @@ fn as_of_requests() -> [(&'static str, &'static str, RegistryRequest); 3] {
             range(2, 6),
         ),
         ("request-sum-as-of", "a sum with as-of", range(1, 8)),
+    ]
+}
+
+/// The cases of [`finality_vectors`] about `base` (LP-31-R40).
+#[cfg(test)]
+fn base_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Vec<String>)> {
+    let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
+    vec![
+        (
+            "final-split-base",
+            "Votes that agree on the root but build on different final epochs",
+            4,
+            vec![by(0, 1), by(1, 1), root_on(&keys[2], 5, 1, Some(7))],
+        ),
+        (
+            "final-base",
+            "Four anchors, three sign a root building on final epoch 7",
+            4,
+            vec![
+                root_on(&keys[0], 5, 1, Some(7)),
+                root_on(&keys[1], 5, 1, Some(7)),
+                root_on(&keys[3], 5, 1, Some(7)),
+            ],
+        ),
+        (
+            "final-base-ahead",
+            "Records naming their own epoch as their base are malformed and ignored",
+            4,
+            (0..3).map(|i| root_on(&keys[i], 5, 1, Some(9))).collect(),
+        ),
     ]
 }

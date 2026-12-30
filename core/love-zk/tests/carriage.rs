@@ -64,6 +64,8 @@ fn fake_record(anchor: &Digest, epoch: u64, r: Root) -> Vec<u8> {
         &r.root,
         &r.count.to_be_bytes(),
         &r.trust.to_be_bytes(),
+        // The base plus one, 0 for none.
+        &r.base.map_or(0, |b| b + 1).to_be_bytes(),
     ]
     .concat()
 }
@@ -79,7 +81,7 @@ fn fake_check(
         return Err(EpochError::Malformed);
     };
     let anchor: Digest = a.try_into().map_err(|_| EpochError::Malformed)?;
-    let rest = env.get(40..88).ok_or(EpochError::Malformed)?;
+    let rest = env.get(40..96).ok_or(EpochError::Malformed)?;
     if !set.contains(&anchor) {
         return Err(EpochError::Stranger);
     }
@@ -91,6 +93,7 @@ fn fake_check(
             root: rest[..32].try_into().unwrap_or_default(),
             count: u(&rest[32..40]),
             trust: u(&rest[40..48]),
+            base: u(&rest[48..56]).checked_sub(1),
         },
     ))
 }
@@ -1387,6 +1390,7 @@ fn votes_count_once_per_anchor_and_root() {
         root: [n; 32],
         count: 1,
         trust: 3,
+        base: None,
     };
     let vote = |n| RegistryRequest {
         vote: Some(Bytes(fake_record(&ids[1], 1, root(n)))),
@@ -1431,6 +1435,7 @@ fn a_catch_up_fetches_at_most_its_epoch_limit() {
         root: [1; 32],
         count: 1,
         trust: 3,
+        base: None,
     };
     let old = |e| RegistryRequest {
         vote: Some(Bytes(fake_record(&ids[0], e, root))),
@@ -1686,8 +1691,8 @@ fn a_fetch_as_of_serves_what_was_held_at_signing() {
 }
 
 #[test]
-fn an_entry_taken_after_signing_leaves_when_the_signed_root_is_final() {
-    // spec: LP-31-R37, LP-31-R29, LP-31-R9
+fn an_entry_taken_after_signing_carries_when_the_signed_root_is_final() {
+    // spec: LP-31-R37, LP-31-R29, LP-31-R9, LP-31-R40
     let (ids, _, mut anchors) = net(4);
     anchors
         .get_mut(&ids[0])
@@ -1723,7 +1728,7 @@ fn an_entry_taken_after_signing_leaves_when_the_signed_root_is_final() {
     }
     assert_ne!(a.registry().tree(1).unwrap().root(), signed);
     // Final with the root it signed: it takes back what it held then,
-    // without asking anyone, and keeps the next epoch's.
+    // without asking anyone, and carries the late one into the next epoch.
     let only = |a: &Anchor| a.registrations(1).map(BTreeMap::len);
     run(
         &mut anchors,
@@ -1735,7 +1740,13 @@ fn an_entry_taken_after_signing_leaves_when_the_signed_root_is_final() {
     assert_eq!(a.final_root(1).map(|r| r.root), Some(signed));
     assert_eq!(a.registry().tree(1).unwrap().root(), signed);
     assert_eq!(only(a), Some(1));
-    assert_eq!(a.registrations(2).map(BTreeMap::len), Some(1));
+    let next = a.registrations(2).unwrap();
+    assert_eq!(next.len(), 2);
+    assert!(next.contains_key(&registration_id(&reg(2, 1))));
+    assert_eq!(
+        a.registry().active(&reg(2, 1).n_doc, 2).map(|e| e.epoch),
+        Some(2)
+    );
 }
 
 #[test]
@@ -1851,4 +1862,200 @@ fn a_restore_that_fails_fetches_from_another_signer() {
     assert_eq!(root, Some(a.signed()[&1].root));
     assert_eq!(a.registry().tree(1).unwrap().root(), root.unwrap());
     assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
+}
+
+#[test]
+fn a_late_final_epoch_off_the_chain_is_superseded() {
+    // spec: LP-31-R40
+    // C and D withhold their votes for epoch 1, which A and B sign without
+    // x; x comes in late and carries into epoch 2, which all four sign on
+    // no final base. C's vote for epoch 1 then reaches B alone: epoch 1 is
+    // final there, but the latest final root, epoch 2's, does not build on
+    // it, so it is superseded and every anchor ends on epoch 2's root.
+    let (ids, set, mut anchors) = net(4);
+    let (slow, withheld, late_too) = (ids[1], ids[2], ids[3]);
+    let late = |me: Digest| {
+        Anchor::new(
+            me,
+            ids.clone(),
+            Registry::new(E).unwrap(),
+            Finality::with_check(set.clone(), NET, fake_check),
+            BTreeMap::new(),
+            1,
+            (
+                Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+                Box::new(move |epoch, r| (epoch != 1).then(|| fake_record(&me, epoch, r))),
+                Box::new(|_| 3),
+            ),
+        )
+    };
+    anchors.insert(withheld, late(withheld));
+    anchors.insert(late_too, late(late_too));
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(23);
+    run(&mut anchors, 0..E + E / 2 + 1, &mut rng, &|_, _| false);
+    let r1 = anchors[&ids[0]].signed()[&1];
+    let x = reg(2, 1);
+    let page = RegistryResponse {
+        regs: Some(vec![x.clone()]),
+        more: Some(false),
+        ..ok()
+    };
+    let t = E + E / 2 + 1;
+    anchors.get_mut(&late_too).unwrap().answer(
+        withheld,
+        &range(op::FETCH, 1, [0; 32], 0),
+        &page,
+        t,
+    );
+    run(&mut anchors, t..2 * E + E / 2, &mut rng, &|_, _| false);
+    // C's withheld vote, released to B only.
+    let vote = RegistryRequest {
+        vote: Some(Bytes(fake_record(&withheld, 1, r1))),
+        ..empty(op::VOTE)
+    };
+    let bb = anchors.get_mut(&slow).unwrap();
+    bb.handle(&vote, 2 * E + E / 2);
+    assert_eq!(bb.final_root(1), Some(r1));
+    run(&mut anchors, 2 * E + E / 2..3 * E, &mut rng, &|_, _| false);
+    let root = anchors[&ids[0]].final_root(2).unwrap();
+    assert_eq!(root.base, None);
+    for a in anchors.values() {
+        assert_eq!(a.final_root(2), Some(root));
+        assert_eq!(a.registry().tree(2).unwrap().root(), root.root);
+        assert!(a.canonical(2));
+        assert!(!a.canonical(1));
+        assert!(!a.canonical(3));
+        assert!(
+            a.registry().holds(&Entry {
+                epoch: 1,
+                ..entry_of(&x)
+            }) || a.registry().holds(&Entry {
+                epoch: 2,
+                ..entry_of(&x)
+            })
+        );
+    }
+    // B serves no proof against the superseded epoch.
+    let prove = RegistryRequest {
+        epoch: Some(1),
+        key: Some(x.n_doc),
+        ..empty(op::PROVE)
+    };
+    let bb = anchors.get_mut(&slow).unwrap();
+    assert_eq!(
+        bb.handle(&prove, 3 * E).0.map(|r| r.status),
+        Some(status::NOT_FINAL)
+    );
+}
+
+#[test]
+fn a_catch_up_starts_after_the_latest_settled_epoch_on_the_chain() {
+    // spec: LP-31-R37, LP-31-R40
+    // Settled at epoch 1, then cut off: it fetches from epoch 2 on.
+    let (ids, _, mut anchors) = net(4);
+    let d = ids[3];
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(29);
+    run(&mut anchors, 0..E + E / 2 + 3, &mut rng, &|_, _| false);
+    assert!(anchors[&d].canonical(1));
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(2, 2)), E + E / 2 + 3);
+    let cut = move |a: &Digest, b: &Digest| *a == d || *b == d;
+    run(&mut anchors, E + E / 2 + 3..3 * E, &mut rng, &cut);
+    let now = 3 * E;
+    bring_votes_of(&mut anchors, &ids[..3], d, now, &[2]);
+    let x = anchors.get_mut(&d).unwrap();
+    let fetched: Vec<Option<u64>> = x
+        .poll(now)
+        .into_iter()
+        .filter(|(_, q)| q.op == op::FETCH)
+        .map(|(_, q)| q.epoch)
+        .collect();
+    assert_eq!(fetched, vec![Some(2)]);
+    let wait = carriage::CATCH_UP_WAIT;
+    run(&mut anchors, now..now + wait + 2, &mut rng, &|_, _| false);
+    let root = anchors[&ids[0]].final_root(2).unwrap();
+    assert_eq!(root.base, Some(1));
+    assert_eq!(anchors[&d].registry().tree(2).unwrap().root(), root.root);
+}
+
+#[test]
+fn an_entry_without_its_registration_carries_too() {
+    // spec: LP-31-R40
+    // Restarted with an entry in its registry that it holds no
+    // registration of: the final root lacks it, and it is carried on.
+    let (ids, set, mut anchors) = net(4);
+    let d = ids[0];
+    let stray = entry_of(&reg(9, 1));
+    let mut registry = Registry::new(E).unwrap();
+    registry.insert(stray).unwrap();
+    let fresh = Anchor::new(
+        d,
+        ids.clone(),
+        registry,
+        Finality::with_check(set.clone(), NET, fake_check),
+        BTreeMap::new(),
+        1,
+        (
+            Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+            Box::new(move |epoch, r| Some(fake_record(&d, epoch, r))),
+            Box::new(|_| 3),
+        ),
+    );
+    anchors.insert(d, fresh);
+    let mut rng = Rng(31);
+    run(&mut anchors, 0..E + E / 2 + 3, &mut rng, &|_, _| false);
+    let a = &anchors[&d];
+    assert!(a.final_root(1).is_some());
+    assert_eq!(
+        a.registry().tree(1).unwrap().root(),
+        a.final_root(1).unwrap().root
+    );
+    assert!(a.registry().holds(&Entry { epoch: 2, ..stray }));
+}
+
+#[test]
+fn a_fetch_as_of_an_earlier_signing_leaves_out_what_came_after() {
+    // spec: LP-31-R41
+    // x comes in for epoch 2 after it signed epoch 2, stays through its
+    // signing of epoch 3, and is then replaced: as of epoch 3 it was held,
+    // as of epoch 2 it was not.
+    let (ids, _, mut anchors) = net(4);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    a.poll(2 * E + E / 2);
+    let x = reg(2, 2);
+    let page = |r: &Registration| RegistryResponse {
+        regs: Some(vec![r.clone()]),
+        more: Some(false),
+        ..ok()
+    };
+    let t = 2 * E + E / 2 + 1;
+    a.answer(ids[1], &range(op::FETCH, 2, [0; 32], 0), &page(&x), t);
+    a.poll(3 * E + E / 2);
+    let twin = (1..1000)
+        .map(|seq| {
+            let mut v = x.clone();
+            v.hdr.seq = seq;
+            v
+        })
+        .find(|v| registration_id(v) < registration_id(&x))
+        .unwrap();
+    let t = 3 * E + E / 2 + 1;
+    a.answer(ids[1], &range(op::FETCH, 2, [0; 32], 0), &page(&twin), t);
+    let as_of = |signed| RegistryRequest {
+        as_of: Some(signed),
+        ..range(op::FETCH, 2, [0; 32], 0)
+    };
+    let regs = |a: &mut Anchor, q| a.handle(&q, t).0.unwrap().regs.unwrap();
+    assert_eq!(regs(a, as_of(3)), vec![x]);
+    assert!(regs(a, as_of(2)).is_empty());
 }

@@ -225,6 +225,7 @@ fn unsigned(
         root: r.root,
         count: r.count,
         trust: r.trust,
+        base: r.base,
     };
     Ok((r.epoch, r.anchor, vote))
 }

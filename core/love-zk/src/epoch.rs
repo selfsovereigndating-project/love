@@ -74,6 +74,8 @@ pub struct Root {
     pub count: u64,
     /// The sequence number of the epoch's reference trust-list state.
     pub trust: u64,
+    /// The last final epoch the tree builds on, if any (LP-31-R40).
+    pub base: Option<u64>,
 }
 
 /// The anchors whose signatures count (LP-31-R27), by node ID.
@@ -161,6 +163,7 @@ pub fn sign<C: ClassicalSigner>(
         root: root.root,
         count: root.count,
         trust: root.trust,
+        base: root.base,
         anchor: node_id(&key),
     };
     cose::sign(signer, net, &record).map_err(|_| EpochError::Signature)
@@ -182,12 +185,17 @@ pub fn check(
     if r.hdr.v != VERSION || r.hdr.net != *net || r.hdr.seq != 0 || r.hdr.exp.is_some() {
         return Err(EpochError::Header);
     }
+    // A root builds only on an earlier epoch (LP-31-R40).
+    if r.base.is_some_and(|b| b >= r.epoch) {
+        return Err(EpochError::Malformed);
+    }
     let key = set.keys.get(&r.anchor).ok_or(EpochError::Stranger)?;
     cose::verify_payload(key, net, EpochRoot::NAME, envelope).map_err(|_| EpochError::Signature)?;
     let vote = Root {
         root: r.root,
         count: r.count,
         trust: r.trust,
+        base: r.base,
     };
     Ok((r.epoch, r.anchor, vote))
 }

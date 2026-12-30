@@ -15,7 +15,8 @@
 //!   "roots": [envelope_hex]}`, the encoded `composite-key`s of the anchor
 //!   set and signed `epoch-root` records in arrival order (records that do
 //!   not check are ignored); output `{"final"}`, `null` or `{"root_hex",
-//!   "count", "trust"}`.
+//!   "count", "trust", "base"}`, `base` `null` when the root builds on no
+//!   final epoch (LP-31-R40).
 //! - `registry.id`: input `{"registration_hex"}`, a canonical
 //!   `registration`; output `{"id_hex"}`.
 //! - `registry.sum`: input `{"ids": [id_hex]}`, a set of registration IDs
@@ -209,7 +210,7 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
     }
     let out = f.final_root(epoch, uint(input, "trust")?).map_or(
         Value::Null,
-        |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust }),
+        |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust, "base": r.base }),
     );
     Ok(json!({ "final": out }))
 }

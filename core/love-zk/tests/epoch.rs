@@ -50,6 +50,7 @@ fn root(b: u8) -> Root {
         root: [b; 32],
         count: u64::from(b),
         trust: 3,
+        base: None,
     }
 }
 
@@ -71,6 +72,23 @@ fn an_anchor_signs_its_root_with_its_node_key() {
     let r: EpochRoot = cose::verify(&a.public_key(), &NET, &env).unwrap();
     assert_eq!((r.hdr.v, r.hdr.seq, r.hdr.exp), (epoch::VERSION, 0, None));
     assert_eq!(r.anchor, node_id(&key(&a)));
+    // spec: LP-31-R40
+    // A root building on an earlier final epoch checks; one naming its own
+    // epoch or a later one as its base does not.
+    let on = |base| Root {
+        base: Some(base),
+        ..root(1)
+    };
+    assert_eq!(
+        epoch::check(&s, &NET, &vote(&a, 7, on(6))).map(|v| v.2),
+        Ok(on(6))
+    );
+    for base in [7, 8] {
+        assert_eq!(
+            epoch::check(&s, &NET, &vote(&a, 7, on(base))),
+            Err(EpochError::Malformed)
+        );
+    }
     // A key outside the node-key profile cannot sign.
     let wrong = signer(CompositeAlg::MlDsa87P384, 1);
     assert_eq!(epoch::sign(&wrong, &NET, 7, root(1)), Err(EpochError::Key));
@@ -90,6 +108,7 @@ fn crafted(k: &Key, f: impl FnOnce(&mut EpochRoot)) -> Vec<u8> {
         root: [1; 32],
         count: 1,
         trust: 3,
+        base: None,
         anchor: node_id(&key(k)),
     };
     f(&mut r);
@@ -144,6 +163,7 @@ fn malformed_and_foreign_records_are_refused() {
                     root: [1; 32],
                     count: 1,
                     trust: 3,
+                    base: None,
                     anchor: node_id(&key(&a)),
                 },
             )
@@ -256,6 +276,7 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
             9,
             Root {
                 trust: 4,
+                base: None,
                 ..root(1)
             },
         ),

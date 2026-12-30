@@ -1496,6 +1496,8 @@ pub struct EpochRoot {
     pub count: u64,
     /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
     pub trust: u64,
+    /// The last final epoch this root builds on, absent if none (LP-31-R40).
+    pub base: Option<u64>,
     /// Node ID of the signing anchor (LP-21-R1).
     pub anchor: Digest,
 }
@@ -1509,6 +1511,7 @@ impl FromValue for EpochRoot {
             root: r.req("root"),
             count: r.req("count"),
             trust: r.req("trust"),
+            base: r.opt("base"),
             anchor: r.req("anchor"),
         };
         r.finish(s)
@@ -1523,6 +1526,7 @@ impl ToValue for EpochRoot {
             .field("root", &self.root)
             .field("count", &self.count)
             .field("trust", &self.trust)
+            .opt("base", self.base.as_ref())
             .field("anchor", &self.anchor)
             .finish()
     }
@@ -1538,6 +1542,7 @@ impl Record for EpochRoot {
             root: [7; 32],
             count: 1,
             trust: 1,
+            base: Some(1),
             anchor: [7; 32],
         }
     }
