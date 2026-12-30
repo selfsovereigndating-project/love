@@ -406,29 +406,12 @@ async fn exchange<C: ClassicalSigner>(
     Ok([good, forged])
 }
 
-#[test]
-fn a_pass_sends_an_anchor_its_share() {
-    let req = |n: u8| RegistryRequest {
-        op: op::ROOTS,
-        reg: None,
-        epoch: Some(u64::from(n)),
-        prefix: None,
-        bits: None,
-        after: None,
-        vote: None,
-        key: None,
-    };
-    let mut out: Vec<_> = (0..=u8::try_from(PER_PEER).unwrap())
-        .map(|n| ([1; 32], req(n)))
-        .collect();
-    out.push(([2; 32], req(0)));
-    let (now, rest) = share(out);
-    assert_eq!(now.len(), PER_PEER + 1);
-    assert_eq!(rest, vec![([1; 32], req(u8::try_from(PER_PEER).unwrap()))]);
+/// The record `carrier` keeps for `node`.
+fn resolved_of<C: ClassicalSigner>(carrier: &Carrier<'_, C>, node: NodeId) -> Resolved {
+    carrier.peers().get(&node).unwrap().clone()
 }
 
-/// What a round leaves for the next: requests past an anchor's share of
-/// a pass, and those not answered in time.
+/// What a round leaves for the next: the requests not answered in time.
 async fn rounds<C: ClassicalSigner>(
     a: &RegistryAnchor,
     carrier: &Carrier<'_, C>,
@@ -444,15 +427,41 @@ async fn rounds<C: ClassicalSigner>(
     let kept = core::mem::take(&mut *a.outbox());
     // Past the round's end, nothing is sent and everything waits.
     a.round.store(0, Ordering::Relaxed);
-    *a.outbox() = vec![(ids[1], roots.clone()); PER_PEER + 1];
+    *a.outbox() = vec![(ids[1], roots.clone()); 5];
     let start = Instant::now();
     a.step(carrier).await;
     assert!(start.elapsed() < SEND_TIMEOUT);
-    assert!(mine(a) > PER_PEER);
+    assert_eq!(mine(a), 5);
+    // An anchor that never answers holds up only its own requests, and
+    // only until the round's end.
+    let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let ghost = node(9).unwrap();
+    let mut nowhere = resolved_of(carrier, ids[1]);
+    nowhere.node = ghost.id();
+    nowhere.reach.ep = *ghost.peer().endpoint.as_bytes();
+    nowhere.reach.quic = vec![silent.local_addr().unwrap()];
+    nowhere.reach.relays.clear();
+    carrier.know(nowhere);
+    a.round.store(1000, Ordering::Relaxed);
+    *a.outbox() = vec![
+        (ghost.id(), roots.clone()),
+        (ghost.id(), roots.clone()),
+        (ids[2], roots.clone()),
+    ];
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
+    let left = |a: &RegistryAnchor, to| {
+        a.outbox()
+            .iter()
+            .filter(|(t, r)| *t == to && r == roots)
+            .count()
+    };
+    assert_eq!((left(a, ghost.id()), left(a, ids[2])), (2, 0));
     a.round.store(millis(ROUND), Ordering::Relaxed);
-    // Within the round, requests past an anchor's share of a pass go in
-    // the next passes: a catch-up's many fetches to one signer all go.
-    *a.outbox() = vec![(ids[1], roots.clone()); 3 * PER_PEER];
+    // Within the round, one anchor's requests all go, one after another:
+    // a catch-up's many fetches to one signer.
+    *a.outbox() = vec![(ids[1], roots.clone()); 12];
     a.step(carrier).await;
     assert_eq!(mine(a), 0);
     *a.outbox() = kept;

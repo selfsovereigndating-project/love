@@ -6,7 +6,7 @@
 //! roots and proofs with [`ask`].
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -59,27 +59,9 @@ pub const SENDS: usize = 16;
 /// the next poll, and with it the signing of an epoch (LP-31-R35).
 pub const ROUND: Duration = Duration::from_secs(10);
 
-/// The most requests one anchor is sent in a pass: an anchor's answers
-/// decide how many requests follow them, so more wait for a later pass.
-pub const PER_PEER: usize = 4;
-
 /// `d` in whole milliseconds.
 fn millis(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
-}
-
-/// Requests and the anchors they are for.
-type Requests = Vec<Outgoing>;
-
-/// Splits `out` into the requests a pass sends, at most [`PER_PEER`] to
-/// each anchor, and the rest, in their order.
-fn share(out: Requests) -> (Requests, Requests) {
-    let mut count: HashMap<NodeId, usize> = HashMap::new();
-    out.into_iter().partition(|(to, _)| {
-        let n = count.entry(*to).or_default();
-        *n += 1;
-        *n <= PER_PEER
-    })
 }
 
 /// How long [`Carrier::send`] waits for a dial and the answer, once it is
@@ -156,44 +138,63 @@ impl RegistryAnchor {
         // round's end.
         let mut later = Vec::new();
         let end = Instant::now() + Duration::from_millis(self.round.load(Ordering::Relaxed));
-        // Passes until nothing is left; past the round's end, nothing is
-        // sent and each pass leaves all it has for later. Requests past an
-        // anchor's share of a pass go in the next pass.
-        while !out.is_empty() {
-            let (now_out, rest) = share(core::mem::take(&mut out));
-            // Answers in the order they come: one slow anchor does not hold
-            // back those that others gave before the round's end.
-            let mut answers: Vec<Option<Option<RegistryResponse>>> = vec![None; now_out.len()];
-            stream::iter(now_out.iter().enumerate())
-                .map(|(i, (to, req))| async move { (i, carrier.send(to, req).await) })
-                .buffer_unordered(SENDS)
-                .take_until(tokio::time::sleep_until(end))
-                .for_each(|(i, resp)| {
-                    answers[i] = Some(resp);
-                    async {}
-                })
-                .await;
-            let now = (self.clock)();
-            let mut next = rest;
-            next.append(&mut self.outbox());
-            for ((to, req), resp) in now_out.into_iter().zip(answers) {
-                match resp {
-                    // Not answered in time: it waits for the next round.
-                    None => later.push((to, req)),
-                    // An anchor that did not answer is asked nothing more now.
-                    Some(None) => {}
-                    Some(Some(answer)) => {
-                        next.extend(self.with_anchor(|a| a.answer(to, &req, &answer, now)));
-                    }
-                }
+        // Each anchor's requests go one after another, as its link takes
+        // them, and each answer is taken as it comes; anchors are asked at
+        // the same time, so a slow one holds up only its own requests.
+        // Requests an answer makes for other anchors go in the next wave.
+        while !out.is_empty() && Instant::now() < end {
+            let mut queues: BTreeMap<NodeId, VecDeque<RegistryRequest>> = BTreeMap::new();
+            for (to, req) in out.drain(..) {
+                queues.entry(to).or_default().push_back(req);
             }
-            out = next;
+            let waves: Vec<_> = stream::iter(queues)
+                .map(|(to, q)| self.ask_in_turn(carrier, to, q, end))
+                .buffer_unordered(SENDS)
+                .collect()
+                .await;
+            out.append(&mut self.outbox());
+            for (others, left) in waves {
+                out.extend(others);
+                later.extend(left);
+            }
         }
         out.append(&mut later);
         let mut outbox = self.outbox();
         out.append(&mut outbox);
         out.truncate(MAX_OUTBOX);
         *outbox = out;
+    }
+
+    /// Sends `queue`'s requests to `to` one after another until `end`,
+    /// feeding each answer back as it comes: requests it makes for `to`
+    /// join the queue. Returns those it makes for other anchors, and those
+    /// left unsent or unanswered at `end`.
+    async fn ask_in_turn<C: ClassicalSigner>(
+        &self,
+        carrier: &Carrier<'_, C>,
+        to: NodeId,
+        mut queue: VecDeque<RegistryRequest>,
+        end: Instant,
+    ) -> (Vec<Outgoing>, Vec<Outgoing>) {
+        let mut others = Vec::new();
+        while let Some(req) = queue.pop_front() {
+            let Ok(resp) = tokio::time::timeout_at(end, carrier.send(&to, &req)).await else {
+                queue.push_front(req);
+                break;
+            };
+            // An anchor that did not answer is asked nothing more for this
+            // request.
+            let Some(answer) = resp else { continue };
+            let now = (self.clock)();
+            for (t, r) in self.with_anchor(|a| a.answer(to, &req, &answer, now)) {
+                if t == to {
+                    queue.push_back(r);
+                } else {
+                    others.push((t, r));
+                }
+            }
+        }
+        (others, queue.into_iter().map(|r| (to, r)).collect())
     }
 
     /// Runs [`RegistryAnchor::step`] every `every`, for as long as it is
