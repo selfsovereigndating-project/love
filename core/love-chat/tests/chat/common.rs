@@ -1,5 +1,6 @@
 //! People with key event logs, their devices, and an attacker's provider.
 
+use openmls::prelude::CredentialType;
 use std::collections::BTreeMap;
 
 use hpke::{
@@ -272,7 +273,13 @@ pub fn foreign_group() -> (Device, MlsGroup) {
     };
     let group = MlsGroup::builder()
         .ciphersuite(SUITE)
-        .with_capabilities(Capabilities::for_provider(device.provider.crypto()))
+        .with_capabilities(Capabilities::new(
+            None,
+            Some(&device.provider.crypto().supported_ciphersuites()),
+            None,
+            None,
+            Some(&[CredentialType::Basic]),
+        ))
         .build(&device.provider, &device.signer, credential)
         .unwrap();
     (device, group)

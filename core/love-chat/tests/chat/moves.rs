@@ -1,5 +1,6 @@
 //! Moving a conversation to a new group (LP-52 §3).
 
+use openmls::prelude::CredentialType;
 use std::collections::BTreeMap;
 
 use love_chat::group::{self, GroupError, MOVED, Received};
@@ -434,7 +435,7 @@ fn a_failed_move_leaves_no_group_behind() {
             Some(&[love_chat::suite::SUITE]),
             None,
             None,
-            None,
+            Some(&[CredentialType::Basic]),
         ))
         .build(&a_dev.provider, &a_dev.signer, a_dev.credential.clone())
         .unwrap();

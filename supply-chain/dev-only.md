@@ -6,8 +6,8 @@ with `--locked`, over normal and build edges, for every target, in every
 workspace of the repository. It fails in two cases:
 
 - one of these crates shows up in the graph: mls-rs, mls-rs-core,
-  mls-rs-codec, mls-rs-codec-derive, mls-rs-identity-x509, maybe-async,
-  debug_tree, critical-section;
+  mls-rs-codec, mls-rs-codec-derive, mls-rs-identity-x509, debug_tree,
+  critical-section;
 - some crate depends on `love-vectors`.
 
 It fails closed: any cargo error fails the check, except "no such package"
@@ -39,8 +39,17 @@ Mls-rs pulls these crates in. Each is exempted `safe-to-run`, for the same
 reason:
 
 async-trait, darling, darling_core, darling_macro, debug_tree, ident_case,
-itertools 0.14, maybe-async, mls-rs-codec, mls-rs-codec-derive,
+itertools 0.14, mls-rs-codec, mls-rs-codec-derive,
 mls-rs-core, mls-rs-identity-x509, portable-atomic-util, strsim.
+
+### maybe-async: ships since OpenMLS 0.10 (#466)
+
+A maintainer approved on 30 December 2026 that maybe-async 0.2.11 ships.
+`openmls_traits` 0.7.0, which OpenMLS 0.10 needs, depends on it directly:
+it is a proc macro that turns the storage traits into sync or async ones at
+build time, and pulls in only proc-macro2, quote and syn. It is therefore no
+longer on the test-only list, and its exemption is `safe-to-deploy`. Not
+audited: the decision accepts the macro without a source review.
 
 ### critical-section: one exemption at safe-to-deploy
 

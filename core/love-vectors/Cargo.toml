@@ -18,9 +18,9 @@ love-mailbox = { path = "../love-mailbox" }
 love-proto = { path = "../love-proto" }
 love-safety = { path = "../love-safety" }
 love-zk = { path = "../love-zk" }
-openmls = { version = "=0.9.2", default-features = false }
-openmls_memory_storage = "0.6"
-openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls = { version = "=0.10.0", default-features = false }
+openmls_memory_storage = "0.7"
+openmls_traits = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 serde_json = "1"
 
 [dev-dependencies]
