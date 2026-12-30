@@ -43,6 +43,11 @@ pub const ID_BITS: u64 = 256;
 /// How many anchors a new registration is passed on to (LP-31-R33).
 pub const FORWARD: usize = 3;
 
+/// How many anchors a poll reconciles each open epoch with: entries
+/// spread by pulls, and a set of a hundred needs several a poll for every
+/// anchor to hold them all before it signs (LP-31-R35).
+pub const RECONCILE: usize = 4;
+
 const REGISTRATION_TAG: &[u8] = b"love/v1/registration";
 const SUM_TAG: &[u8] = b"love/v1/registry-sum";
 
@@ -579,7 +584,7 @@ impl Anchor {
         let mut out = Vec::new();
         for epoch in [started, started.saturating_add(1)] {
             if !self.signed.contains_key(&epoch) {
-                for peer in self.next_peers(1) {
+                for peer in self.next_peers(RECONCILE) {
                     out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
                 }
             }

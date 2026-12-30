@@ -16,8 +16,8 @@ use love_proto::{
 };
 use love_zk::{
     carriage::{
-        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_REQUEST, MAX_RESPONSE, Outgoing, halves, in_range,
-        op, registration_id, status, sum, valid_request, valid_response,
+        self, Anchor, FETCH_WHOLE, ID_BITS, MAX_REQUEST, MAX_RESPONSE, Outgoing, RECONCILE, halves,
+        in_range, op, registration_id, status, sum, valid_request, valid_response,
     },
     epoch::{AnchorSet, EpochError, Finality, Root},
     registry::{Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
@@ -849,7 +849,9 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     let a = anchors.get_mut(&ids[0]).unwrap();
     let ops = |out: &[Outgoing]| out.iter().map(|(_, q)| q.op).collect::<Vec<_>>();
     // Epoch 0 is before the network's first: no roots are asked for it.
-    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM, op::SUM]);
+    // Each open epoch is reconciled with up to RECONCILE other anchors.
+    let sums = 2 * RECONCILE.min(ids.len() - 1);
+    assert_eq!(ops(&a.poll(E + E / 2 - 1)), vec![op::SUM; sums]);
     assert!(a.signed().is_empty());
     let out = a.poll(E + E / 2);
     let votes: Vec<&Outgoing> = out.iter().filter(|(_, q)| q.op == op::VOTE).collect();
@@ -867,9 +869,13 @@ fn an_anchor_signs_once_half_an_epoch_in() {
     assert_eq!(a.registrations(1), None);
     // Signed: no more sums or votes for epoch 1, but roots until final.
     let out = a.poll(E + E / 2 + 1);
-    assert_eq!(ops(&out), vec![op::SUM, op::ROOTS]);
+    let mut want = vec![op::SUM; sums / 2];
+    want.push(op::ROOTS);
+    assert_eq!(ops(&out), want);
     let epochs: Vec<Option<u64>> = out.iter().map(|(_, q)| q.epoch).collect();
-    assert_eq!(epochs, vec![Some(2), Some(1)]);
+    let mut want = vec![Some(2); sums / 2];
+    want.push(Some(1));
+    assert_eq!(epochs, want);
     // Restarted with its signing record, it does not sign epoch 1 again.
     let signed = a.signed().clone();
     let mut again = anchor_with(ids[0], &ids, &set, signed.clone(), true);
