@@ -405,6 +405,14 @@ fn requests_with_the_wrong_fields_are_reset() {
     for r in &good {
         assert!(valid_request(r), "{r:?}");
     }
+    // `as-of` only on a fetch, at or after the epoch it names.
+    let as_of = |op, a| RegistryRequest {
+        as_of: Some(a),
+        ..range(op, 1, [0; 32], 0)
+    };
+    assert!(valid_request(&as_of(op::FETCH, 1)));
+    assert!(!valid_request(&as_of(op::FETCH, 0)));
+    assert!(!valid_request(&as_of(op::SUM, 2)));
     let mut p = [0; 32];
     p[0] = 0b0100_0000;
     let bad = [
@@ -952,7 +960,12 @@ fn votes_and_roots_make_a_root_final() {
     // spec: LP-31-R24
     // A revocation that comes after an epoch is final still takes effect
     // from the epoch the trust list says.
-    d.poll(now);
+    // Final: no longer reconciled (LP-31-R34).
+    let out = d.poll(now);
+    assert!(
+        out.iter()
+            .all(|(_, q)| !(q.op == op::SUM && q.epoch == Some(1)))
+    );
     assert_eq!(d.registry().sealed(), Some(1));
     assert_eq!(d.revoke([9; 32], 0), Ok(()));
 }
