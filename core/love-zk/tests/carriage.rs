@@ -1747,3 +1747,37 @@ fn a_split_longer_than_the_open_window_heals() {
         assert_eq!(a.final_root(last).map(|r| r.root), Some(root));
     }
 }
+
+#[test]
+fn what_a_catch_up_dropped_is_not_served_as_of_a_later_signing() {
+    // spec: LP-31-R41
+    // It signs an empty epoch 1, then takes a late registration of it;
+    // the empty root becomes final, so restoring drops it, and the
+    // registration was not held when it signs epoch 2.
+    let (ids, _, mut anchors) = net(4);
+    let mut rng = Rng(17);
+    run(&mut anchors, 0..E + E / 2, &mut rng, &|_, _| false);
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    a.poll(E + E / 2);
+    let page = RegistryResponse {
+        regs: Some(vec![reg(2, 1)]),
+        more: Some(false),
+        ..ok()
+    };
+    a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &page, E + E / 2);
+    run(
+        &mut anchors,
+        E + E / 2..2 * E + E / 2 + 1,
+        &mut rng,
+        &|_, _| false,
+    );
+    let a = anchors.get_mut(&ids[0]).unwrap();
+    assert!(a.final_root(1).is_some());
+    assert!(a.registrations(1).is_none_or(BTreeMap::is_empty));
+    let fetch = RegistryRequest {
+        as_of: Some(2),
+        ..range(op::FETCH, 1, [0; 32], 0)
+    };
+    let r = a.handle(&fetch, 2 * E + E / 2 + 1).0.unwrap();
+    assert_eq!(r.regs.map(|v| v.len()), Some(0));
+}
