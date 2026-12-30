@@ -431,6 +431,11 @@ async fn rounds<C: ClassicalSigner>(
     assert!(start.elapsed() < SEND_TIMEOUT);
     assert!(mine(a) > PER_PEER);
     a.round.store(millis(ROUND), Ordering::Relaxed);
+    // Within the round, requests past an anchor's share of a pass go in
+    // the next passes: a catch-up's many fetches to one signer all go.
+    *a.outbox() = vec![(ids[1], roots.clone()); 3 * PER_PEER];
+    a.step(carrier).await;
+    assert_eq!(mine(a), 0);
     *a.outbox() = kept;
 }
 

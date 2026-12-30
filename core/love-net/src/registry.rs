@@ -49,11 +49,6 @@ pub const LIMITS: (u32, u32) = (262_144, 1_048_576);
 /// dropped, and reconciliation brings those registrations later.
 pub const MAX_OUTBOX: usize = 1024;
 
-/// The most passes of requests one round sends: answers that keep asking,
-/// or submits that keep coming, wait for the next round rather than keep
-/// the anchor from polling and signing.
-pub const PASSES: usize = 8;
-
 /// The most requests a round has in flight at once: when every anchor
 /// signs and votes at the same moment, more would open connections to
 /// every other anchor at once.
@@ -88,9 +83,7 @@ fn share(out: Requests) -> (Requests, Requests) {
 }
 
 /// How long [`Carrier::send`] waits for a dial and the answer, once it is
-/// its turn: with [`PASSES`], and an anchor that failed counting as down
-/// for as long, a round ends in seconds even when anchors are down, so
-/// that the anchor signs every epoch on time.
+/// its turn; an anchor that failed counts as down for as long.
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How long a kept connection may go unused and still be used: half the
@@ -153,21 +146,20 @@ impl RegistryAnchor {
     /// whose [`love_zk::carriage::Sign`] keeps what it signs on durable
     /// storage (LP-31-R35), and sends the requests the poll and earlier
     /// answers made through `carrier`, feeding every response back, for
-    /// at most [`PASSES`] passes; what is left waits for the next round.
+    /// in passes until [`ROUND`] ends; what is left waits for the next
+    /// round.
     pub async fn step<C: ClassicalSigner>(&self, carrier: &Carrier<'_, C>) {
         let now = (self.clock)();
         let mut out = self.with_anchor(|a| a.poll(now));
         out.append(&mut self.outbox());
-        // Requests left for a later step: those past a peer's share of a
-        // pass, and those not answered before the round's end.
+        // Requests left for a later step: those not answered before the
+        // round's end.
         let mut later = Vec::new();
         let end = Instant::now() + Duration::from_millis(self.round.load(Ordering::Relaxed));
-        for _ in 0..PASSES {
+        // Passes until nothing is left or the round ends; requests past an
+        // anchor's share of a pass go in the next pass.
+        while !out.is_empty() && Instant::now() < end {
             let (now_out, rest) = share(core::mem::take(&mut out));
-            later.extend(rest);
-            if now_out.is_empty() {
-                break;
-            }
             // Answers in the order they come: one slow anchor does not hold
             // back those that others gave before the round's end.
             let mut answers: Vec<Option<Option<RegistryResponse>>> = vec![None; now_out.len()];
@@ -181,7 +173,8 @@ impl RegistryAnchor {
                 })
                 .await;
             let now = (self.clock)();
-            let mut next = core::mem::take(&mut *self.outbox());
+            let mut next = rest;
+            next.append(&mut self.outbox());
             for ((to, req), resp) in now_out.into_iter().zip(answers) {
                 match resp {
                     // Not answered in time: it waits for the next round.
