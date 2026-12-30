@@ -1638,6 +1638,29 @@ fn a_fetch_as_of_serves_what_was_held_at_signing() {
     );
     let r = a.handle(&as_of(1, 1), E + E / 2).0.unwrap().regs.unwrap();
     assert_eq!(r, vec![first.clone()]);
+    // Replaced again and again after signing: only the one held when it
+    // signed is kept.
+    let mut lower_ones: Vec<Registration> = (1000..2000)
+        .map(|seq| {
+            let mut t = first.clone();
+            t.hdr.seq = seq;
+            t
+        })
+        .filter(|t| registration_id(t) < registration_id(&twin))
+        .collect();
+    lower_ones.sort_by_key(|t| core::cmp::Reverse(registration_id(t)));
+    let mut last = twin.clone();
+    for next in lower_ones.into_iter().take(5) {
+        last = next;
+        let page = RegistryResponse {
+            regs: Some(vec![last.clone()]),
+            more: Some(false),
+            ..ok()
+        };
+        a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &page, E + E / 2);
+    }
+    assert_eq!(a.kept_dropped(), 1);
+    let twin = last;
     // One stored and dropped after signing was never held then.
     let third = lower(&twin);
     let page = RegistryResponse {
@@ -1780,4 +1803,52 @@ fn what_a_catch_up_dropped_is_not_served_as_of_a_later_signing() {
     };
     let r = a.handle(&fetch, 2 * E + E / 2 + 1).0.unwrap();
     assert_eq!(r.regs.map(|v| v.len()), Some(0));
+}
+
+#[test]
+fn a_restore_that_fails_fetches_from_another_signer() {
+    // spec: LP-31-R37
+    // Restarted with an entry in its registry but not its registration, it
+    // signs a root that what it held cannot make: it fetches instead.
+    let (ids, set, mut anchors) = net(4);
+    let d = ids[0];
+    let one = reg(1, 1);
+    let mut registry = Registry::new(E).unwrap();
+    registry.insert(entry_of(&one)).unwrap();
+    let fresh = Anchor::new(
+        d,
+        ids.clone(),
+        registry,
+        Finality::with_check(set.clone(), NET, fake_check),
+        BTreeMap::new(),
+        1,
+        (
+            Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+            Box::new(move |epoch, r| Some(fake_record(&d, epoch, r))),
+            Box::new(|_| 3),
+        ),
+    );
+    anchors.insert(d, fresh);
+    anchors.get_mut(&ids[1]).unwrap().handle(&submit(&one), 0);
+    let mut rng = Rng(19);
+    let cut = move |x: &Digest, y: &Digest| *x == d || *y == d;
+    run(&mut anchors, 0..E + E / 2 + 1, &mut rng, &cut);
+    let a = anchors.get_mut(&d).unwrap();
+    let page = RegistryResponse {
+        regs: Some(vec![reg(2, 1)]),
+        more: Some(false),
+        ..ok()
+    };
+    a.answer(
+        ids[1],
+        &range(op::FETCH, 1, [0; 32], 0),
+        &page,
+        E + E / 2 + 1,
+    );
+    run(&mut anchors, E + E / 2 + 1..2 * E, &mut rng, &|_, _| false);
+    let a = &anchors[&d];
+    let root = a.final_root(1).map(|r| r.root);
+    assert_eq!(root, Some(a.signed()[&1].root));
+    assert_eq!(a.registry().tree(1).unwrap().root(), root.unwrap());
+    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
 }

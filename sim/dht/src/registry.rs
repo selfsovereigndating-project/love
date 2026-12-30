@@ -114,6 +114,17 @@ struct Halves<'a> {
     mine: bool,
 }
 
+impl<'a> Halves<'a> {
+    fn new(inner: &'a RegistryAnchor, all: &[NodeId], me: &NodeId) -> Self {
+        let left: BTreeSet<NodeId> = all.iter().take(all.len() / 2).copied().collect();
+        Self {
+            inner,
+            mine: left.contains(me),
+            left,
+        }
+    }
+}
+
 impl Service for Halves<'_> {
     fn protocol(&self) -> (&str, u32) {
         self.inner.protocol()
@@ -350,12 +361,7 @@ pub async fn anchor(i: u16) -> Res<()> {
             sleep(Duration::from_secs(2)).await;
         }
     };
-    let left: BTreeSet<NodeId> = all.iter().take(all.len() / 2).copied().collect();
-    let halves = Halves {
-        inner: &registry,
-        mine: left.contains(&node.id()),
-        left,
-    };
+    let halves = Halves::new(&registry, &all, &node.id());
     let services: [&dyn Service; 1] = [&halves];
     tokio::select! {
         e = dht.serve_with(&services) => Err(format!("serving stopped: {e}").into()),

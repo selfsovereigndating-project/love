@@ -414,16 +414,35 @@ impl Anchor {
         self.step = self.step.wrapping_add(1);
         let reg = self.regs.get_mut(&epoch).and_then(|h| h.remove(id));
         let added = self.added.remove(id);
-        if let (Some(reg), Some(added), false) = (reg, added, self.snapshots.is_empty()) {
+        if let (Some(reg), Some(added)) = (reg, added) {
             let gone = Gone {
                 reg,
                 entry: e,
                 added,
                 removed: self.step,
             };
-            self.gone.entry(epoch).or_default().insert(*id, gone);
+            // Only one a signing record sees: of the replacements of an
+            // entry between two signings, none is kept.
+            if self.seen(&gone) {
+                self.gone.entry(epoch).or_default().insert(*id, gone);
+            }
         }
         self.by_entry.remove(&e);
+    }
+
+    /// How many dropped registrations it keeps for its signing records
+    /// (LP-31-R41).
+    #[must_use]
+    pub fn kept_dropped(&self) -> usize {
+        self.gone.values().map(BTreeMap::len).sum()
+    }
+
+    /// Whether a signing record kept sees a dropped registration: it was
+    /// held when the anchor signed.
+    fn seen(&self, g: &Gone) -> bool {
+        self.snapshots
+            .values()
+            .any(|at| g.added <= *at && *at < g.removed)
     }
 
     /// The registrations of `epoch` held when this anchor signed the root
@@ -682,11 +701,12 @@ impl Anchor {
         self.finality.forget_before(floor);
         self.snapshots = self.snapshots.split_off(&floor);
         // Dropped registrations no signing record kept can see.
-        let earliest = self.snapshots.values().min().copied();
-        for gone in self.gone.values_mut() {
-            gone.retain(|_, g| earliest.is_some_and(|at| at < g.removed));
+        let mut gone = core::mem::take(&mut self.gone);
+        for held in gone.values_mut() {
+            held.retain(|_, g| self.seen(g));
         }
-        self.gone.retain(|_, g| !g.is_empty());
+        gone.retain(|_, g| !g.is_empty());
+        self.gone = gone;
         let mut out = Vec::new();
         // The open epochs: those not final, signed here or not, whose
         // registrations carry into the next epoch's tree (LP-31-R29). The
@@ -821,8 +841,8 @@ impl Anchor {
                 .map(|e| self.as_of(epoch, *e).map(|h| self.entries_of(&h)))
                 .collect::<Option<Vec<_>>>()
                 .map(|v| v.into_iter().flatten().collect());
-            if let Some(batch) = held {
-                self.finish_catch_up(epoch, &root.root, batch, &epochs, true);
+            // Should it fail, it fetches from another signer (LP-31-R37).
+            if held.is_some_and(|b| self.finish_catch_up(epoch, &root.root, b, &epochs, true)) {
                 return Vec::new();
             }
         }
@@ -971,7 +991,7 @@ impl Anchor {
                 let (target, root, batch) = (c.epoch, c.root, core::mem::take(&mut c.batch));
                 let epochs = core::mem::take(&mut c.epochs);
                 self.catching = None;
-                self.finish_catch_up(target, &root, batch, &epochs, false);
+                let _ = self.finish_catch_up(target, &root, batch, &epochs, false);
             }
         } else if sound && self.final_root(epoch).is_none() {
             // Outside a catch-up, a final epoch takes no entries from
@@ -1003,7 +1023,7 @@ impl Anchor {
     /// Ends catching up with the registrations fetched, verified, or with
     /// those it held itself when it signed (`own`), which no batch limit
     /// bounds (LP-31-R29, R37): on success every epoch fetched is settled;
-    /// on failure the next poll starts again.
+    /// on failure the next poll starts again. Returns whether it succeeded.
     fn finish_catch_up(
         &mut self,
         target: u64,
@@ -1011,7 +1031,7 @@ impl Anchor {
         checked: Vec<(Registration, Entry)>,
         epochs: &[u64],
         own: bool,
-    ) {
+    ) -> bool {
         let entries: Vec<Entry> = checked.iter().map(|(_, e)| *e).collect();
         let from = epochs.first().copied().unwrap_or(target);
         let done = if own {
@@ -1039,6 +1059,7 @@ impl Anchor {
             }
             self.settled.extend(epochs);
         }
+        done.is_ok()
     }
 }
 
