@@ -442,7 +442,7 @@ async fn rounds<C: ClassicalSigner>(
     nowhere.reach.quic = vec![silent.local_addr().unwrap()];
     nowhere.reach.relays.clear();
     carrier.know(nowhere);
-    a.round.store(1000, Ordering::Relaxed);
+    a.round.store(2000, Ordering::Relaxed);
     let mut out = vec![(ghost.id(), roots.clone()); LEFT_PER_ANCHOR + 1];
     out.push((ids[2], roots.clone()));
     *a.outbox() = out;
