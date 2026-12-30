@@ -156,9 +156,10 @@ impl RegistryAnchor {
         // round's end.
         let mut later = Vec::new();
         let end = Instant::now() + Duration::from_millis(self.round.load(Ordering::Relaxed));
-        // Passes until nothing is left or the round ends; requests past an
+        // Passes until nothing is left; past the round's end, nothing is
+        // sent and each pass leaves all it has for later. Requests past an
         // anchor's share of a pass go in the next pass.
-        while !out.is_empty() && Instant::now() < end {
+        while !out.is_empty() {
             let (now_out, rest) = share(core::mem::take(&mut out));
             // Answers in the order they come: one slow anchor does not hold
             // back those that others gave before the round's end.
