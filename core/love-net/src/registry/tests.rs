@@ -517,6 +517,11 @@ async fn links<C: ClassicalSigner>(
         assert!(carrier.send(&ids[1], roots).await.is_some());
         assert!(kept.lock().await.conn.as_ref().unwrap().fresh());
     }
+    // Each request on a kept connection counts one stream more.
+    let streams = |l: &Link| l.conn.as_ref().unwrap().streams;
+    let before = streams(&*kept.lock().await);
+    assert!(carrier.send(&ids[1], roots).await.is_some());
+    assert_eq!(streams(&*kept.lock().await), before + 1);
     let mut wrong = resolved[1].clone();
     wrong.node = ids[2];
     fresh.peers().insert(ids[2], wrong);
