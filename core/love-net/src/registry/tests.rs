@@ -459,6 +459,11 @@ async fn rounds<C: ClassicalSigner>(
     };
     assert_eq!((left(a, ghost.id()), left(a, ids[2])), (2, 0));
     a.round.store(millis(ROUND), Ordering::Relaxed);
+    // With nothing to send, a round ends at once.
+    a.outbox().clear();
+    let start = Instant::now();
+    a.step(carrier).await;
+    assert!(start.elapsed() < SEND_TIMEOUT);
     // Within the round, one anchor's requests all go, one after another:
     // a catch-up's many fetches to one signer.
     *a.outbox() = vec![(ids[1], roots.clone()); 12];

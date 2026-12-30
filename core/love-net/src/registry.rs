@@ -141,22 +141,19 @@ impl RegistryAnchor {
         // Each anchor's requests go one after another, as its link takes
         // them, and each answer is taken as it comes; anchors are asked at
         // the same time, so a slow one holds up only its own requests.
-        // Requests an answer makes for other anchors go in the next wave.
+        // Submits that come meanwhile go in another wave.
         while !out.is_empty() && Instant::now() < end {
-            let mut queues: BTreeMap<NodeId, VecDeque<RegistryRequest>> = BTreeMap::new();
-            for (to, req) in out.drain(..) {
-                queues.entry(to).or_default().push_back(req);
+            let mut queues: BTreeMap<NodeId, VecDeque<Outgoing>> = BTreeMap::new();
+            for o in out.drain(..) {
+                queues.entry(o.0).or_default().push_back(o);
             }
-            let waves: Vec<_> = stream::iter(queues)
-                .map(|(to, q)| self.ask_in_turn(carrier, to, q, end))
+            let left: Vec<_> = stream::iter(queues.into_values())
+                .map(|q| self.ask_in_turn(carrier, q, end))
                 .buffer_unordered(SENDS)
                 .collect()
                 .await;
+            later.extend(left.into_iter().flatten());
             out.append(&mut self.outbox());
-            for (others, left) in waves {
-                out.extend(others);
-                later.extend(left);
-            }
         }
         out.append(&mut later);
         let mut outbox = self.outbox();
@@ -165,36 +162,27 @@ impl RegistryAnchor {
         *outbox = out;
     }
 
-    /// Sends `queue`'s requests to `to` one after another until `end`,
-    /// feeding each answer back as it comes: requests it makes for `to`
-    /// join the queue. Returns those it makes for other anchors, and those
-    /// left unsent or unanswered at `end`.
+    /// Sends `queue`'s requests one after another until `end`, feeding
+    /// each answer back as it comes; the requests an answer makes join the
+    /// queue. Returns those left unsent or unanswered at `end`.
     async fn ask_in_turn<C: ClassicalSigner>(
         &self,
         carrier: &Carrier<'_, C>,
-        to: NodeId,
-        mut queue: VecDeque<RegistryRequest>,
+        mut queue: VecDeque<Outgoing>,
         end: Instant,
-    ) -> (Vec<Outgoing>, Vec<Outgoing>) {
-        let mut others = Vec::new();
-        while let Some(req) = queue.pop_front() {
+    ) -> VecDeque<Outgoing> {
+        while let Some((to, req)) = queue.pop_front() {
             let Ok(resp) = tokio::time::timeout_at(end, carrier.send(&to, &req)).await else {
-                queue.push_front(req);
+                queue.push_front((to, req));
                 break;
             };
             // An anchor that did not answer is asked nothing more for this
             // request.
             let Some(answer) = resp else { continue };
             let now = (self.clock)();
-            for (t, r) in self.with_anchor(|a| a.answer(to, &req, &answer, now)) {
-                if t == to {
-                    queue.push_back(r);
-                } else {
-                    others.push((t, r));
-                }
-            }
+            queue.extend(self.with_anchor(|a| a.answer(to, &req, &answer, now)));
         }
-        (others, queue.into_iter().map(|r| (to, r)).collect())
+        queue
     }
 
     /// Runs [`RegistryAnchor::step`] every `every`, for as long as it is
