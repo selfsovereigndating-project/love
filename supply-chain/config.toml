@@ -876,13 +876,14 @@ criteria = "safe-to-deploy"
 notes = "Dependency of love-chat (P1.MSG.4) via openmls; no imported audit covers this version yet."
 
 [[exemptions.tokio]]
-version = "1.54.2"
+version = "1.55.0"
 criteria = "safe-to-deploy"
-notes = "Unaudited: a transport dependency (P1.NET.1) not yet reviewed, recorded so the gate passes; listed in supply-chain/transport-review.md and tracked by #321."
+notes = "Maintainer decision 2026-12-30 (#463): upgrade from 1.54.2 accepted without a source audit. Tokio is the async runtime under love-net (P1.NET.1); 1.55.0 is a minor release from the same publisher, and its one dependency change replaces windows-sys with windows-link 0.101.0, which is already audited. Not reviewed: the transport review covers 1.54.2 only and lists 1.55.0 as outstanding; tracked by #321."
 
 [[exemptions.tokio]]
-version = "1.54.2"
+version = "1.55.0"
 criteria = "safe-to-run"
+notes = "Maintainer decision 2026-12-30 (#463): same version and reason as the safe-to-deploy entry above; not audited."
 
 [[exemptions.tokio-websockets]]
 version = "0.13.4"
