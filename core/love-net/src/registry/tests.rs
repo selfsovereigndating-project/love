@@ -406,6 +406,27 @@ async fn exchange<C: ClassicalSigner>(
     Ok([good, forged])
 }
 
+#[test]
+fn a_pass_sends_an_anchor_its_share() {
+    let req = |n: u8| RegistryRequest {
+        op: op::ROOTS,
+        reg: None,
+        epoch: Some(u64::from(n)),
+        prefix: None,
+        bits: None,
+        after: None,
+        vote: None,
+        key: None,
+    };
+    let mut out: Vec<_> = (0..=u8::try_from(PER_PEER).unwrap())
+        .map(|n| ([1; 32], req(n)))
+        .collect();
+    out.push(([2; 32], req(0)));
+    let (now, rest) = share(out);
+    assert_eq!(now.len(), PER_PEER + 1);
+    assert_eq!(rest, vec![([1; 32], req(u8::try_from(PER_PEER).unwrap()))]);
+}
+
 /// What a round leaves for the next: requests past an anchor's share of
 /// a pass, and those not answered in time.
 async fn rounds<C: ClassicalSigner>(
@@ -421,8 +442,6 @@ async fn rounds<C: ClassicalSigner>(
             .count()
     };
     let kept = core::mem::take(&mut *a.outbox());
-    let (now, rest) = share(vec![(ids[1], roots.clone()); PER_PEER + 1]);
-    assert_eq!((now.len(), rest.len()), (PER_PEER, 1));
     // Past the round's end, nothing is sent and everything waits.
     a.round.store(0, Ordering::Relaxed);
     *a.outbox() = vec![(ids[1], roots.clone()); PER_PEER + 1];

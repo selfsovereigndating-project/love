@@ -41,6 +41,10 @@ exclude_re = [
   # Equivalent: time moves on after an anchor is marked down, so the
   # time a request is sent never equals the end of its down window.
   "replace < with <= in Carrier<'a, C>::send",
+  # Caught, but only as a timeout: a share that sends nothing makes a
+  # round's passes spin, which hangs the network test. The unit test
+  # registry::tests::a_pass_sends_an_anchor_its_share fails on it at once.
+  "replace <= with > in share",
 ]
 # love-net's unit tests and helpers (transport, DHT and endpoint records), and its wasm32-only browser adapter.
 # The Target (wasm32) job runs its tests with wasm-pack: wasm_byte_stream
