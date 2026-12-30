@@ -228,6 +228,7 @@ exemption, or remove the dependency (#321).
 | `iroh@1.7.0` | `love-net@0.0.0` | build script |
 | `rustls@0.23.49` | `love-net@0.0.0` | build script |
 | `tokio@1.54.2` | `love-net@0.0.0` | run only |
+| `tokio@1.55.0` | `love-net@0.0.0` | not reviewed: locked since #463 by maintainer decision, review outstanding |
 
 ## TLS, identity and transport (8)
 

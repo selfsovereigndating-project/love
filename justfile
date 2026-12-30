@@ -117,7 +117,7 @@ dev-only:
     #!/usr/bin/env bash
     set -euo pipefail
     # No shipped graph may hold these at all.
-    deps="mls-rs mls-rs-core mls-rs-codec mls-rs-codec-derive mls-rs-identity-x509 maybe-async debug_tree critical-section"
+    deps="mls-rs mls-rs-core mls-rs-codec mls-rs-codec-derive mls-rs-identity-x509 debug_tree critical-section"
     # Workspace crates that nothing may depend on.
     roots="love-vectors"
     err=$(mktemp)

@@ -144,7 +144,7 @@ fn openmls_starts() -> Value {
         messages: vec![bytes(&hi), bytes(bundle.commit()), bytes(&next)],
         plaintexts: [b"hi from openmls", b"next epoch"],
         epoch: a.epoch().as_u64(),
-        exporter: secret,
+        exporter: secret.to_vec(),
     }
     .vector()
 }

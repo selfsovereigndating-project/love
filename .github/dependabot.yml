@@ -8,6 +8,14 @@ updates:
   - package-ecosystem: cargo
     directory: "/"
     schedule: { interval: weekly }
+    # iroh 1.7 still locks gloo-timers 0.3 (through backon) and wasm-streams
+    # 0.5, so bumping love-net's own copies duplicates them and cargo-deny
+    # fails (#462, #464). Lift once iroh moves.
+    ignore:
+      - dependency-name: gloo-timers
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: wasm-streams
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: cargo
     directory: "/app/rust"
     schedule: { interval: weekly }

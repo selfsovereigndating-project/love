@@ -6,13 +6,16 @@ It is outside the workspace, so Love's lints and coverage do not apply to it.
 
 ## openmls_traits
 
-`openmls_traits` 0.6.0 from crates.io (MIT), plus
+`openmls_traits` 0.7.0 from crates.io (MIT), plus
 [openmls_traits.patch](openmls_traits.patch).
 
 OpenMLS keeps its cipher suites in a closed enum, so a private-use suite cannot
-be added from outside. The patch adds the KEM `MlKem1024P384` and the suite
+be added from outside. The patch adds the suite
 `MLS_192_MLKEM1024P384_AES256GCM_SHA384_MLDSA65` at `0xF014`
-([LP-52](../spec/LP-52.md) §1). It changes nothing else.
+([LP-52](../spec/LP-52.md) §1): the enum variant, its row in the algorithm
+table, its decode arm and the matching ciphersuite count in the upstream test.
+The KEM `MlKem1024P384` it uses is upstream since 0.7.0. The patch also drops
+the manifest's `readme` line. It changes nothing else.
 The upstream README and changelog are left out.
 
 `openmls_traits.sha256` lists the hashes of the published files and of the

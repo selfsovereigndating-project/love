@@ -1,8 +1,8 @@
 //! Mailboxes (LP-51) on LP-20 QUIC: an anchor answers `mailbox` streams on
 //! the connections its DHT server accepts, and a [`QuicCourier`] carries
 //! the requests of senders and owners to anchors it finds through their
-//! endpoint records (LP-21-R38), over connections of a [`throwaway`] node
-//! so that anchors never learn who asks (LP-51-R18).
+//! endpoint records (LP-21-R38), over connections of a throwaway node of
+//! its own so that anchors never learn who asks (LP-51-R18).
 
 use std::{
     collections::HashMap,
@@ -13,8 +13,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::{StreamExt, stream};
-use iroh::endpoint::VarInt;
+use futures_util::{StreamExt, TryFutureExt, future::ready, stream};
+use iroh::{Endpoint, endpoint::VarInt};
 use love_mailbox::{
     MAJOR, MAX_REQUEST, MAX_RESPONSE, PROTOCOL,
     client::Courier,
@@ -33,16 +33,16 @@ use zeroize::Zeroizing;
 use love_crypto::sig::{CompositeAlg, CompositeSigningKey, MlDsaSigningKey, SoftwareEcdsa};
 
 use crate::{
-    ClassicalSigner, Error, Listener, Network, Node, SecretKey,
+    Error, Listener, Network, Node, Options, RelayMap, SecretKey,
     dht::{Driver, REQUEST_TIMEOUT, Service, Wire},
 };
 
-/// A node with fresh keys on `network`, for the connections that carry
-/// mailbox requests (LP-51-R18): LP-20 authenticates both ends, so a
-/// requester that dialled under its own keys would show anchors its node
-/// ID next to every inbox it stores to or fetches. Make one for each
-/// envelope stored and one for each inbox fetched, listen on it, and give
-/// its listener to a [`QuicCourier`].
+/// A node with fresh keys on `network`, for connections that must not show
+/// who dials: LP-20 authenticates both ends, so a requester that dialled
+/// under its own keys would show anchors its node ID. A [`QuicCourier`]
+/// makes its own for mailbox requests (LP-51-R18) and shares it with
+/// nobody; use this one for other requests, such as
+/// [`crate::registry::submit`].
 ///
 /// # Errors
 /// [`Error::Io`] if the system's random number generator fails.
@@ -141,40 +141,68 @@ impl Service for Anchor {
 /// Most endpoint-record lookups [`QuicCourier::resolve`] runs at once.
 pub const LOOKUPS: usize = 2;
 
-/// Carries mailbox requests to anchors over LP-20 QUIC from the
-/// [`throwaway`] node of its listener (LP-51-R18), for one envelope or one
-/// inbox: the first request it carries binds it, to that store's envelope
-/// or to the inbox of that fetch's or ack's authorization, and it refuses
-/// every other.
+/// Carries mailbox requests to anchors over LP-20 QUIC from a throwaway
+/// node of its own (LP-51-R18), for one envelope or one inbox: the first
+/// request it carries binds it, to that store's envelope or to the inbox of
+/// that fetch's or ack's authorization, and it refuses every other. It
+/// generates the node's keys itself and never gives the node out, so
+/// nothing else can use that identity: make a courier for each envelope
+/// stored and one for each inbox fetched.
 ///
 /// It reaches only the anchors that [`QuicCourier::resolve`] found: that
 /// looks up their endpoint records through the requester's DHT
-/// (LP-21-R38), all at once and before any request is signed or sent, so
-/// that lookups of single anchors never follow an inbox's ranking and an
-/// owner's signed fetches arrive within their 300 seconds (LP-51-R10).
+/// (LP-21-R38), at most [`LOOKUPS`] at a time in the order of their node
+/// IDs, and all before any request is signed or sent, so that lookups of
+/// single anchors never follow an inbox's ranking and an owner's signed
+/// fetches arrive within their 300 seconds (LP-51-R10).
 /// Each request dials its anchor pinning its keys (LP-21-R39) and goes on a
 /// stream of its own (LP-51-R8), within [`REQUEST_TIMEOUT`]; an anchor it
 /// could not reach is forgotten until resolved again.
-pub struct QuicCourier<'a, C: ClassicalSigner, W: Wire> {
-    listener: &'a Listener<'a, C>,
+pub struct QuicCourier<'a, W: Wire> {
+    node: Node<SoftwareEcdsa>,
+    endpoint: Endpoint,
     dht: &'a Driver<W>,
     devnet: bool,
     resolved: Mutex<HashMap<NodeId, Resolved>>,
     bound: Mutex<Option<[u8; 32]>>,
 }
 
-impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
-    /// A courier from the [`throwaway`] node behind `listener`, resolving
-    /// anchors through `dht`, the requester's own DHT; `devnet` as for
-    /// [`crate::endpoint::EndpointRules::new`].
-    #[must_use]
-    pub fn new(listener: &'a Listener<'a, C>, dht: &'a Driver<W>, devnet: bool) -> Self {
-        Self {
-            listener,
-            dht,
-            devnet,
-            resolved: Mutex::default(),
-            bound: Mutex::default(),
+impl<'a, W: Wire> QuicCourier<'a, W> {
+    /// A courier with a fresh node on `network`, which dials with `relays`
+    /// and `options` as [`Node::listen_with_options`] does, resolving
+    /// anchors through `dht`, the requester's own DHT on that network;
+    /// `devnet` as for [`crate::endpoint::EndpointRules::new`].
+    ///
+    /// # Errors
+    /// [`Error::Io`] if the system's random number generator fails or the
+    /// endpoint cannot bind.
+    pub async fn new(
+        network: Network,
+        relays: RelayMap,
+        options: &Options,
+        dht: &'a Driver<W>,
+        devnet: bool,
+    ) -> Result<Self, Error> {
+        ready(throwaway(network))
+            .and_then(|node| async move {
+                let endpoint = node.listen_with_options(relays, options).await?.endpoint;
+                Ok(Self {
+                    node,
+                    endpoint,
+                    dht,
+                    devnet,
+                    resolved: Mutex::default(),
+                    bound: Mutex::default(),
+                })
+            })
+            .await
+    }
+
+    /// The throwaway node's listener, to dial with.
+    fn listener(&self) -> Listener<'_, SoftwareEcdsa> {
+        Listener {
+            endpoint: self.endpoint.clone(),
+            node: &self.node,
         }
     }
 
@@ -185,7 +213,7 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
     /// Whether this courier may carry `request`: one that decodes, for the
     /// envelope or the inbox it is bound to, or the first.
     fn admits(&self, request: &[u8]) -> bool {
-        let net = self.listener.node.net();
+        let net = self.node.net();
         let subject = match Request::decode(request) {
             Ok(Request::Store(envelope)) => Some(id(&envelope)),
             Ok(Request::Fetch(auth) | Request::Ack(auth, _)) => cose::unverified_payload(&auth)
@@ -198,7 +226,7 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
         subject.is_some_and(|subject| *bound.get_or_insert(subject) == subject)
     }
 
-    /// Look up the endpoint records of `nodes` at once and keep those
+    /// Look up the endpoint records of `nodes` and keep those
     /// found; returns how many it knows of them. The lookups run on the
     /// requester's own DHT node, so pass every provider of the shard, the
     /// whole ranking, rather than the few anchors of one inbox: the
@@ -208,7 +236,7 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
     /// timeouts, in the order of their node IDs: the order of a ranking
     /// would tell an observer of their timing which inbox it is for.
     pub async fn resolve(&self, nodes: &[NodeId]) -> usize {
-        let net = self.listener.node.net();
+        let net = self.node.net();
         let mut order: Vec<_> = nodes.iter().collect();
         order.sort_unstable();
         let found: Vec<_> = stream::iter(order)
@@ -224,16 +252,16 @@ impl<'a, C: ClassicalSigner, W: Wire> QuicCourier<'a, C, W> {
     }
 }
 
-impl<C: ClassicalSigner, W: Wire> Courier for QuicCourier<'_, C, W> {
+impl<W: Wire> Courier for QuicCourier<'_, W> {
     async fn send(&self, to: &NodeId, request: &[u8]) -> Option<Vec<u8>> {
         if !self.admits(request) {
             return None;
         }
         let resolved = self.cache().get(to).cloned()?;
+        let listener = self.listener();
         let response = timeout(REQUEST_TIMEOUT, async {
-            let conn = self.listener.connect_resolved(&resolved).await.ok()?;
-            let response = self
-                .listener
+            let conn = listener.connect_resolved(&resolved).await.ok()?;
+            let response = listener
                 .exchange(
                     &conn,
                     (PROTOCOL, MAJOR),
