@@ -932,6 +932,7 @@ fn request(op: u64) -> RegistryRequest {
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     }
@@ -1029,6 +1030,7 @@ fn request_vectors() -> Vec<Value> {
             "a fetch resuming after an ID",
             RegistryRequest {
                 after: Some([9; 32]),
+                as_of: None,
                 ..range(2, 2, high)
             },
         ),
@@ -1067,6 +1069,7 @@ fn request_vectors() -> Vec<Value> {
             "a sum with a field of a fetch",
             RegistryRequest {
                 after: Some([9; 32]),
+                as_of: None,
                 ..range(1, 0, [0; 32])
             },
         ),
@@ -1086,7 +1089,7 @@ fn request_vectors() -> Vec<Value> {
             },
         ),
     ];
-    for (id, description, r) in requests {
+    for (id, description, r) in requests.into_iter().chain(as_of_requests()) {
         let input = json!({"request_hex": hex::encode(r.encode())});
         vs.push(vector(id, description, r31, "registry.request", &input));
     }
@@ -1217,4 +1220,28 @@ fn malformed_carriage_inputs_are_invalid() {
             "{op} {input}"
         );
     }
+}
+
+/// Requests with `as-of` (LP-31-R31, R41).
+fn as_of_requests() -> [(&'static str, &'static str, RegistryRequest); 3] {
+    let range = |op, as_of| RegistryRequest {
+        epoch: Some(7),
+        prefix: Some([0; 32]),
+        bits: Some(0),
+        as_of: Some(as_of),
+        ..request(op)
+    };
+    [
+        (
+            "request-fetch-as-of",
+            "a fetch of what an anchor held when it signed a later epoch",
+            range(2, 8),
+        ),
+        (
+            "request-fetch-as-of-earlier",
+            "a fetch as of an epoch before the one it names",
+            range(2, 6),
+        ),
+        ("request-sum-as-of", "a sum with as-of", range(1, 8)),
+    ]
 }

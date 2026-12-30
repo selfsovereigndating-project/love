@@ -1188,6 +1188,8 @@ pub struct RegistryRequest {
     pub bits: Option<u64>,
     /// Fetch: resume after this registration ID.
     pub after: Option<Digest>,
+    /// Fetch: as held when the anchor signed this epoch's root.
+    pub as_of: Option<u64>,
     /// Vote: a signed epoch-root.
     pub vote: Option<Signed>,
     /// Prove: the n-doc to prove.
@@ -1204,6 +1206,7 @@ impl FromValue for RegistryRequest {
             prefix: r.opt("prefix"),
             bits: r.opt("bits"),
             after: r.opt("after"),
+            as_of: r.opt("as-of"),
             vote: r.opt("vote"),
             key: r.opt("key"),
         };
@@ -1220,6 +1223,7 @@ impl ToValue for RegistryRequest {
             .opt("prefix", self.prefix.as_ref())
             .opt("bits", self.bits.as_ref())
             .opt("after", self.after.as_ref())
+            .opt("as-of", self.as_of.as_ref())
             .opt("vote", self.vote.as_ref())
             .opt("key", self.key.as_ref())
             .finish()
@@ -1237,6 +1241,7 @@ impl Record for RegistryRequest {
             prefix: Some([7; 32]),
             bits: Some(1),
             after: Some([7; 32]),
+            as_of: Some(1),
             vote: Some(Bytes(vec![1, 2, 3])),
             key: Some([7; 32]),
         }

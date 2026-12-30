@@ -43,6 +43,7 @@ use love_net::{
 };
 use love_proto::{
     Record, cose,
+    dht::Prefix,
     endpoint::{Reach, Resolved},
     records::{Digest, EpochRoot, Header, NetworkId, NodeId, Proof, Registration},
     schema::Bytes,
@@ -96,6 +97,41 @@ pub const REVOKED: Digest = [0x58; 32];
 fn revoked_from() -> u64 {
     at(7)
 }
+/// The epoch for which the anchors are split in two halves, from the start
+/// of the epoch before, when its registrations come in, until it ends: each
+/// half signs its own root, so it misses finality and its registrations
+/// carry into the next (LP-31-R40). The epoch before is final all the same,
+/// with registrations that came in before the split.
+fn split() -> u64 {
+    at(5)
+}
+
+/// The registry service of anchor `i`, which, during [`split`], answers
+/// only anchors of its own half: the first half of the set or the rest.
+struct Halves<'a> {
+    inner: &'a RegistryAnchor,
+    left: BTreeSet<NodeId>,
+    mine: bool,
+}
+
+impl Service for Halves<'_> {
+    fn protocol(&self) -> (&str, u32) {
+        self.inner.protocol()
+    }
+
+    fn limits(&self) -> (u32, u32) {
+        self.inner.limits()
+    }
+
+    fn answer(&self, request: &[u8], peer: &NodeId, from: Option<Prefix>) -> Option<Vec<u8>> {
+        if (split() - 1..=split()).contains(&(now() / e())) && self.left.contains(peer) != self.mine
+        {
+            return None;
+        }
+        self.inner.answer(request, peer, from)
+    }
+}
+
 /// How often an anchor republishes its endpoint record, in seconds
 /// (LP-21-R36).
 const REPUBLISH: u64 = 25 * 60;
@@ -314,7 +350,13 @@ pub async fn anchor(i: u16) -> Res<()> {
             sleep(Duration::from_secs(2)).await;
         }
     };
-    let services: [&dyn Service; 1] = [&registry];
+    let left: BTreeSet<NodeId> = all.iter().take(all.len() / 2).copied().collect();
+    let halves = Halves {
+        inner: &registry,
+        mine: left.contains(&node.id()),
+        left,
+    };
+    let services: [&dyn Service; 1] = [&halves];
     tokio::select! {
         e = dht.serve_with(&services) => Err(format!("serving stopped: {e}").into()),
         r = work => r,
@@ -446,7 +488,7 @@ pub async fn registrant() -> Res<()> {
         sleep(Duration::from_secs(2)).await;
     }
     for n in 0..REGISTRATIONS {
-        until(4 * e() + n * 5 / 2).await;
+        until(n * 5 / 2).await;
         for k in (1..found.len()).rev() {
             let j = usize::try_from(rng.next() % (k as u64 + 1))?;
             found.swap(k, j);

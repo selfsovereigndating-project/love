@@ -26,6 +26,7 @@ fn request(op: u64) -> RegistryRequest {
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     }
@@ -53,6 +54,7 @@ fn requests(reg: &Registration) -> [(&'static str, RegistryRequest); 6] {
             "fetch",
             RegistryRequest {
                 after: Some([7; 32]),
+                as_of: None,
                 ..range(op::FETCH)
             },
         ),
