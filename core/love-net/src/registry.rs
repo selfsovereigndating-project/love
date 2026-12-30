@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, future::join_all, stream};
 use iroh::endpoint::{Connection, VarInt};
 use love_proto::{
     Record,
@@ -49,10 +49,10 @@ pub const LIMITS: (u32, u32) = (262_144, 1_048_576);
 /// dropped, and reconciliation brings those registrations later.
 pub const MAX_OUTBOX: usize = 1024;
 
-/// The most requests a round has in flight at once: when every anchor
-/// signs and votes at the same moment, more would open connections to
-/// every other anchor at once.
-pub const SENDS: usize = 16;
+/// The most requests left over from a round that wait for the next one,
+/// per anchor: as many as a catch-up sends its signer, so that one
+/// anchor's backlog cannot crowd out the others'.
+pub const LEFT_PER_ANCHOR: usize = 64;
 
 /// The longest a round waits for answers: past it, the requests not
 /// answered wait for the next round, so that a slow anchor cannot hold up
@@ -147,19 +147,28 @@ impl RegistryAnchor {
             for o in out.drain(..) {
                 queues.entry(o.0).or_default().push_back(o);
             }
-            let left: Vec<_> = stream::iter(queues.into_values())
-                .map(|q| self.ask_in_turn(carrier, q, end))
-                .buffer_unordered(SENDS)
-                .collect()
-                .await;
-            later.extend(left.into_iter().flatten());
+            // Every anchor's queue at once: each holds at most its own
+            // link, so slow anchors take no turn from the others.
+            let left = join_all(
+                queues
+                    .into_values()
+                    .map(|q| self.ask_in_turn(carrier, q, end)),
+            )
+            .await;
+            for mut q in left {
+                q.truncate(LEFT_PER_ANCHOR);
+                later.extend(q);
+            }
             out.append(&mut self.outbox());
         }
-        out.append(&mut later);
+        // What came in during the round first: votes and forwarded submits
+        // go before what is left over.
         let mut outbox = self.outbox();
-        out.append(&mut outbox);
-        out.truncate(MAX_OUTBOX);
-        *outbox = out;
+        let mut kept = core::mem::take(&mut *outbox);
+        kept.append(&mut out);
+        kept.append(&mut later);
+        kept.truncate(MAX_OUTBOX);
+        *outbox = kept;
     }
 
     /// Sends `queue`'s requests one after another until `end`, feeding

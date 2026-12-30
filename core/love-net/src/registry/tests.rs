@@ -433,7 +433,7 @@ async fn rounds<C: ClassicalSigner>(
     assert!(start.elapsed() < SEND_TIMEOUT);
     assert_eq!(mine(a), 5);
     // An anchor that never answers holds up only its own requests, and
-    // only until the round's end.
+    // only until the round's end; at most LEFT_PER_ANCHOR of them wait.
     let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let ghost = node(9).unwrap();
     let mut nowhere = resolved_of(carrier, ids[1]);
@@ -443,11 +443,9 @@ async fn rounds<C: ClassicalSigner>(
     nowhere.reach.relays.clear();
     carrier.know(nowhere);
     a.round.store(1000, Ordering::Relaxed);
-    *a.outbox() = vec![
-        (ghost.id(), roots.clone()),
-        (ghost.id(), roots.clone()),
-        (ids[2], roots.clone()),
-    ];
+    let mut out = vec![(ghost.id(), roots.clone()); LEFT_PER_ANCHOR + 1];
+    out.push((ids[2], roots.clone()));
+    *a.outbox() = out;
     let start = Instant::now();
     a.step(carrier).await;
     assert!(start.elapsed() < SEND_TIMEOUT);
@@ -457,7 +455,7 @@ async fn rounds<C: ClassicalSigner>(
             .filter(|(t, r)| *t == to && r == roots)
             .count()
     };
-    assert_eq!((left(a, ghost.id()), left(a, ids[2])), (2, 0));
+    assert_eq!((left(a, ghost.id()), left(a, ids[2])), (LEFT_PER_ANCHOR, 0));
     a.round.store(millis(ROUND), Ordering::Relaxed);
     // With nothing to send, a round ends at once.
     a.outbox().clear();
