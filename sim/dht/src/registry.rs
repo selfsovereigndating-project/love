@@ -7,7 +7,8 @@
 //!
 //! [`ANCHORS`] anchors carry the registry over LP-20 QUIC with the epochs
 //! of a mock network, [`E`] seconds long; the last ten join when
-//! epoch `FIRST` + 3 starts and catch up. The registrant submits
+//! epoch `FIRST` + 3 starts and catch up. From epoch `FIRST` + 4 on, once
+//! the anchors have found one another, the registrant submits
 //! [`REGISTRATIONS`] registrations, each to [`love_zk::carriage::FORWARD`]
 //! anchors picked at random, and every fourth names the issuer [`REVOKED`],
 //! which a trust-list update revokes from epoch `FIRST` + 5 on: every
@@ -392,7 +393,8 @@ fn registration(n: u64) -> Registration {
     }
 }
 
-/// The registrant: from second 5 on, a registration every 2.5 seconds,
+/// The registrant: from epoch `FIRST` + 4 on, once the anchors have found
+/// one another, a registration every 2.5 seconds,
 /// each to anchors picked at random among those it found.
 pub async fn registrant() -> Res<()> {
     let node = client_node(2)?;
@@ -444,7 +446,7 @@ pub async fn registrant() -> Res<()> {
         sleep(Duration::from_secs(2)).await;
     }
     for n in 0..REGISTRATIONS {
-        until(5 + n * 5 / 2).await;
+        until(4 * e() + n * 5 / 2).await;
         for k in (1..found.len()).rev() {
             let j = usize::try_from(rng.next() % (k as u64 + 1))?;
             found.swap(k, j);
