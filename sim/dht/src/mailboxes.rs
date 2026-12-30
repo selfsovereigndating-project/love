@@ -35,7 +35,7 @@ use love_net::{
     Listener, Node, Options, RelayMap,
     dht::{Contact, Driver, Mode, NoAsn},
     endpoint::{EndpointRules, Publisher},
-    mailbox::{Anchor, QuicCourier, throwaway},
+    mailbox::{Anchor, QuicCourier},
 };
 use love_proto::{
     endpoint::Reach,
@@ -84,6 +84,14 @@ fn options(addr: SocketAddr) -> Options {
         bind: vec![SocketAddr::from(([0, 0, 0, 0], addr.port()))],
         ..Options::default()
     }
+}
+
+/// A courier with a throwaway node of its own (LP-51-R18), on any port.
+async fn courier<'a, 'l>(
+    dht: &'a Driver<&'l Listener<'l, SoftwareEcdsa>>,
+) -> Res<QuicCourier<'a, &'l Listener<'l, SoftwareEcdsa>>> {
+    let any = options(SocketAddr::from(([0, 0, 0, 0], 0)));
+    Ok(QuicCourier::new(network(), RelayMap::empty(), &any, dht, true).await?)
 }
 
 fn inbox() -> Res<InboxKey<SoftwareEcdsa>> {
@@ -205,9 +213,7 @@ pub async fn sender() -> Res<()> {
                 exp: clock() + MAX_TTL,
                 body: Bytes(vec![fill; 2048]),
             };
-            let once = throwaway(network())?;
-            let sending = once.listen(RelayMap::empty()).await?;
-            let courier = QuicCourier::new(&sending, &dht, true);
+            let courier = courier(&dht).await?;
             let found = courier.resolve(&ranking).await;
             let stored = deliver(&courier, &ranking, &envelope).await;
             println!(
@@ -229,9 +235,7 @@ pub async fn owner() -> Res<()> {
         .listen_with_options(RelayMap::empty(), &options(client_addr(1)))
         .await?;
     let dht = dht(&listener, Mode::Client);
-    let unnamed = throwaway(network())?;
-    let fetching = unnamed.listen(RelayMap::empty()).await?;
-    let courier = QuicCourier::new(&fetching, &dht, true);
+    let courier = courier(&dht).await?;
     let key = inbox()?;
     println!(
         "bootstrap anchors={}",
