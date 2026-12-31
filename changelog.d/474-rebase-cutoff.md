@@ -27,10 +27,12 @@ in several batches back to the base, and the single-anchor stall of
 #479, are left for #480, which the threat model records.
 
 Anchors verify each registration as of the start of the epoch it names,
-so a document expiring meanwhile no longer splits state digests. On
-sealing an epoch an anchor drops the entries and registrations of it and
-earlier epochs that are not active (LP-31-R30), so a catch-up is sent one
-registration per document for epochs up to the base too. An anchor no
+so a document expiring meanwhile no longer splits state digests. A
+catch-up signer sends, for an epoch up to its base, only the
+registrations active in that base, so a catch-up is sent one per document
+there too, while it keeps the others for proofs of earlier epochs. A
+catch-up whose target a later final root superseded meanwhile seals
+nothing. An anchor no
 longer signs an epoch it has already sealed. Anchors keep the certificate
 and signing record of their sealed base however old, and the signers of
 a certificate count for catch-up, so an anchor away past the vote window

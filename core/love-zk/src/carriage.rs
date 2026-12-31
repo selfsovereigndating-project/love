@@ -652,9 +652,27 @@ impl Anchor {
                 // Of an open epoch then, only those whose entries were
                 // active, all the final root and state can need: a document
                 // with many registrations costs a catch-up one (LP-31-R41).
+                // Of an epoch up to its base then, sealed since, not those
+                // whose entries it still holds but were not active in the
+                // base: what follows from the active ones is all later
+                // epochs can need. Those entries stay held, for proofs of
+                // earlier epochs; one a catch-up dropped since is sent as
+                // held then.
                 Some(mut held) => {
-                    if self.signed[&as_of].base.is_none_or(|b| epoch > b) {
-                        held.retain(|id, _| self.actives[&as_of].contains(*id));
+                    match self.signed[&as_of].base.filter(|b| epoch <= *b) {
+                        None => held.retain(|id, _| self.actives[&as_of].contains(*id)),
+                        Some(base) => {
+                            let active: BTreeSet<Digest> = self
+                                .entries_of(epoch, &held)
+                                .into_iter()
+                                .filter(|(_, e)| {
+                                    !self.registry.holds(e)
+                                        || self.registry.active(&e.n_doc, base) == Some(*e)
+                                })
+                                .map(|(r, _)| registration_id(&r))
+                                .collect();
+                            held.retain(|id, _| active.contains(*id));
+                        }
                     }
                     held
                 }
@@ -968,7 +986,7 @@ impl Anchor {
         {
             // Final and this anchor's own: nothing more to do for it, and
             // sealed (LP-31-R29).
-            self.prune(epoch, root);
+            self.registry.seal(epoch);
             self.settled.insert(epoch);
             return Vec::new();
         }
@@ -1148,7 +1166,12 @@ impl Anchor {
                 let (target, root, batch) = (c.epoch, c.root, core::mem::take(&mut c.batch));
                 let epochs = core::mem::take(&mut c.epochs);
                 self.catching = None;
-                let _ = self.finish_catch_up(target, &root, batch, &epochs, false);
+                // A later final root may have superseded the target since
+                // the catch-up started: then it is not sealed, and the next
+                // poll catches up to the latest instead (LP-31-R40).
+                if self.canonical(target) {
+                    let _ = self.finish_catch_up(target, &root, batch, &epochs, false);
+                }
             }
         } else if sound && self.latest_final().is_none_or(|k| epoch > k) {
             // Outside a catch-up, an epoch no later than the latest final
@@ -1182,25 +1205,6 @@ impl Anchor {
     /// those it held itself when it signed (`own`), which no batch limit
     /// bounds (LP-31-R29, R37): on success every epoch fetched is settled;
     /// on failure the next poll starts again. Returns whether it succeeded.
-    /// Seals `epoch`, whose final root is `root` and its own, dropping
-    /// the entries of it and earlier epochs that are not active in it, and
-    /// their registrations: they can never become active again, and so a
-    /// catch-up from this anchor is sent at most one registration per
-    /// document for those epochs (LP-31-R30, R41).
-    fn prune(&mut self, epoch: u64, root: &Root) {
-        // Its own root: this cannot fail.
-        let _ = self.registry.prune(epoch, &root.root, &root.state);
-        let dropped: Vec<(Entry, Digest)> = self
-            .by_entry
-            .iter()
-            .filter(|(e, _)| e.epoch <= epoch && !self.registry.holds(e))
-            .map(|(e, id)| (*e, *id))
-            .collect();
-        for (e, id) in dropped {
-            self.drop_reg(e.epoch, &id, e);
-        }
-    }
-
     fn finish_catch_up(
         &mut self,
         target: u64,
@@ -1239,7 +1243,6 @@ impl Anchor {
                     self.keep(reg, e);
                 }
             }
-            self.prune(target, root);
             // One settled off the chain is among these, all of them
             // settled again: it never goes past the latest final epoch.
             self.settled.extend(epochs);
