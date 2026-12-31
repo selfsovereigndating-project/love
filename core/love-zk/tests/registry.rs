@@ -329,49 +329,52 @@ fn catching_up_takes_only_what_the_final_root_needs() {
         &[holder, entry(2, 2, 10), entry(4, 4, 10), entry(7, 7, 8)],
     );
     let final_root = other.tree(10).unwrap().root();
+    let final_state = other.state(10).unwrap();
     let before = r.clone();
     assert_eq!(
-        r.catch_up(&[entry(6, 6, 10)], 9, 10, &final_root),
+        r.catch_up(&[entry(6, 6, 10)], 9, 10, &final_root, &final_state),
         Err(RegistryError::RootMismatch)
     );
     assert_eq!(r, before);
     assert_eq!(
-        r.catch_up(&[], 9, u64::MAX, &final_root),
+        r.catch_up(&[], 9, u64::MAX, &final_root, &final_state),
         Err(RegistryError::EpochRange)
     );
     // Entries outside the epochs caught up are refused: the root could
     // not cover a later one, and an earlier one is settled.
     assert_eq!(
-        r.catch_up(&[entry(1, 9, 11)], 9, 10, &final_root),
+        r.catch_up(&[entry(1, 9, 11)], 9, 10, &final_root, &final_state),
         Err(RegistryError::WrongEpoch)
     );
     assert_eq!(
-        r.catch_up(&[entry(1, 9, 8)], 9, 10, &final_root),
+        r.catch_up(&[entry(1, 9, 8)], 9, 10, &final_root, &final_state),
         Err(RegistryError::WrongEpoch)
     );
     // Nor can it catch up to an epoch before the latest one it sealed;
     // to a later final root it may start before it (LP-31-R40).
     assert_eq!(
-        r.catch_up(&[], 7, 7, &final_root),
+        r.catch_up(&[], 7, 7, &final_root, &final_state),
         Err(RegistryError::Sealed)
     );
     assert_eq!(r, before);
-    // Only the entries the root needs are taken: not a losing commitment
-    // of the same epoch, nor an expired entry, which is no leaf; its own
-    // entry the root lacks is dropped, never moved to a later epoch
-    // (LP-31-R40), and the later epoch's kept.
+    // An expired entry is no leaf, but it is active and the final state
+    // does not hold it: the batch is refused (LP-31-R42).
     let expired = |n, c, epoch| Entry {
         exp: 1,
         ..entry(n, c, epoch)
     };
-    let batch = [
-        entry(4, 9, 10),
-        entry(4, 4, 10),
-        holder,
-        entry(2, 2, 10),
-        expired(6, 6, 9),
-    ];
-    assert_eq!(r.catch_up(&batch, 9, 10, &final_root), Ok(1));
+    let batch = [entry(4, 9, 10), entry(4, 4, 10), holder, entry(2, 2, 10)];
+    let with_expired = [&batch[..], &[expired(6, 6, 9)]].concat();
+    assert_eq!(
+        r.catch_up(&with_expired, 9, 10, &final_root, &final_state),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(r, before);
+    // Only the entries the root and state need are taken: not a losing
+    // commitment of the same epoch; its own entry the root lacks is
+    // dropped, never moved to a later epoch (LP-31-R40), and the later
+    // epoch's kept.
+    assert_eq!(r.catch_up(&batch, 9, 10, &final_root, &final_state), Ok(1));
     assert_eq!(r.tree(10).unwrap().root(), final_root);
     assert_eq!(r.active(&d(3), 10), None);
     assert_eq!(r.active(&d(3), 11), None);
@@ -383,7 +386,11 @@ fn catching_up_takes_only_what_the_final_root_needs() {
     let held = expired(7, 7, 12);
     let mut q = registry(15, &[held]);
     let neutral = q.tree(10).unwrap().root();
-    assert_eq!(q.catch_up(&[expired(7, 8, 1)], 1, 10, &neutral), Ok(0));
+    let neutral_state = q.state(10).unwrap();
+    assert_eq!(
+        q.catch_up(&[expired(7, 8, 1)], 1, 10, &neutral, &neutral_state),
+        Err(RegistryError::RootMismatch)
+    );
     assert_eq!(q.active(&d(7), 12), Some(held));
     assert_eq!(q.len(), 1);
     // Two entries that stand in for each other (the same commitment, so
@@ -396,8 +403,11 @@ fn catching_up_takes_only_what_the_final_root_needs() {
             ..entry(8, 8, 10)
         },
     ];
-    let twin_root = registry(15, &twin).tree(10).unwrap().root();
-    assert_eq!(lone.catch_up(&twin, 10, 10, &twin_root), Ok(1));
+    let twins = registry(15, &twin);
+    let (twin_root, twin_state) = (twins.tree(10).unwrap().root(), twins.state(10).unwrap());
+    assert_eq!(lone.catch_up(&twin, 10, 10, &twin_root, &twin_state), Ok(1));
+    // The one taken is the active one, which the state names.
+    assert_eq!(lone.active(&d(8), 10), Some(entry(8, 8, 10)));
     assert_eq!(lone.len(), 1);
     assert_eq!(lone.sealed(), Some(10));
 }
@@ -405,7 +415,8 @@ fn catching_up_takes_only_what_the_final_root_needs() {
 #[test]
 fn catch_up_batches_are_bounded() {
     // spec: LP-31-R29
-    let twin_root = registry(15, &[entry(8, 8, 10)]).tree(10).unwrap().root();
+    let one = registry(15, &[entry(8, 8, 10)]);
+    let (twin_root, twin_state) = (one.tree(10).unwrap().root(), one.state(10).unwrap());
     let mut fresh = registry(15, &[]);
     let big = (0..=MAX_CATCH_UP)
         .map(|i| Entry {
@@ -414,12 +425,12 @@ fn catch_up_batches_are_bounded() {
         })
         .collect::<Vec<_>>();
     assert_eq!(
-        fresh.catch_up(&big, 10, 10, &twin_root),
+        fresh.catch_up(&big, 10, 10, &twin_root, &twin_state),
         Err(RegistryError::Batch)
     );
     assert_eq!(
         fresh
-            .catch_up(&big[..MAX_CATCH_UP], 10, 10, &twin_root)
+            .catch_up(&big[..MAX_CATCH_UP], 10, 10, &twin_root, &twin_state)
             .err(),
         Some(RegistryError::RootMismatch)
     );
@@ -427,11 +438,17 @@ fn catch_up_batches_are_bounded() {
         .map(|i| entry(9, u8::try_from(i).unwrap(), 10))
         .collect::<Vec<_>>();
     assert_eq!(
-        fresh.catch_up(&crowded, 10, 10, &twin_root),
+        fresh.catch_up(&crowded, 10, 10, &twin_root, &twin_state),
         Err(RegistryError::Batch)
     );
     assert_eq!(
-        fresh.catch_up(&crowded[..MAX_CATCH_UP_PER_DOC], 10, 10, &twin_root),
+        fresh.catch_up(
+            &crowded[..MAX_CATCH_UP_PER_DOC],
+            10,
+            10,
+            &twin_root,
+            &twin_state
+        ),
         Err(RegistryError::RootMismatch)
     );
     assert_eq!(RegistryError::Batch.to_string(), "batch-size");
@@ -722,16 +739,30 @@ fn a_decoy_cannot_make_a_backdated_entry_look_needed() {
     // The holder registered in epoch 10. A peer catching this anchor up to
     // epoch 5, where the document has no leaf, sends an expired backdated
     // entry and a decoy that the backdated entry shadows: neither changes
-    // the leaf against this anchor's own entries, so neither is taken.
+    // the leaf, but the backdated entry would be active, which the final
+    // state rules out, so the batch is refused (LP-31-R42).
     let holder = entry(1, 1, 10);
     let mut r = registry(3600, &[holder]);
     let root = r.tree(5).unwrap().root();
+    let state = r.state(5).unwrap();
+    let before = r.clone();
     let backdated = Entry {
         exp: 1,
         ..entry(1, 2, 1)
     };
     let decoy = entry(1, 3, 4);
-    assert_eq!(r.catch_up(&[backdated, decoy], 1, 5, &root), Ok(0));
+    assert_eq!(
+        r.catch_up(&[backdated, decoy], 1, 5, &root, &state),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(r, before);
+    // The decoy alone would be active too: refused as well; with neither,
+    // it catches up.
+    assert_eq!(
+        r.catch_up(&[decoy], 1, 5, &root, &state),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(r.catch_up(&[], 1, 5, &root, &state), Ok(0));
     assert_eq!(r.len(), 1);
     assert_eq!(r.active(&d(1), 10), Some(holder));
     assert_eq!(r.sealed(), Some(5));
@@ -750,37 +781,74 @@ fn restoring_own_entries_has_no_batch_limit() {
         n_doc: blake3(&i.to_be_bytes()),
         ..entry(2, 2, 10)
     }));
-    let root = registry(15, &many).tree(10).unwrap().root();
+    let signer = registry(15, &many);
+    let (root, state) = (signer.tree(10).unwrap().root(), signer.state(10).unwrap());
     let late = entry(3, 3, 10);
     let next = entry(4, 4, 11);
     let mut r = registry(15, &[late, next]);
     let before = r.clone();
     assert_eq!(
-        r.restore(&many, 10, 10, &[0; 32]),
+        r.restore(&many, 10, 10, &[0; 32], &state),
         Err(RegistryError::RootMismatch)
     );
     assert_eq!(
-        r.restore(&[next], 10, 10, &root),
+        r.restore(&many, 10, 10, &root, &[0; 32]),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(
+        r.restore(&[next], 10, 10, &root, &state),
         Err(RegistryError::WrongEpoch)
     );
     assert_eq!(
-        r.restore(&[entry(1, 1, 9)], 10, 10, &root),
+        r.restore(&[entry(1, 1, 9)], 10, 10, &root, &state),
         Err(RegistryError::WrongEpoch)
     );
     assert_eq!(
-        r.restore(&[], 10, u64::MAX, &root),
+        r.restore(&[], 10, u64::MAX, &root, &state),
         Err(RegistryError::EpochRange)
     );
     assert_eq!(r, before);
-    assert_eq!(r.restore(&many, 10, 10, &root), Ok(()));
+    assert_eq!(r.restore(&many, 10, 10, &root, &state), Ok(()));
     assert_eq!(r.tree(10).unwrap().root(), root);
     assert_eq!(r.active(&d(3), 10), None);
     assert_eq!(r.active(&d(3), 11), None);
     assert_eq!(r.active(&d(4), 11), Some(next));
     assert_eq!(r.sealed(), Some(10));
-    assert_eq!(r.restore(&[], 9, 9, &root), Err(RegistryError::Sealed));
+    assert_eq!(
+        r.restore(&[], 9, 9, &root, &state),
+        Err(RegistryError::Sealed)
+    );
     // Restoring the sealed epoch itself again is allowed (LP-31-R40).
     let tree = r.tree(10).unwrap().root();
-    assert_eq!(r.restore(&many, 10, 10, &tree), Ok(()));
+    let now = r.state(10).unwrap();
+    assert_eq!(r.restore(&many, 10, 10, &tree, &now), Ok(()));
     assert_eq!(r.sealed(), Some(10));
+}
+
+#[test]
+fn catching_up_keeps_the_earliest_entry_and_expired_active_ones() {
+    // spec: LP-31-R29, LP-31-R42, LP-31-R19, LP-31-R20
+    // The same commitment named in epochs 1 and 3, within the cooldown:
+    // the one of epoch 1 is active, and the catch-up keeps it, not the
+    // later one, so the cooldown still runs from epoch 1. An expired
+    // active entry the signer held stays too: it holds the cooldown.
+    let early = entry(9, 9, 1);
+    let later = entry(9, 9, 3);
+    let expired = Entry {
+        exp: 1,
+        ..entry(6, 6, 2)
+    };
+    let signer = registry(15, &[early, later, expired]);
+    let (root, state) = (signer.tree(4).unwrap().root(), signer.state(4).unwrap());
+    let mut r = registry(15, &[later, expired]);
+    assert_ne!(r.state(4).unwrap(), state);
+    assert_eq!(r.tree(4).unwrap().root(), root);
+    assert_eq!(
+        r.catch_up(&[early, later, expired], 1, 4, &root, &state),
+        Ok(1)
+    );
+    assert_eq!(r.active(&d(9), 4), Some(early));
+    assert!(!r.holds(&later));
+    assert_eq!(r.active(&d(6), 4), Some(expired));
+    assert_eq!(r.state(4).unwrap(), state);
 }

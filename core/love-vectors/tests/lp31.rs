@@ -618,8 +618,15 @@ fn root_by(k: &Anchor, net: u8, b: u8) -> String {
 /// As [`root_by`], building on the final epoch `base` (LP-31-R40).
 #[cfg(test)]
 fn root_on(k: &Anchor, net: u8, b: u8, base: Option<u64>) -> String {
+    root_in(k, net, b, base, [b; 32])
+}
+
+/// As [`root_on`], with the state digest `state` (LP-31-R42).
+#[cfg(test)]
+fn root_in(k: &Anchor, net: u8, b: u8, base: Option<u64>, state: [u8; 32]) -> String {
     let r = love_zk::epoch::Root {
         root: [b; 32],
+        state,
         count: u64::from(b),
         trust: 3,
         base,
@@ -744,11 +751,87 @@ fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Ve
     ]
 }
 
+/// State-digest vectors (LP-31-R42): two entries alone and together, so
+/// that the lane-wise sum can be checked, the empty sum, and an issuer.
+#[cfg(test)]
+fn state_vectors() -> Vec<Value> {
+    let a = e(1, 11, 3);
+    let b = exp(e(2, 12, 4), 1);
+    let mut c = e(3, 13, 5);
+    c["issuer_hex"] = json!(d(9));
+    let cases = [
+        ("state-empty", "No entries: the sum is all zeros", vec![]),
+        (
+            "state-one",
+            "One entry: the sum is its lanes",
+            vec![a.clone()],
+        ),
+        (
+            "state-other",
+            "Another entry, expired: the sum is its lanes",
+            vec![b.clone()],
+        ),
+        (
+            "state-two",
+            "Both: each lane is the sum of theirs modulo 2^16",
+            vec![a.clone(), b.clone()],
+        ),
+        (
+            "state-two-reversed",
+            "Both in the other order: the same sum",
+            vec![b, a],
+        ),
+        ("state-issuer", "An entry with an issuer", vec![c]),
+    ];
+    cases
+        .into_iter()
+        .map(|(id, description, entries)| {
+            vector(
+                id,
+                description,
+                &["LP-31-R42"],
+                "registry.state",
+                &json!({ "entries": entries }),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn state_lanes_add_up() {
+    // spec: LP-31-R42
+    // The sum of two entries is the lane-wise sum of their own, modulo
+    // 2^16, and does not depend on their order.
+    let reg = Registry::reference();
+    let op = reg.get("registry.state").unwrap();
+    let sum = |entries: Vec<Value>| -> Vec<u16> {
+        let out = op(&json!({ "entries": entries })).unwrap();
+        hex::decode(out["sum_hex"].as_str().unwrap())
+            .unwrap()
+            .chunks_exact(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .collect()
+    };
+    let (a, b) = (e(1, 11, 3), exp(e(2, 12, 4), 1));
+    let (one, other) = (sum(vec![a.clone()]), sum(vec![b.clone()]));
+    assert_eq!(one.len(), 1024);
+    let both: Vec<u16> = one
+        .iter()
+        .zip(&other)
+        .map(|(x, y)| x.wrapping_add(*y))
+        .collect();
+    assert_eq!(sum(vec![a.clone(), b.clone()]), both);
+    assert_eq!(sum(vec![b, a]), both);
+    assert_eq!(sum(vec![]), vec![0; 1024]);
+    assert!(op(&json!({})).is_err());
+}
+
 #[test]
 fn every_lp31_vector_passes() {
-    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28, LP-31-R31, LP-31-R32, LP-31-R34
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28, LP-31-R31, LP-31-R32, LP-31-R34, LP-31-R42
     let mut all = root_vectors();
     all.extend(proof_vectors());
+    all.extend(state_vectors());
     pin("registry.json", &all);
     pin("issuer.json", &issuer_vectors());
     pin("carriage.json", &carriage_vectors());
@@ -773,6 +856,20 @@ fn malformed_inputs_are_invalid() {
     let z = "00".repeat(32);
     let ok_root = json!({"epoch_len": 15, "epoch": 0, "entries": [{"n_doc_hex": z, "c_hex": z, "epoch": 0, "exp": 9}]});
     assert!(r.get("registry.root").unwrap()(&ok_root).is_ok());
+    // A proof needs the epoch, and a state sum well-formed entries.
+    let mut no_epoch = ok_root.clone();
+    no_epoch.as_object_mut().unwrap().remove("epoch");
+    no_epoch["key_hex"] = json!(z);
+    assert_eq!(
+        r.get("registry.prove").unwrap()(&no_epoch).err().as_deref(),
+        Some("invalid-input")
+    );
+    assert_eq!(
+        r.get("registry.state").unwrap()(&json!({"entries": [{"n_doc_hex": "00"}]}))
+            .err()
+            .as_deref(),
+        Some("invalid-input")
+    );
     let mut bad_roots = Vec::new();
     for field in ["epoch_len", "epoch", "entries"] {
         let mut v = ok_root.clone();
@@ -1274,6 +1371,12 @@ fn base_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Vec<St
                 root_on(&keys[1], 5, 1, Some(7)),
                 root_on(&keys[3], 5, 1, Some(7)),
             ],
+        ),
+        (
+            "final-split-state",
+            "Votes that agree on root, count, trust and base but not on the state",
+            4,
+            vec![by(0, 1), by(1, 1), root_in(&keys[2], 5, 1, None, [2; 32])],
         ),
         (
             "final-base-ahead",

@@ -223,6 +223,7 @@ fn unsigned(
     }
     let vote = Root {
         root: r.root,
+        state: r.state,
         count: r.count,
         trust: r.trust,
         base: r.base,

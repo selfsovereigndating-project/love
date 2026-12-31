@@ -70,6 +70,8 @@ impl std::error::Error for EpochError {}
 pub struct Root {
     /// The registry root.
     pub root: Digest,
+    /// The state digest of the epoch (LP-31-R42).
+    pub state: Digest,
     /// The number of leaves in the tree.
     pub count: u64,
     /// The sequence number of the epoch's reference trust-list state.
@@ -161,6 +163,7 @@ pub fn sign<C: ClassicalSigner>(
         },
         epoch,
         root: root.root,
+        state: root.state,
         count: root.count,
         trust: root.trust,
         base: root.base,
@@ -193,6 +196,7 @@ pub fn check(
     cose::verify_payload(key, net, EpochRoot::NAME, envelope).map_err(|_| EpochError::Signature)?;
     let vote = Root {
         root: r.root,
+        state: r.state,
         count: r.count,
         trust: r.trust,
         base: r.base,

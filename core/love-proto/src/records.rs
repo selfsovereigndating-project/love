@@ -1492,6 +1492,8 @@ pub struct EpochRoot {
     pub epoch: u64,
     /// The `root` field.
     pub root: Digest,
+    /// State digest of the epoch (LP-31-R42).
+    pub state: Digest,
     /// Leaves in the tree.
     pub count: u64,
     /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
@@ -1509,6 +1511,7 @@ impl FromValue for EpochRoot {
             hdr: r.req("hdr"),
             epoch: r.req("epoch"),
             root: r.req("root"),
+            state: r.req("state"),
             count: r.req("count"),
             trust: r.req("trust"),
             base: r.opt("base"),
@@ -1524,6 +1527,7 @@ impl ToValue for EpochRoot {
             .field("hdr", &self.hdr)
             .field("epoch", &self.epoch)
             .field("root", &self.root)
+            .field("state", &self.state)
             .field("count", &self.count)
             .field("trust", &self.trust)
             .opt("base", self.base.as_ref())
@@ -1540,6 +1544,7 @@ impl Record for EpochRoot {
             hdr: Header::sample(),
             epoch: 1,
             root: [7; 32],
+            state: [7; 32],
             count: 1,
             trust: 1,
             base: Some(1),

@@ -51,6 +51,7 @@ fn root(b: u8) -> Root {
         count: u64::from(b),
         trust: 3,
         base: None,
+        state: [0; 32],
     }
 }
 
@@ -77,6 +78,7 @@ fn an_anchor_signs_its_root_with_its_node_key() {
     // epoch or a later one as its base does not.
     let on = |base| Root {
         base: Some(base),
+        state: [0; 32],
         ..root(1)
     };
     assert_eq!(
@@ -109,6 +111,7 @@ fn crafted(k: &Key, f: impl FnOnce(&mut EpochRoot)) -> Vec<u8> {
         count: 1,
         trust: 3,
         base: None,
+        state: [0; 32],
         anchor: node_id(&key(k)),
     };
     f(&mut r);
@@ -164,6 +167,7 @@ fn malformed_and_foreign_records_are_refused() {
                     count: 1,
                     trust: 3,
                     base: None,
+                    state: [0; 32],
                     anchor: node_id(&key(&a)),
                 },
             )
@@ -276,7 +280,6 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
             9,
             Root {
                 trust: 4,
-                base: None,
                 ..root(1)
             },
         ),

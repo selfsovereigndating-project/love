@@ -9,7 +9,8 @@
 //! - [`epoch`] signs epoch roots and finds the final ones, and
 //!   [`carriage`] carries registrations and roots between anchors.
 //! - [`registry`] keeps the personhood registry, a CRDT set of
-//!   registrations, and [`smt`] builds its sparse Merkle tree.
+//!   registrations, [`smt`] builds its sparse Merkle tree and [`state`]
+//!   its state digest.
 //! - [`synthetic`] issues synthetic documents and checks mock registrations
 //!   on test networks.
 
@@ -20,5 +21,6 @@ pub mod mainnet;
 pub mod network;
 pub mod registry;
 pub mod smt;
+pub mod state;
 pub mod synthetic;
 pub mod trust;
