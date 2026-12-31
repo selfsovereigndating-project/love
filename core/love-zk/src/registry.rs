@@ -45,16 +45,6 @@ pub struct Entry {
     pub issuer: Option<Digest>,
 }
 
-/// What a catch-up changed (LP-31-R29, R37, R40).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Caught {
-    /// How many entries it took that were not held before.
-    pub added: usize,
-    /// This registry's own entries that the final root does not hold,
-    /// carried into the next epoch: each as it was and as it is now.
-    pub carried: Vec<(Entry, Entry)>,
-}
-
 /// Why a registry operation was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegistryError {
@@ -230,7 +220,7 @@ impl Registry {
     /// out keeps the document's leaf in `epoch`, computed from the entries
     /// kept and this registry's own of other epochs, so every entry taken
     /// changes that leaf. A registration that missed the final epoch it
-    /// names is therefore not carried over (LP-31-R9). Then seals `epoch`.
+    /// names is therefore dropped (LP-31-R9, R40). Then seals `epoch`.
     /// Returns how many entries were added; nothing changes on an error.
     ///
     /// # Errors
@@ -246,7 +236,7 @@ impl Registry {
         from: u64,
         epoch: u64,
         root: &Digest,
-    ) -> Result<Caught, RegistryError> {
+    ) -> Result<usize, RegistryError> {
         if entries.iter().any(|e| e.epoch < from || e.epoch > epoch) {
             return Err(RegistryError::WrongEpoch);
         }
@@ -292,7 +282,6 @@ impl Registry {
                 .count();
             next.entries.entry(n_doc).or_default().extend(kept);
         }
-        let carried = self.carry(&mut next, from, epoch);
         next.entries.retain(|_, v| !v.is_empty());
         // Every entry names `epoch` or earlier, which has a start, so the
         // tree of `epoch` can be built.
@@ -301,33 +290,7 @@ impl Registry {
         }
         next.seal(epoch);
         *self = next;
-        Ok(Caught { added, carried })
-    }
-
-    /// Carries this registry's own entries of epochs `from` to `epoch` that
-    /// `next` does not hold into epoch `epoch` + 1 of `next` (LP-31-R40),
-    /// returning each as it was and as it is now.
-    fn carry(&self, next: &mut Self, from: u64, epoch: u64) -> Vec<(Entry, Entry)> {
-        let into = epoch.saturating_add(1);
-        let mut carried = Vec::new();
-        for (n_doc, versions) in &self.entries {
-            for v in versions.iter().filter(|v| (from..=epoch).contains(&v.0)) {
-                let held = next.entries.entry(*n_doc).or_default();
-                if held.contains(v) {
-                    continue;
-                }
-                held.insert((into, v.1, v.2, v.3));
-                let was = Entry {
-                    n_doc: *n_doc,
-                    c: v.1,
-                    epoch: v.0,
-                    exp: v.2,
-                    issuer: v.3,
-                };
-                carried.push((was, Entry { epoch: into, ..was }));
-            }
-        }
-        carried
+        Ok(added)
     }
 
     /// Restores what this anchor held for epochs `from` to `epoch` when it
@@ -343,7 +306,7 @@ impl Registry {
         from: u64,
         epoch: u64,
         root: &Digest,
-    ) -> Result<Vec<(Entry, Entry)>, RegistryError> {
+    ) -> Result<(), RegistryError> {
         if entries.iter().any(|e| e.epoch < from || e.epoch > epoch) {
             return Err(RegistryError::WrongEpoch);
         }
@@ -361,14 +324,13 @@ impl Registry {
                 .or_default()
                 .insert((e.epoch, e.c, e.exp, e.issuer));
         }
-        let carried = self.carry(&mut next, from, epoch);
         next.entries.retain(|_, v| !v.is_empty());
         if next.tree(epoch).map(|t| t.root()) != Ok(*root) {
             return Err(RegistryError::RootMismatch);
         }
         next.seal(epoch);
         *self = next;
-        Ok(carried)
+        Ok(())
     }
 
     /// Once `root` is final for `epoch` and this registry's own root,

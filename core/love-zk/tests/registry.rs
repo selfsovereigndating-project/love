@@ -358,8 +358,8 @@ fn catching_up_takes_only_what_the_final_root_needs() {
     assert_eq!(r, before);
     // Only the entries the root needs are taken: not a losing commitment
     // of the same epoch, nor an expired entry, which is no leaf; its own
-    // entry the root lacks is carried into the next epoch, and the later
-    // epoch's kept.
+    // entry the root lacks is dropped, never moved to a later epoch
+    // (LP-31-R40), and the later epoch's kept.
     let expired = |n, c, epoch| Entry {
         exp: 1,
         ..entry(n, c, epoch)
@@ -371,25 +371,19 @@ fn catching_up_takes_only_what_the_final_root_needs() {
         entry(2, 2, 10),
         expired(6, 6, 9),
     ];
-    let caught = r.catch_up(&batch, 9, 10, &final_root).unwrap();
-    assert_eq!(caught.added, 1);
-    assert_eq!(caught.carried, vec![(entry(3, 3, 10), entry(3, 3, 11))]);
+    assert_eq!(r.catch_up(&batch, 9, 10, &final_root), Ok(1));
     assert_eq!(r.tree(10).unwrap().root(), final_root);
     assert_eq!(r.active(&d(3), 10), None);
-    assert_eq!(r.active(&d(3), 11), Some(entry(3, 3, 11)));
+    assert_eq!(r.active(&d(3), 11), None);
     assert_eq!(r.active(&d(5), 11), Some(entry(5, 5, 11)));
-    assert_eq!(r.len(), 6);
+    assert_eq!(r.len(), 5);
     assert_eq!(r.sealed(), Some(10));
     // An expired holder cannot be backdated by a root-neutral entry either,
     // which would move its cooldown.
     let held = expired(7, 7, 12);
     let mut q = registry(15, &[held]);
     let neutral = q.tree(10).unwrap().root();
-    assert_eq!(
-        q.catch_up(&[expired(7, 8, 1)], 1, 10, &neutral)
-            .map(|c| c.added),
-        Ok(0)
-    );
+    assert_eq!(q.catch_up(&[expired(7, 8, 1)], 1, 10, &neutral), Ok(0));
     assert_eq!(q.active(&d(7), 12), Some(held));
     assert_eq!(q.len(), 1);
     // Two entries that stand in for each other (the same commitment, so
@@ -403,10 +397,7 @@ fn catching_up_takes_only_what_the_final_root_needs() {
         },
     ];
     let twin_root = registry(15, &twin).tree(10).unwrap().root();
-    assert_eq!(
-        lone.catch_up(&twin, 10, 10, &twin_root).map(|c| c.added),
-        Ok(1)
-    );
+    assert_eq!(lone.catch_up(&twin, 10, 10, &twin_root), Ok(1));
     assert_eq!(lone.len(), 1);
     assert_eq!(lone.sealed(), Some(10));
 }
@@ -740,11 +731,7 @@ fn a_decoy_cannot_make_a_backdated_entry_look_needed() {
         ..entry(1, 2, 1)
     };
     let decoy = entry(1, 3, 4);
-    assert_eq!(
-        r.catch_up(&[backdated, decoy], 1, 5, &root)
-            .map(|c| c.added),
-        Ok(0)
-    );
+    assert_eq!(r.catch_up(&[backdated, decoy], 1, 5, &root), Ok(0));
     assert_eq!(r.len(), 1);
     assert_eq!(r.active(&d(1), 10), Some(holder));
     assert_eq!(r.sealed(), Some(5));
@@ -785,15 +772,15 @@ fn restoring_own_entries_has_no_batch_limit() {
         Err(RegistryError::EpochRange)
     );
     assert_eq!(r, before);
-    assert_eq!(r.restore(&many, 10, 10, &root).map(|c| c.len()), Ok(1));
+    assert_eq!(r.restore(&many, 10, 10, &root), Ok(()));
     assert_eq!(r.tree(10).unwrap().root(), root);
     assert_eq!(r.active(&d(3), 10), None);
-    assert_eq!(r.active(&d(3), 11), Some(entry(3, 3, 11)));
+    assert_eq!(r.active(&d(3), 11), None);
     assert_eq!(r.active(&d(4), 11), Some(next));
     assert_eq!(r.sealed(), Some(10));
     assert_eq!(r.restore(&[], 9, 9, &root), Err(RegistryError::Sealed));
     // Restoring the sealed epoch itself again is allowed (LP-31-R40).
     let tree = r.tree(10).unwrap().root();
-    assert_eq!(r.restore(&many, 10, 10, &tree).map(|c| c.len()), Ok(0));
+    assert_eq!(r.restore(&many, 10, 10, &tree), Ok(()));
     assert_eq!(r.sealed(), Some(10));
 }

@@ -1692,7 +1692,7 @@ fn a_fetch_as_of_serves_what_was_held_at_signing() {
 }
 
 #[test]
-fn an_entry_taken_after_signing_carries_when_the_signed_root_is_final() {
+fn an_entry_taken_after_signing_is_dropped_when_the_signed_root_is_final() {
     // spec: LP-31-R37, LP-31-R29, LP-31-R9, LP-31-R40
     let (ids, _, mut anchors) = net(4);
     anchors
@@ -1729,7 +1729,8 @@ fn an_entry_taken_after_signing_carries_when_the_signed_root_is_final() {
     }
     assert_ne!(a.registry().tree(1).unwrap().root(), signed);
     // Final with the root it signed: it takes back what it held then,
-    // without asking anyone, and carries the late one into the next epoch.
+    // without asking anyone; the late one is dropped, not moved to the
+    // next epoch, and its registrant submits again (LP-31-R40).
     let only = |a: &Anchor| a.registrations(1).map(BTreeMap::len);
     run(
         &mut anchors,
@@ -1742,12 +1743,9 @@ fn an_entry_taken_after_signing_carries_when_the_signed_root_is_final() {
     assert_eq!(a.registry().tree(1).unwrap().root(), signed);
     assert_eq!(only(a), Some(1));
     let next = a.registrations(2).unwrap();
-    assert_eq!(next.len(), 2);
-    assert!(next.contains_key(&registration_id(&reg(2, 1))));
-    assert_eq!(
-        a.registry().active(&reg(2, 1).n_doc, 2).map(|e| e.epoch),
-        Some(2)
-    );
+    assert_eq!(next.len(), 1);
+    assert!(!next.contains_key(&registration_id(&reg(2, 1))));
+    assert_eq!(a.registry().active(&reg(2, 1).n_doc, 2), None);
 }
 
 #[test]
@@ -1869,7 +1867,8 @@ fn a_restore_that_fails_fetches_from_another_signer() {
 fn a_late_final_epoch_off_the_chain_is_superseded() {
     // spec: LP-31-R40
     // C and D withhold their votes for epoch 1, which A and B sign without
-    // x; x comes in late and carries into epoch 2, which all four sign on
+    // x; x comes in late, stays in epoch 1 and counts in epoch 2's tree,
+    // which all four sign on
     // no final base. C's vote for epoch 1 then reaches B alone: epoch 1 is
     // final there, but the latest final root, epoch 2's, does not build on
     // it, so it is superseded and every anchor ends on epoch 2's root.
@@ -1966,10 +1965,10 @@ fn a_catch_up_starts_after_the_latest_settled_epoch_on_the_chain() {
     let mut rng = Rng(29);
     run(&mut anchors, 0..E + E / 2 + 3, &mut rng, &|_, _| false);
     assert!(anchors[&d].canonical(1));
-    // Carried into epoch 2: a registration naming epoch 1, which the
-    // others take as theirs in epoch 2, and the catch-up places there too.
+    // A registration of epoch 2, which the others take from a page and
+    // the catch-up fetches.
     let carried = RegistryResponse {
-        regs: Some(vec![reg(2, 1)]),
+        regs: Some(vec![reg(2, 2)]),
         more: Some(false),
         ..ok()
     };
@@ -2003,10 +2002,10 @@ fn a_catch_up_starts_after_the_latest_settled_epoch_on_the_chain() {
 }
 
 #[test]
-fn an_entry_without_its_registration_carries_too() {
+fn an_entry_without_its_registration_is_dropped_too() {
     // spec: LP-31-R40
     // Restarted with an entry in its registry that it holds no
-    // registration of: the final root lacks it, and it is carried on.
+    // registration of: the final root lacks it, and it is dropped.
     let (ids, set, mut anchors) = net(4);
     let d = ids[0];
     let stray = entry_of(&reg(9, 1));
@@ -2034,7 +2033,8 @@ fn an_entry_without_its_registration_carries_too() {
         a.registry().tree(1).unwrap().root(),
         a.final_root(1).unwrap().root
     );
-    assert!(a.registry().holds(&Entry { epoch: 2, ..stray }));
+    assert!(!a.registry().holds(&stray));
+    assert!(!a.registry().holds(&Entry { epoch: 2, ..stray }));
 }
 
 #[test]
@@ -2103,5 +2103,96 @@ fn a_signer_of_the_final_root_restores_it_without_fetching() {
     let root = a.final_root(1).unwrap().root;
     assert_eq!(a.signed()[&1].root, root);
     assert_eq!(a.registry().tree(1).unwrap().root(), root);
+    // The late one is dropped, not moved on (LP-31-R40).
+    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
+    assert_eq!(a.registrations(2), None);
+}
+
+#[test]
+fn a_fetched_page_takes_only_registrations_of_its_epoch_after_the_latest_final() {
+    // spec: LP-31-R34, LP-31-R40
+    // Epoch 1 final: an old registration replayed for it, or for a later
+    // epoch, is not taken, so it cannot win against a newer commitment.
+    let (ids, _, mut anchors) = net(4);
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(41);
+    run(&mut anchors, 0..E + E / 2 + 3, &mut rng, &|_, _| false);
+    let a = anchors.get_mut(&ids[1]).unwrap();
+    assert!(a.final_root(1).is_some());
+    let t = E + E / 2 + 3;
+    let page = |r: Registration| RegistryResponse {
+        regs: Some(vec![r]),
+        more: Some(true),
+        ..ok()
+    };
+    // Naming epoch 1, fetched for epoch 2: refused, no next page.
+    let next = a.answer(
+        ids[0],
+        &range(op::FETCH, 2, [0; 32], 0),
+        &page(reg(5, 1)),
+        t,
+    );
+    assert!(next.is_empty());
+    assert_eq!(a.registrations(2), None);
+    // Naming epoch 1, fetched for epoch 1, final: not taken.
+    let next = a.answer(
+        ids[0],
+        &range(op::FETCH, 1, [0; 32], 0),
+        &page(reg(5, 1)),
+        t,
+    );
+    assert!(next.is_empty());
+    assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
+    // Naming epoch 2, fetched for epoch 2: taken, and the next page asked.
+    let next = a.answer(
+        ids[0],
+        &range(op::FETCH, 2, [0; 32], 0),
+        &page(reg(5, 2)),
+        t,
+    );
+    assert_eq!(next.len(), 1);
     assert_eq!(a.registrations(2).map(BTreeMap::len), Some(1));
+}
+
+#[test]
+fn a_dropped_epoch_counts_in_the_next_final_root() {
+    // spec: LP-31-R40
+    // Two of four never sign epoch 1, which misses finality: its
+    // registration stays in epoch 1 and is in epoch 2's final root, which
+    // builds on no final epoch.
+    let (ids, set, mut anchors) = net(4);
+    for me in [ids[2], ids[3]] {
+        let fresh = Anchor::new(
+            me,
+            ids.clone(),
+            Registry::new(E).unwrap(),
+            Finality::with_check(set.clone(), NET, fake_check),
+            BTreeMap::new(),
+            1,
+            (
+                Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+                Box::new(move |epoch, r| (epoch != 1).then(|| fake_record(&me, epoch, r))),
+                Box::new(|_| 3),
+            ),
+        );
+        anchors.insert(me, fresh);
+    }
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(43);
+    run(&mut anchors, 0..2 * E + E / 2 + 3, &mut rng, &|_, _| false);
+    for a in anchors.values() {
+        assert!(a.final_root(1).is_none());
+        let root = a.final_root(2).unwrap();
+        assert_eq!(root.base, None);
+        assert_eq!(a.registry().tree(2).unwrap().root(), root.root);
+        assert!(a.registry().holds(&entry_of(&reg(1, 1))));
+        assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
+        assert!(a.canonical(2));
+    }
 }

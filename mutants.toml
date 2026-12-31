@@ -38,11 +38,6 @@ exclude_re = [
   # KEPT_IDLE or KEPT_LIFETIME exactly. The stream count's limit is pinned
   # by registry::tests::links (streams == MAX_STREAMS is not fresh).
   "replace < with <= in Kept::fresh",
-  # Equivalent: a dropped registration whose drop step equals the earliest
-  # signing record's step is invisible to every as-of answer either way
-  # (Anchor::as_of keeps only those dropped after the record), so keeping
-  # it one poll longer changes nothing but memory.
-  "replace < with <= in Anchor::poll",
   # Equivalent: signing records and drops each take a step of their own
   # (Anchor::drop_reg, Anchor::sign_epoch), so no record is ever at the
   # step of a drop and `at < removed` equals `at <= removed`.

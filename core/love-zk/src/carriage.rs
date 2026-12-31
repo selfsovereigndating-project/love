@@ -753,7 +753,7 @@ impl Anchor {
         self.gone = gone;
         let mut out = Vec::new();
         // The open epochs: those not final, signed here or not, whose
-        // registrations carry into the next epoch's tree (LP-31-R29). The
+        // registrations count in the next final root (LP-31-R29, R40). The
         // latest every poll, the older ones in turn, so that a split
         // longer than a few epochs still heals (LP-31-R34, R40).
         let mut open: Vec<u64> = (floor..=started.saturating_add(1))
@@ -1010,7 +1010,7 @@ impl Anchor {
         let ids: Vec<Digest> = regs.iter().map(registration_id).collect();
         // As LP-31-R34 has an anchor answer, or the page is refused.
         let sound = regs.iter().zip(&ids).all(|(r, id)| {
-            r.epoch <= epoch && in_range(id, &prefix, bits) && r.encode().len() <= MAX_REGISTRATION
+            r.epoch == epoch && in_range(id, &prefix, bits) && r.encode().len() <= MAX_REGISTRATION
         }) && ids.windows(2).all(|w| w[0] < w[1])
             && req.after.is_none_or(|a| ids.first().is_none_or(|f| *f > a));
         let last = ids.last().copied();
@@ -1022,7 +1022,7 @@ impl Anchor {
             let verify = &self.verify;
             let checked: Option<Vec<(Registration, Entry)>> = regs
                 .into_iter()
-                .map(|r| verify(&r, now).map(|e| (r, Entry { epoch, ..e })))
+                .map(|r| verify(&r, now).map(|e| (r, e)))
                 .collect();
             let Some(checked) =
                 checked.filter(|v| sound && c.batch.len() + v.len() <= MAX_CATCH_UP)
@@ -1041,14 +1041,13 @@ impl Anchor {
                 self.catching = None;
                 let _ = self.finish_catch_up(target, &root, batch, &epochs, false);
             }
-        } else if sound && self.final_root(epoch).is_none() {
-            // Outside a catch-up, a final epoch takes no entries from
-            // others (LP-31-R29).
+        } else if sound && self.latest_final().is_none_or(|k| epoch > k) {
+            // Outside a catch-up, an epoch no later than the latest final
+            // one takes no entries from others: one final, or one dropped
+            // before it (LP-31-R29, R40).
             for reg in regs {
                 // Only registrations that verify lead to the next page.
-                // Held where the other anchor holds it: in the epoch it
-                // names, or a later one it was carried into (LP-31-R40).
-                let Some(e) = (self.verify)(&reg, now).map(|e| Entry { epoch, ..e }) else {
+                let Some(e) = (self.verify)(&reg, now) else {
                     more = false;
                     continue;
                 };
@@ -1089,22 +1088,9 @@ impl Anchor {
         } else {
             self.registry
                 .catch_up(&entries, from, target, root)
-                .map(|c| c.carried)
+                .map(|_| ())
         };
-        if let Ok(carried) = &done {
-            // Its own registrations the final root lacks move on to the
-            // next epoch (LP-31-R40).
-            for (was, now) in carried {
-                // An entry held with no registration has none to move.
-                let held = self.by_entry.remove(was).and_then(|id| {
-                    let reg = self.regs.get_mut(&was.epoch).and_then(|h| h.remove(&id));
-                    reg.map(|r| (id, r))
-                });
-                if let Some((id, reg)) = held {
-                    self.regs.entry(now.epoch).or_default().insert(id, reg);
-                    self.by_entry.insert(*now, id);
-                }
-            }
+        if done.is_ok() {
             // The registrations of those epochs become those taken.
             let dropped: Vec<(Entry, Digest)> = self
                 .by_entry
