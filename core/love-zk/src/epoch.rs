@@ -6,7 +6,7 @@
 //! agree on the root, the leaf count and the reference trust-list state. An
 //! anchor that signs two different roots for one epoch counts for neither.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use love_crypto::sig::{ClassicalSigner, CompositePublicKey, CompositeSigningKey};
 use love_proto::{
@@ -219,8 +219,20 @@ pub struct Finality {
     /// For each epoch with a final root, that root and ⌊2n/3⌋ + 1 records
     /// that make it final, in anchor order: its certificate, which stands
     /// whatever its signers sign later (LP-31-R28).
-    certs: BTreeMap<u64, (Root, Vec<Vec<u8>>)>,
+    certs: BTreeMap<u64, Cert>,
+    /// The epoch whose certificate is kept below the floor whatever else
+    /// is dropped: the anchor's sealed base (LP-31-R28).
+    kept: Option<u64>,
     floor: u64,
+}
+
+/// A certificate: a final root, ⌊2n/3⌋ + 1 records that make it final and
+/// their anchors, both in anchor order (LP-31-R28).
+#[derive(Debug, Clone)]
+struct Cert {
+    root: Root,
+    records: Vec<Vec<u8>>,
+    signers: Vec<Digest>,
 }
 
 /// How a [`Finality`] checks a signed `epoch-root`: [`check`], or a
@@ -242,6 +254,7 @@ impl Finality {
             votes: BTreeMap::new(),
             held: BTreeMap::new(),
             certs: BTreeMap::new(),
+            kept: None,
             floor: 0,
         }
     }
@@ -336,27 +349,33 @@ impl Finality {
             }
         }
         let quorum = self.set.quorum();
-        let Some((root, signers)) = tally.into_iter().find(|(_, s)| s.len() >= quorum) else {
+        let Some((root, signed)) = tally.into_iter().find(|(_, s)| s.len() >= quorum) else {
             return false;
         };
-        let records = signers.into_values().take(quorum).cloned().collect();
-        self.certs.insert(epoch, (root, records));
+        let (signers, records) = signed
+            .into_iter()
+            .take(quorum)
+            .map(|(a, r)| (a, r.clone()))
+            .unzip();
+        self.certs.insert(
+            epoch,
+            Cert {
+                root,
+                records,
+                signers,
+            },
+        );
         true
     }
 
     /// The root that ⌊2n/3⌋ + 1 distinct anchors signed, none of the
     /// anchors that signed two different roots counting, with their
     /// records in anchor order.
-    fn tally(&self, epoch: u64) -> Option<(Root, Vec<Vec<u8>>)> {
-        let mut tally: BTreeMap<Root, Vec<&Vec<u8>>> = BTreeMap::new();
-        for votes in self
-            .votes
-            .get(&epoch)
-            .into_iter()
-            .flat_map(BTreeMap::values)
-        {
+    fn tally(&self, epoch: u64) -> Option<Cert> {
+        let mut tally: BTreeMap<Root, Vec<(Digest, &Vec<u8>)>> = BTreeMap::new();
+        for (anchor, votes) in self.votes.get(&epoch).into_iter().flatten() {
             if let [(vote, envelope)] = votes.iter().collect::<Vec<_>>()[..] {
-                tally.entry(*vote).or_default().push(envelope);
+                tally.entry(*vote).or_default().push((*anchor, envelope));
             }
         }
         let quorum = self.set.quorum();
@@ -364,26 +383,40 @@ impl Finality {
             .into_iter()
             .find(|(_, records)| records.len() >= quorum)
             .map(|(root, records)| {
-                (
+                let (signers, records) = records[..quorum]
+                    .iter()
+                    .map(|(a, r)| (*a, (*r).clone()))
+                    .unzip();
+                Cert {
                     root,
-                    records[..quorum].iter().map(|r| (*r).clone()).collect(),
-                )
+                    records,
+                    signers,
+                }
             })
+    }
+
+    /// Keeps the certificate of `epoch`, the anchor's sealed base, when
+    /// [`Finality::forget_before`] drops those of earlier epochs
+    /// (LP-31-R28).
+    pub const fn keep(&mut self, epoch: Option<u64>) {
+        self.kept = epoch;
     }
 
     /// Drops the votes of every epoch before `epoch`, for example once
     /// `epoch` is final, and refuses votes for them from then on. Of the
     /// certificates of those epochs it keeps the latest, which may be the
-    /// base later roots build on (LP-31-R36, R40).
+    /// base later roots build on, and the one [`Finality::keep`] names
+    /// (LP-31-R28, R36, R40).
     pub fn forget_before(&mut self, epoch: u64) {
         self.floor = self.floor.max(epoch);
         self.votes = self.votes.split_off(&self.floor);
         let floor = self.floor;
         self.held.retain(|_, (e, ..)| *e >= floor);
-        let kept = self.certs.split_off(&floor);
-        let last = self.certs.pop_last();
-        self.certs = kept;
-        self.certs.extend(last);
+        let mut older = core::mem::take(&mut self.certs);
+        self.certs = older.split_off(&floor);
+        let kept = self.kept.and_then(|k| older.remove_entry(&k));
+        self.certs.extend(older.pop_last());
+        self.certs.extend(kept);
     }
 
     /// The number of votes held, counting each anchor's roots per epoch.
@@ -415,20 +448,27 @@ impl Finality {
     pub fn quorum(&self, epoch: u64, trust: u64) -> Option<(Root, Vec<Vec<u8>>)> {
         self.certs
             .get(&epoch)
-            .filter(|(root, _)| root.trust == trust)
-            .cloned()
+            .filter(|c| c.root.trust == trust)
+            .map(|c| (c.root, c.records.clone()))
     }
 
-    /// The anchors whose single vote for `epoch` is `root`.
+    /// The anchors whose single vote for `epoch` is `root`, and those of
+    /// its certificate, held even once the votes are dropped, so that an
+    /// anchor can still catch up to an old final root (LP-31-R37).
     #[must_use]
     pub fn signers(&self, epoch: u64, root: &Root) -> Vec<Digest> {
-        self.votes.get(&epoch).map_or_else(Vec::new, |votes| {
-            votes
-                .iter()
-                .filter(|(_, v)| v.len() == 1 && v.contains_key(root))
-                .map(|(anchor, _)| *anchor)
-                .collect()
-        })
+        let mut signers: BTreeSet<Digest> = self
+            .votes
+            .get(&epoch)
+            .into_iter()
+            .flatten()
+            .filter(|(_, v)| v.len() == 1 && v.contains_key(root))
+            .map(|(anchor, _)| *anchor)
+            .collect();
+        if let Some(c) = self.certs.get(&epoch).filter(|c| c.root == *root) {
+            signers.extend(&c.signers);
+        }
+        signers.into_iter().collect()
     }
 
     /// Whether `envelope`, a record that checks, is a vote for `epoch`
@@ -469,7 +509,7 @@ impl Finality {
         let mut out: Vec<Vec<u8>> = self
             .certs
             .get(&epoch)
-            .map(|(_, records)| records.clone())
+            .map(|c| c.records.clone())
             .unwrap_or_default();
         for r in self
             .votes

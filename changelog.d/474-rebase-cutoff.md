@@ -25,3 +25,13 @@ count only what the root and state can need, so a document with many
 registrations no longer breaks catch-up (LP-31-R29, R37, R41). Catch-up
 in several batches back to the base, and the single-anchor stall of
 #479, are left for #480, which the threat model records.
+
+Anchors verify each registration as of the start of the epoch it names,
+so a document expiring meanwhile no longer splits state digests. On
+sealing an epoch an anchor drops the entries and registrations of it and
+earlier epochs that are not active (LP-31-R30), so a catch-up is sent one
+registration per document for epochs up to the base too. An anchor no
+longer signs an epoch it has already sealed. Anchors keep the certificate
+and signing record of their sealed base however old, and the signers of
+a certificate count for catch-up, so an anchor away past the vote window
+still catches up.

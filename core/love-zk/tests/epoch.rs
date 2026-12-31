@@ -397,10 +397,21 @@ fn a_certificate_stands_whatever_its_signers_sign_later() {
     assert_eq!(h.add(&old(5)[0], 30), Err(EpochError::Stale));
     assert!(h.certify(5, &old(5), 30));
     assert!(h.certify(7, &old(7), 30));
+    let mut sealed_at_5 = h.clone();
     h.forget_before(20);
     assert_eq!(h.final_root(5, 3), None);
     assert_eq!(h.final_root(7, 3), Some(root(1)));
     assert_eq!(h.epochs(), vec![7]);
+    // But the one of the sealed base is kept too, with its signers.
+    sealed_at_5.keep(Some(5));
+    sealed_at_5.forget_before(20);
+    assert_eq!(sealed_at_5.final_root(5, 3), Some(root(1)));
+    assert_eq!(sealed_at_5.epochs(), vec![5, 7]);
+    let ids: Vec<_> = keys[..3].iter().map(|k| node_id(&key(k))).collect();
+    let mut want = ids.clone();
+    want.sort_unstable();
+    assert_eq!(sealed_at_5.signers(5, &root(1)), want);
+    assert!(sealed_at_5.signers(5, &root(2)).is_empty());
 }
 
 #[test]

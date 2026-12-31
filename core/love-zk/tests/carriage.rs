@@ -172,7 +172,12 @@ fn anchor_with(
         signed,
         1,
         (
-            Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+            // Valid only when verified at the start of the epoch it names:
+            // anchors must all verify at that time, whenever they see it
+            // (LP-31-R9, R16).
+            Box::new(|r: &Registration, at| {
+                (r.reg.sys == 0 && at == r.epoch * E).then(|| entry_of(r))
+            }),
             Box::new(move |epoch, r| signs.then(|| fake_record(&me, epoch, r))),
             Box::new(|_| 3),
         ),
@@ -2679,17 +2684,16 @@ fn a_late_equivocation_does_not_split_anchors_on_the_base() {
     }
 }
 
-#[test]
-fn a_document_with_many_registrations_costs_a_catch_up_one() {
-    // spec: LP-31-R37, LP-31-R41
-    // One holder submits 17 registrations of one document for epoch 1,
-    // more than a catch-up takes for one document. B is cut off while the
-    // others make epoch 1 final; the signer it catches up from serves only
-    // the registration active in epoch 1, so B reaches the final root.
+/// One holder submits `count` registrations of one document for epoch 1.
+/// B is cut off until epoch `back`, while the others make every epoch
+/// before it final; the signer it catches up from sends one registration
+/// of that document, so B reaches the latest final root.
+#[cfg(test)]
+fn many_registrations_cost_one(count: u32, back: u64, seed: u64) {
     let (ids, _, mut anchors) = net(4);
-    let b = ids[1];
+    let away = ids[1];
     let first = reg(100, 1);
-    let many: Vec<Registration> = (0..=u32::try_from(MAX_CATCH_UP_PER_DOC).unwrap())
+    let many: Vec<Registration> = (0..count)
         .map(|i| {
             let mut r = reg(100 + i, 1);
             r.n_doc = first.n_doc;
@@ -2699,25 +2703,145 @@ fn a_document_with_many_registrations_costs_a_catch_up_one() {
     for r in &many {
         anchors.get_mut(&ids[0]).unwrap().handle(&submit(r), 0);
     }
-    let mut rng = Rng(73);
-    let away = move |x: &Digest, y: &Digest| *x == b || *y == b;
-    run(&mut anchors, 0..2 * E, &mut rng, &away);
-    let root = anchors[&ids[0]].final_root(1).unwrap();
+    let mut rng = Rng(seed);
+    let cut = move |x: &Digest, y: &Digest| *x == away || *y == away;
+    run(&mut anchors, 0..back * E, &mut rng, &cut);
+    let last = back - 1;
+    let root = anchors[&ids[0]].final_root(last).unwrap();
+    assert_eq!(root.base, last.checked_sub(1).filter(|b| *b > 0));
+    // Sealed, its signers keep the active one alone (LP-31-R30), and a
+    // fetch as of the latest signing sends just that.
     assert_eq!(
         anchors[&ids[0]].registrations(1).map(BTreeMap::len),
-        Some(many.len())
+        Some(1)
     );
-    assert_eq!(anchors[&b].final_root(1), None);
-    // A fetch as of the signing serves the active one alone.
+    assert_eq!(anchors[&away].final_root(1), None);
     let as_of = RegistryRequest {
-        as_of: Some(1),
+        as_of: Some(last),
         ..range(op::FETCH, 1, [0; 32], 0)
     };
-    let served = anchors.get_mut(&ids[0]).unwrap().handle(&as_of, 2 * E).0;
+    let served = anchors.get_mut(&ids[0]).unwrap().handle(&as_of, back * E).0;
     assert_eq!(served.and_then(|r| r.regs).map(|r| r.len()), Some(1));
-    run(&mut anchors, 2 * E..3 * E, &mut rng, &|_, _| false);
-    let caught = &anchors[&b];
-    assert_eq!(caught.final_root(1), Some(root));
-    assert_eq!(caught.registry().state(1), Ok(root.state));
+    run(&mut anchors, back * E..(back + 1) * E, &mut rng, &|_, _| {
+        false
+    });
+    let caught = &anchors[&away];
+    assert_eq!(caught.final_root(last), Some(root));
+    assert_eq!(caught.registry().state(last), Ok(root.state));
     assert_eq!(caught.registrations(1).map(BTreeMap::len), Some(1));
+}
+
+#[test]
+fn a_document_with_many_registrations_costs_a_catch_up_one() {
+    // spec: LP-31-R37, LP-31-R41
+    // More than a catch-up takes for one document, in an epoch after the
+    // base of the root caught up to: served as active.
+    many_registrations_cost_one(u32::try_from(MAX_CATCH_UP_PER_DOC).unwrap() + 1, 2, 73);
+}
+
+#[test]
+fn a_document_with_more_registrations_than_a_catch_up_costs_one() {
+    // spec: LP-31-R30, LP-31-R37, LP-31-R41
+    // More than a whole catch-up takes, in an epoch up to the base of the
+    // root caught up to: its signers pruned it when they sealed it.
+    many_registrations_cost_one(u32::try_from(MAX_CATCH_UP).unwrap() + 1, 3, 79);
+}
+
+#[test]
+fn an_anchor_that_reached_a_final_root_before_signing_does_not_sign_it() {
+    // spec: LP-31-R40, LP-31-R35
+    // A's clock is behind: the others' votes make epoch 1 final, with A's
+    // own root, before A's half-epoch mark. A seals it and, when its mark
+    // comes, signs nothing for it, rather than a root based on itself.
+    let (ids, _, mut anchors) = net(4);
+    let ann = anchors.get_mut(&ids[0]).unwrap();
+    let empty_root = {
+        let r = Registry::new(E).unwrap();
+        let tree = r.tree(1).unwrap();
+        Root {
+            root: tree.root(),
+            state: r.state(1).unwrap(),
+            count: 0,
+            trust: 3,
+            base: None,
+        }
+    };
+    let early = E + 1;
+    for id in &ids[1..] {
+        let vote = RegistryRequest {
+            vote: Some(Bytes(fake_record(id, 1, empty_root))),
+            ..empty(op::VOTE)
+        };
+        ann.handle(&vote, early);
+    }
+    assert_eq!(ann.final_root(1), Some(empty_root));
+    ann.poll(early);
+    assert_eq!(ann.registry().sealed(), Some(1));
+    let out = ann.poll(E + E / 2);
+    assert!(out.iter().all(|(_, q)| q.op != op::VOTE));
+    assert!(!ann.signed().contains_key(&1));
+    // The next epoch it signs, on base 1.
+    let out = ann.poll(2 * E + E / 2);
+    assert!(out.iter().any(|(_, q)| q.op == op::VOTE));
+    assert_eq!(ann.signed()[&2].base, Some(1));
+}
+
+#[test]
+fn an_anchor_away_past_the_vote_window_catches_up_from_an_old_certificate() {
+    // spec: LP-31-R28, LP-31-R37, LP-31-R41
+    // B is cut off and holds a registration of epoch 1 the others never
+    // see. A, C and D make epoch 1 final without it; then D fails and no
+    // root is final for more than the vote window. When B comes back, the
+    // votes of epoch 1 are long dropped, but A and C keep its certificate
+    // and what they held when they signed it: B takes the certificate,
+    // catches up from one of its signers, and A, B and C go on together.
+    let (ids, _, mut anchors) = net(4);
+    let (bob, dead) = (ids[1], ids[3]);
+    anchors
+        .get_mut(&bob)
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(83);
+    let cut = move |x: &Digest, y: &Digest| *x == bob || *y == bob;
+    run(&mut anchors, 0..2 * E, &mut rng, &cut);
+    let first = anchors[&ids[0]].final_root(1).unwrap();
+    assert_ne!(anchors[&bob].signed()[&1].state, first.state);
+    let both = move |x: &Digest, y: &Digest| cut(x, y) || *x == dead || *y == dead;
+    let back = carriage::CATCH_UP_EPOCHS + 4;
+    run(&mut anchors, 2 * E..back * E, &mut rng, &both);
+    assert!(anchors[&ids[0]].final_root(2).is_none());
+    let down = move |x: &Digest, y: &Digest| *x == dead || *y == dead;
+    run(&mut anchors, back * E..(back + 12) * E, &mut rng, &down);
+    let caught = &anchors[&bob];
+    assert_eq!(caught.final_root(1), Some(first));
+    assert_eq!(caught.registry().state(1), Ok(first.state));
+    let later = anchors[&ids[0]].final_root(back + 10).unwrap();
+    assert!(later.base.is_some());
+    for id in &ids[..3] {
+        assert_eq!(anchors[id].final_root(back + 10), Some(later));
+    }
+}
+
+#[test]
+fn a_registration_is_verified_as_of_the_start_of_its_epoch() {
+    // spec: LP-31-R16, LP-31-R9
+    // The test verifier takes a registration only as of the start of the
+    // epoch it names, as one whose document expires then would be. A holds
+    // it from a submit; the others, cut off from A until after that start,
+    // still take it from A before they sign, and it is in the final root.
+    let (ids, _, mut anchors) = net(4);
+    let ann = ids[0];
+    let r = reg(3, 1);
+    anchors.get_mut(&ann).unwrap().handle(&submit(&r), 0);
+    assert!(anchors[&ann].registry().holds(&entry_of(&r)));
+    let mut rng = Rng(89);
+    let cut = move |x: &Digest, y: &Digest| *x == ann || *y == ann;
+    run(&mut anchors, 0..E + 2, &mut rng, &cut);
+    run(&mut anchors, E + 2..2 * E, &mut rng, &|_, _| false);
+    let mut want = Registry::new(E).unwrap();
+    want.insert(entry_of(&r)).unwrap();
+    let root = want.tree(1).unwrap().root();
+    for a in anchors.values() {
+        assert_eq!(a.final_root(1).map(|f| f.root), Some(root));
+    }
 }
