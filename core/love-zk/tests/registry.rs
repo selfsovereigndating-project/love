@@ -485,13 +485,26 @@ fn a_final_epoch_drops_entries_that_can_never_become_active() {
         ],
     );
     let root = r.tree(5).unwrap().root();
-    assert_eq!(r.prune(5, &[9; 32]), Err(RegistryError::RootMismatch));
-    assert_eq!(r.prune(u64::MAX, &root), Err(RegistryError::EpochRange));
+    let state = r.state(5).unwrap();
+    assert_eq!(
+        r.prune(5, &[9; 32], &state),
+        Err(RegistryError::RootMismatch)
+    );
+    // The root alone is not enough: the state must match too (LP-31-R42).
+    assert_eq!(
+        r.prune(5, &root, &[9; 32]),
+        Err(RegistryError::RootMismatch)
+    );
+    assert_eq!(
+        r.prune(u64::MAX, &root, &state),
+        Err(RegistryError::EpochRange)
+    );
     let trees = [5, due - 1, due, due + 1].map(|e| r.tree(e).unwrap());
+    let states = [5, due - 1, due, due + 1].map(|e| r.state(e).unwrap());
     // The ignored entry of document 1 and the one blocked by the expired
     // entry of document 2 go, and so does the losing entry of document 3;
     // the expired active entry stays.
-    assert_eq!(r.prune(5, &root), Ok(3));
+    assert_eq!(r.prune(5, &root, &state), Ok(3));
     assert_eq!(r.len(), 4);
     assert_eq!(r.active(&d(3), 5), Some(edge[0]));
     assert_eq!(r.active(&d(2), 5), Some(expired));
@@ -499,7 +512,11 @@ fn a_final_epoch_drops_entries_that_can_never_become_active() {
         trees,
         [5, due - 1, due, due + 1].map(|e| r.tree(e).unwrap())
     );
-    assert_eq!(r.prune(5, &root), Ok(0));
+    assert_eq!(
+        states,
+        [5, due - 1, due, due + 1].map(|e| r.state(e).unwrap())
+    );
+    assert_eq!(r.prune(5, &root, &state), Ok(0));
     // Pruning seals the epoch, so a dropped entry cannot come back.
     assert_eq!(r.sealed(), Some(5));
     assert_eq!(r.merge(ignored, u64::MAX - 1), Err(RegistryError::Sealed));

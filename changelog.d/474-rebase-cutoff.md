@@ -3,3 +3,13 @@ Registry epochs build on the last final root (#474, LP-31-R40, R41): an anchor s
 Each `epoch-root` now names its `base`, the last final epoch its tree builds on, and votes must agree on it (LP-31-R26, R28, R40). Only the chain of bases back from the latest final root counts: an epoch that becomes final late, after a later root built past it, is superseded, catch-up follows the latest final root (rewinding past an epoch sealed off the chain), and `Anchor::canonical` tells whether an epoch is on the chain; proofs are served only for those. A registration is never moved to another epoch: those of dropped or superseded epochs stay in the epoch they name and count in the next final root, with their cooldown from that epoch, and one an epoch's final root lacks is dropped and submitted again. Fetched registrations must name the epoch fetched, and outside a catch-up an anchor takes only those of epochs after the latest final one on the chain, so an old registration replayed by another anchor is refused.
 
 Each `epoch-root` also carries `state`, the registry's state digest (LP-31-R42): an LtHash set hash, with 1024 16-bit lanes from BLAKE3, over every document's active entry, whether expired or revoked, with the epoch it names, its commitment, expiry and issuer, so it can be updated entry by entry (`love_zk::state::State`, `Registry::state`). Votes must agree on it, and catch-up (`Registry::catch_up`, `Registry::restore`) checks it with the root, leaving out the latest entries first so the earliest one that gives a leaf, from which the cooldown runs, is kept. A catch-up keeps a registration it takes again as it was, and an anchor keeps a record of each time a registration was dropped, so a fetch as of an earlier signing still finds it. `registry.root` vectors give `state_hex` too.
+
+Anchors reconcile every open epoch, however old, in turn by epoch, so a
+split longer than the 64-epoch vote window still heals. They also ask the
+roots of every ended open epoch and of a final chain's unknown base, so an
+anchor away for some epochs learns their final roots and builds on the
+same base as the others. A catch-up keeps a held registration whose entry
+stays, so the lower ID of an entry is kept. `Registry::prune` checks the
+state digest as well as the root. The threat model records that one
+anchor can stall finality by revealing a held-back registration just
+before signing (#479).

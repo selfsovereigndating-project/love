@@ -256,8 +256,9 @@ pub struct Anchor {
     /// For each epoch it signed, the step it had reached then, so that it
     /// can answer with what it held (LP-31-R41).
     snapshots: BTreeMap<u64, u64>,
-    /// Which older open epoch the next poll reconciles.
-    older: usize,
+    /// The older open epoch the last poll reconciled: the next poll
+    /// reconciles the one below it.
+    older: u64,
     catching: Option<Catch>,
     settled: BTreeSet<u64>,
     verify: Verify,
@@ -776,20 +777,29 @@ impl Anchor {
         gone.retain(|_, g| !g.is_empty());
         self.gone = gone;
         let mut out = Vec::new();
-        // The open epochs: those not final, signed here or not, whose
-        // registrations count in the next final root (LP-31-R29, R40). The
-        // latest every poll, the older ones in turn, so that a split
-        // longer than a few epochs still heals (LP-31-R34, R40).
-        let mut open: Vec<u64> = (floor..=started.saturating_add(1))
+        // The open epochs: every one after the latest final or settled
+        // one, signed here or not, however long ago, whose registrations
+        // count in the next final root (LP-31-R29, R40). The latest every
+        // poll, the older ones in turn, so that a split of any length
+        // still heals (LP-31-R34, R40).
+        let mut open: Vec<u64> = (self.first..=started.saturating_add(1))
             .rev()
             .take_while(|e| !self.settled.contains(e) && self.final_root(*e).is_none())
             .collect();
+        // The older ones by epoch, the next below the last reconciled and
+        // back to the latest after the earliest, so that each is reached
+        // however many there are and however fast they grow.
         let older = open.split_off(open.len().min(OPEN_EPOCHS));
-        if let Some(e) = older.get(self.older % older.len().max(1)) {
-            open.push(*e);
-            self.older = self.older.wrapping_add(1);
+        let next = older
+            .iter()
+            .copied()
+            .find(|e| *e < self.older)
+            .or_else(|| older.first().copied());
+        if let Some(e) = next {
+            open.push(e);
+            self.older = e;
         }
-        for epoch in open {
+        for &epoch in &open {
             for peer in self.next_peers(RECONCILE) {
                 out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
             }
@@ -803,14 +813,23 @@ impl Anchor {
         if due && !self.signed.contains_key(&started) {
             out.extend(self.sign_epoch(started));
         }
-        // The epochs signed here, and the last one that ended, signed here
-        // or not.
+        // The roots of the epochs signed here, of the last one that ended,
+        // of the ended open epochs reconciled now, and of the base the earliest
+        // known root of the latest chain names, if its root is not known:
+        // an epoch missed while away can be final (LP-31-R37, R40).
         let ended = started.checked_sub(1);
-        let asked: Vec<u64> = self
+        let missing = self
+            .latest_final()
+            .and_then(|k| self.chain(k).first().copied())
+            .and_then(|low| self.final_root(low))
+            .and_then(|r| r.base);
+        let asked: BTreeSet<u64> = self
             .signed
             .keys()
             .copied()
-            .chain(ended.filter(|e| !self.signed.contains_key(e)))
+            .chain(ended)
+            .chain(open.into_iter().filter(|e| *e < started))
+            .chain(missing)
             .filter(|e| *e >= floor && !self.settled.contains(e) && self.final_root(*e).is_none())
             .collect();
         for epoch in asked {
@@ -1120,20 +1139,14 @@ impl Anchor {
         };
         if done.is_ok() {
             // The registrations of those epochs become those taken. One
-            // held and taken again stays as it is, with the step it was
+            // held whose entry stays is kept as it is, with the step it was
             // stored at, so what each signing held is still told
-            // (LP-31-R41).
-            let taken: BTreeSet<(Entry, Digest)> = checked
-                .iter()
-                .map(|(r, e)| (*e, registration_id(r)))
-                .collect();
+            // (LP-31-R41); of it and one taken for the same entry, the one
+            // with the lower ID stays (LP-31-R32).
             let dropped: Vec<(Entry, Digest)> = self
                 .by_entry
                 .iter()
-                .filter(|(e, id)| {
-                    (from..=target).contains(&e.epoch)
-                        && !(taken.contains(&(**e, **id)) && self.registry.holds(e))
-                })
+                .filter(|(e, _)| (from..=target).contains(&e.epoch) && !self.registry.holds(e))
                 .map(|(e, id)| (*e, *id))
                 .collect();
             for (e, id) in dropped {

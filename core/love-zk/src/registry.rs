@@ -347,17 +347,24 @@ impl Registry {
         Ok(())
     }
 
-    /// Once `root` is final for `epoch` and this registry's own root,
+    /// Once `root` and `state` are final for `epoch` and this registry's
+    /// own (LP-31-R42),
     /// drops for each document nullifier the entries of `epoch` or earlier
     /// other than the one active in `epoch` (LP-31-R30), and seals
     /// `epoch` so that they cannot come back. Returns how many were
     /// dropped.
     ///
     /// # Errors
-    /// [`RegistryError::RootMismatch`] if `root` is not this registry's
-    /// root of `epoch`, and as [`Registry::tree`].
-    pub fn prune(&mut self, epoch: u64, root: &Digest) -> Result<usize, RegistryError> {
-        if self.tree(epoch)?.root() != *root {
+    /// [`RegistryError::RootMismatch`] if `root` and `state` are not this
+    /// registry's of `epoch`, and as [`Registry::tree`].
+    pub fn prune(
+        &mut self,
+        epoch: u64,
+        root: &Digest,
+        state: &Digest,
+    ) -> Result<usize, RegistryError> {
+        self.tree(epoch)?;
+        if !self.gives(epoch, root, state) {
             return Err(RegistryError::RootMismatch);
         }
         // A final epoch is sealed, so pruned entries cannot come back.

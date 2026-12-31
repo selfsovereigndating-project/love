@@ -1752,16 +1752,15 @@ fn an_entry_taken_after_signing_is_dropped_when_the_signed_root_is_final() {
     assert_eq!(a.registry().active(&reg(2, 1).n_doc, 2), None);
 }
 
-#[test]
-fn a_split_longer_than_the_open_window_heals() {
-    // spec: LP-31-R34, LP-31-R40
-    // Split for more epochs than OPEN_EPOCHS: every open epoch is
-    // reconciled again in turn once it heals, and a root becomes final.
+/// Splits four anchors in two halves for `long` epochs, each half taking
+/// registrations of its own, then heals them for `after` epochs: no epoch
+/// of the split is final, and the last one is, holding every registration.
+#[cfg(test)]
+fn split_heals(long: u64, after: u64, seed: u64) {
     let (ids, _, mut anchors) = net(4);
     let half = |d: &Digest| ids[..2].contains(d);
     let split = move |a: &Digest, b: &Digest| half(a) != half(b);
-    let long = carriage::OPEN_EPOCHS as u64 + 3;
-    let mut rng = Rng(13);
+    let mut rng = Rng(seed);
     let mut regs = Vec::new();
     for k in 0..long {
         for (i, side) in [(0, ids[0]), (1, ids[2])] {
@@ -1771,7 +1770,7 @@ fn a_split_longer_than_the_open_window_heals() {
         }
         run(&mut anchors, k * E..(k + 1) * E, &mut rng, &split);
     }
-    let end = (long + 3) * E;
+    let end = (long + after) * E;
     run(&mut anchors, long * E..end, &mut rng, &|_, _| false);
     let last = end / E - 1;
     let mut want = Registry::new(E).unwrap();
@@ -1783,6 +1782,23 @@ fn a_split_longer_than_the_open_window_heals() {
         assert!((1..long).all(|k| a.final_root(k).is_none()));
         assert_eq!(a.final_root(last).map(|r| r.root), Some(root));
     }
+}
+
+#[test]
+fn a_split_longer_than_the_open_window_heals() {
+    // spec: LP-31-R34, LP-31-R40
+    // Split for more epochs than OPEN_EPOCHS: every open epoch is
+    // reconciled again in turn once it heals, and a root becomes final.
+    split_heals(carriage::OPEN_EPOCHS as u64 + 3, 3, 13);
+}
+
+#[test]
+fn a_split_longer_than_the_vote_window_heals() {
+    // spec: LP-31-R34, LP-31-R40
+    // Split for more epochs than CATCH_UP_EPOCHS, whose votes are long
+    // forgotten: their registrations still count, so they are still
+    // reconciled in turn, and a root becomes final once it heals.
+    split_heals(carriage::CATCH_UP_EPOCHS + 3, 8, 59);
 }
 
 #[test]
@@ -2441,4 +2457,141 @@ fn a_registration_dropped_twice_is_told_as_of_each_signing() {
     assert_eq!(as_of(b, 1), vec![x.clone()]);
     assert!(as_of(b, 2).is_empty());
     assert_eq!(as_of(b, 3), vec![x]);
+}
+
+#[test]
+fn an_anchor_back_after_missing_two_final_epochs_learns_their_roots() {
+    // spec: LP-31-R37, LP-31-R40
+    // A is off while B, C and D make epochs 1 and 2 final; D fails as
+    // epoch 3 is signed, so epoch 3 is not final. A comes back during
+    // epoch 4, having signed nothing: it asks the roots of the open epochs,
+    // learns those of epochs 1 and 2, catches up, and signs epoch 4 on base
+    // 2 like B and C, so three of four make it final while D is down.
+    let (ids, _, mut anchors) = net(4);
+    let (a, d) = (ids[0], ids[3]);
+    // A neither polls nor hears anything while away.
+    let mut away = BTreeMap::new();
+    away.insert(a, anchors.remove(&a).unwrap());
+    anchors
+        .get_mut(&ids[1])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(61);
+    let to_a = move |_: &Digest, y: &Digest| *y == a;
+    run(&mut anchors, 0..3 * E, &mut rng, &to_a);
+    assert!(anchors[&ids[1]].final_root(2).is_some());
+    let down = move |x: &Digest, y: &Digest| *x == d || *y == d;
+    let gone = move |x: &Digest, y: &Digest| down(x, y) || *y == a;
+    run(&mut anchors, 3 * E..4 * E, &mut rng, &gone);
+    assert!(anchors[&ids[1]].final_root(3).is_none());
+    anchors.append(&mut away);
+    let end = 5 * E;
+    run(&mut anchors, 4 * E..end, &mut rng, &down);
+    let x = &anchors[&a];
+    assert!(x.final_root(1).is_some() && x.final_root(2).is_some());
+    assert_eq!(x.signed()[&4].base, Some(2));
+    let root = anchors[&ids[1]].final_root(4).unwrap();
+    assert_eq!(root.base, Some(2));
+    assert_eq!(x.final_root(4), Some(root));
+}
+
+#[test]
+fn a_registration_revealed_just_before_signing_delays_one_epoch() {
+    // spec: LP-31-R35, LP-31-R40
+    // X holds a registration of epoch 2 back from everyone and reveals it
+    // to Y alone just before they sign: X and Y sign one root, Z and W
+    // another, so epoch 2 misses finality. The registration still counts
+    // in the next final root, which every anchor reaches.
+    let (ids, _, mut anchors) = net(4);
+    let (x, y) = (ids[0], ids[1]);
+    let mut rng = Rng(67);
+    run(&mut anchors, 0..E, &mut rng, &|_, _| false);
+    let r = reg(7, 2);
+    anchors.get_mut(&x).unwrap().handle(&submit(&r), E);
+    let held = move |a: &Digest, b: &Digest| *a == x || *b == x;
+    run(&mut anchors, E..2 * E + E / 2 - 1, &mut rng, &held);
+    let pair = move |d: &Digest| *d == x || *d == y;
+    let apart = move |a: &Digest, b: &Digest| pair(a) != pair(b);
+    run(
+        &mut anchors,
+        2 * E + E / 2 - 1..2 * E + E / 2,
+        &mut rng,
+        &apart,
+    );
+    run(&mut anchors, 2 * E + E / 2..5 * E, &mut rng, &|_, _| false);
+    let signed: Vec<Digest> = anchors.values().map(|a| a.signed()[&2].root).collect();
+    assert_eq!(signed[0], signed[1]);
+    assert_eq!(signed[2], signed[3]);
+    assert_ne!(signed[0], signed[2]);
+    let mut want = Registry::new(E).unwrap();
+    want.insert(entry_of(&r)).unwrap();
+    let root = want.tree(3).unwrap().root();
+    for a in anchors.values() {
+        assert!(a.final_root(1).is_some() && a.final_root(2).is_none());
+        assert_eq!(a.final_root(3).map(|f| f.root), Some(root));
+    }
+}
+
+#[test]
+fn a_catch_up_keeps_the_held_registration_with_the_lower_id() {
+    // spec: LP-31-R32, LP-31-R37
+    // B holds `low` when it signs epoch 1; the final root also has
+    // `other`, which B lacks. The signer's catch-up page has `other` and
+    // `high`, a registration of the same entry as `low` with a higher ID:
+    // B keeps `low`, takes `other`, and drops neither.
+    let (ids, _, mut anchors) = net(4);
+    let b = anchors.get_mut(&ids[1]).unwrap();
+    let low = reg(5, 1);
+    let high = (1..1000)
+        .map(|seq| {
+            let mut t = low.clone();
+            t.hdr.seq = seq;
+            t
+        })
+        .find(|t| registration_id(t) > registration_id(&low))
+        .unwrap();
+    let other = reg(6, 1);
+    b.handle(&submit(&low), 0);
+    b.poll(E + E / 2);
+    let mut r = Registry::new(E).unwrap();
+    r.insert(entry_of(&low)).unwrap();
+    r.insert(entry_of(&other)).unwrap();
+    let tree = r.tree(1).unwrap();
+    let root = Root {
+        root: tree.root(),
+        state: r.state(1).unwrap(),
+        count: tree.len() as u64,
+        trust: 3,
+        base: None,
+    };
+    let t = E + E / 2 + 1;
+    for id in [ids[0], ids[2], ids[3]] {
+        let vote = RegistryRequest {
+            vote: Some(Bytes(fake_record(&id, 1, root))),
+            ..empty(op::VOTE)
+        };
+        b.handle(&vote, t);
+    }
+    let fetches: Vec<Outgoing> = b
+        .poll(t)
+        .into_iter()
+        .filter(|(_, q)| q.op == op::FETCH)
+        .collect();
+    assert!(!fetches.is_empty());
+    for (peer, q) in fetches {
+        let mut regs = vec![high.clone(), other.clone()];
+        regs.sort_by_key(registration_id);
+        let page = RegistryResponse {
+            regs: Some(regs),
+            more: Some(false),
+            ..ok()
+        };
+        let _ = b.answer(peer, &q, &page, t);
+    }
+    assert_eq!(b.registry().state(1), Ok(root.state));
+    let held = b.registrations(1).unwrap();
+    assert!(held.contains_key(&registration_id(&low)));
+    assert!(held.contains_key(&registration_id(&other)));
+    assert!(!held.contains_key(&registration_id(&high)));
+    assert_eq!(b.kept_dropped(), 0);
 }
