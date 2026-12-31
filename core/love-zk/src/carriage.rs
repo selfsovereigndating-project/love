@@ -821,7 +821,9 @@ impl Anchor {
         };
         self.signed.insert(epoch, root);
         // What it held, for a catch-up of another anchor and its own
-        // (LP-31-R37, R41).
+        // (LP-31-R37, R41). A step of its own, as each drop takes: a
+        // record never shares a step with a drop.
+        self.step = self.step.wrapping_add(1);
         self.snapshots.insert(epoch, self.step);
         let _ = self.finality.add(&env, epoch);
         let vote = RegistryRequest {
@@ -1118,8 +1120,8 @@ impl Anchor {
                     self.keep(reg, e);
                 }
             }
-            // One settled off the chain is no longer.
-            self.settled.retain(|s| *s < from);
+            // One settled off the chain is among these, all of them
+            // settled again: it never goes past the latest final epoch.
             self.settled.extend(epochs);
         }
         done.is_ok()

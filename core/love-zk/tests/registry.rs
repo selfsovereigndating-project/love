@@ -792,4 +792,8 @@ fn restoring_own_entries_has_no_batch_limit() {
     assert_eq!(r.active(&d(4), 11), Some(next));
     assert_eq!(r.sealed(), Some(10));
     assert_eq!(r.restore(&[], 9, 9, &root), Err(RegistryError::Sealed));
+    // Restoring the sealed epoch itself again is allowed (LP-31-R40).
+    let tree = r.tree(10).unwrap().root();
+    assert_eq!(r.restore(&many, 10, 10, &tree).map(|c| c.len()), Ok(0));
+    assert_eq!(r.sealed(), Some(10));
 }

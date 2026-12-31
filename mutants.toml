@@ -43,6 +43,11 @@ exclude_re = [
   # (Anchor::as_of keeps only those dropped after the record), so keeping
   # it one poll longer changes nothing but memory.
   "replace < with <= in Anchor::poll",
+  # Equivalent: signing records and drops each take a step of their own
+  # (Anchor::drop_reg, Anchor::sign_epoch), so no record is ever at the
+  # step of a drop and `at < removed` equals `at <= removed`.
+  "replace < with <= in Anchor::seen",
+  "replace < with <= in Anchor::as_of",
   # Equivalent: time moves on after an anchor is marked down, so the
   # time a request is sent never equals the end of its down window.
   "replace < with <= in Carrier<'a, C>::send",

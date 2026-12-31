@@ -1680,6 +1680,7 @@ fn a_fetch_as_of_serves_what_was_held_at_signing() {
     let late = (carriage::CATCH_UP_EPOCHS + 3) * E;
     a.poll(late);
     assert_eq!(held(a, &as_of(1, 1)), (status::REFUSED, 0));
+    assert_eq!(a.kept_dropped(), 0);
     // A fetched registration of an epoch too far ahead is not taken.
     let ahead = RegistryResponse {
         regs: Some(vec![reg(3, 9)]),
@@ -1965,10 +1966,23 @@ fn a_catch_up_starts_after_the_latest_settled_epoch_on_the_chain() {
     let mut rng = Rng(29);
     run(&mut anchors, 0..E + E / 2 + 3, &mut rng, &|_, _| false);
     assert!(anchors[&d].canonical(1));
-    anchors
-        .get_mut(&ids[0])
-        .unwrap()
-        .handle(&submit(&reg(2, 2)), E + E / 2 + 3);
+    // Carried into epoch 2: a registration naming epoch 1, which the
+    // others take as theirs in epoch 2, and the catch-up places there too.
+    let carried = RegistryResponse {
+        regs: Some(vec![reg(2, 1)]),
+        more: Some(false),
+        ..ok()
+    };
+    for id in &ids[..3] {
+        let a = anchors.get_mut(id).unwrap();
+        a.answer(
+            ids[3],
+            &range(op::FETCH, 2, [0; 32], 0),
+            &carried,
+            E + E / 2 + 3,
+        );
+        assert_eq!(a.registrations(2).map(BTreeMap::len), Some(1));
+    }
     let cut = move |a: &Digest, b: &Digest| *a == d || *b == d;
     run(&mut anchors, E + E / 2 + 3..3 * E, &mut rng, &cut);
     let now = 3 * E;
@@ -2058,4 +2072,36 @@ fn a_fetch_as_of_an_earlier_signing_leaves_out_what_came_after() {
     let regs = |a: &mut Anchor, q| a.handle(&q, t).0.unwrap().regs.unwrap();
     assert_eq!(regs(a, as_of(3)), vec![x]);
     assert!(regs(a, as_of(2)).is_empty());
+}
+
+#[test]
+fn a_signer_of_the_final_root_restores_it_without_fetching() {
+    // spec: LP-31-R37
+    // It signed the root that becomes final, then took a late
+    // registration: what it held when it signed makes the root.
+    let (ids, _, mut anchors) = net(4);
+    let d = ids[0];
+    anchors.get_mut(&d).unwrap().handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(37);
+    let cut = move |x: &Digest, y: &Digest| *x == d || *y == d;
+    run(&mut anchors, 0..E + E / 2, &mut rng, &|_, _| false);
+    let page = RegistryResponse {
+        regs: Some(vec![reg(2, 1)]),
+        more: Some(false),
+        ..ok()
+    };
+    let t = E + E / 2;
+    let a = anchors.get_mut(&d).unwrap();
+    a.poll(t);
+    a.answer(ids[1], &range(op::FETCH, 1, [0; 32], 0), &page, t);
+    run(&mut anchors, t..t + 4, &mut rng, &cut);
+    let now = t + 4;
+    bring_votes_of(&mut anchors, &ids[1..], d, now, &[1]);
+    let a = anchors.get_mut(&d).unwrap();
+    let out = a.poll(now);
+    assert!(out.iter().all(|(_, q)| q.op != op::FETCH));
+    let root = a.final_root(1).unwrap().root;
+    assert_eq!(a.signed()[&1].root, root);
+    assert_eq!(a.registry().tree(1).unwrap().root(), root);
+    assert_eq!(a.registrations(2).map(BTreeMap::len), Some(1));
 }
