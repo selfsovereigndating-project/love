@@ -223,9 +223,9 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     f.add(&vote(&keys[0], 9, root(1)), u64::MAX).unwrap();
     f.add(&vote(&keys[1], 9, root(1)), u64::MAX).unwrap();
     assert_eq!(f.final_root(9, 3), None);
-    // An anchor that signs two roots counts for neither.
-    f.add(&vote(&keys[2], 9, root(1)), u64::MAX).unwrap();
+    // An anchor that signs two roots counts for neither in a new quorum.
     f.add(&vote(&keys[2], 9, root(2)), u64::MAX).unwrap();
+    f.add(&vote(&keys[2], 9, root(1)), u64::MAX).unwrap();
     assert_eq!(f.final_root(9, 3), None);
     f.add(&vote(&keys[3], 9, root(1)), u64::MAX).unwrap();
     assert_eq!(f.final_root(9, 3), Some(root(1)));
@@ -328,8 +328,79 @@ fn votes_count_once_per_anchor_and_equivocators_not_at_all() {
     assert_eq!(f.add(&vote(&keys[3], 12, root(5)), u64::MAX), Ok(12));
     assert_eq!(f.held(), 5);
     assert_eq!(EpochError::Stale.to_string(), "stale-epoch");
-    assert_eq!(f.final_root(9, 3), None);
+    // The latest certificate before the floor is kept: it may be a base.
+    assert_eq!(f.final_root(9, 3), Some(root(1)));
     assert_eq!(f.final_root(12, 3), Some(root(5)));
+    assert_eq!(f.epochs(), vec![9, 12, 15]);
+}
+
+#[test]
+fn a_certificate_stands_whatever_its_signers_sign_later() {
+    // spec: LP-31-R28, LP-31-R36
+    let keys = (1..=4).map(anchor).collect::<Vec<_>>();
+    let mut f = Finality::new(set(&keys), NET);
+    let records: Vec<Vec<u8>> = keys[..3].iter().map(|k| vote(k, 9, root(1))).collect();
+    for r in &records {
+        f.add(r, u64::MAX).unwrap();
+    }
+    assert_eq!(f.final_root(9, 3), Some(root(1)));
+    // One of its signers equivocates afterwards: the root stays final, and
+    // the certificate's records come first among those served.
+    let other = vote(&keys[2], 9, root(2));
+    f.add(&other, u64::MAX).unwrap();
+    assert_eq!(f.final_root(9, 3), Some(root(1)));
+    let sorted = |mut v: Vec<Vec<u8>>| {
+        v.sort();
+        v
+    };
+    assert_eq!(sorted(f.quorum(9, 3).unwrap().1), sorted(records.clone()));
+    assert_eq!(sorted(f.records(9)[..3].to_vec()), sorted(records.clone()));
+    assert_eq!(f.records(9).len(), 4);
+    // Another anchor that saw the equivocation first forms no new quorum,
+    // but takes the certificate when it is sent whole.
+    let mut g = Finality::new(set(&keys), NET);
+    for r in [&records[0], &records[1], &other, &records[2]] {
+        g.add(r, u64::MAX).unwrap();
+    }
+    assert_eq!(g.final_root(9, 3), None);
+    // Too few, of another epoch, of two roots, one anchor twice, or for an
+    // epoch not started: no certificate.
+    let twice = vote(&keys[0], 9, root(1));
+    for (epoch, sent, started) in [
+        (9, vec![records[0].clone(), records[1].clone()], 9),
+        (8, records.clone(), 9),
+        (
+            9,
+            vec![records[0].clone(), records[1].clone(), other.clone()],
+            9,
+        ),
+        (9, vec![records[0].clone(), twice, records[1].clone()], 9),
+        (9, records.clone(), 8),
+        (9, vec![b"junk".to_vec(), records[0].clone()], 9),
+    ] {
+        assert!(!g.certify(epoch, &sent, started));
+    }
+    assert_eq!(g.final_root(9, 3), None);
+    assert!(g.certify(9, &f.records(9), 9));
+    assert_eq!(g.quorum(9, 3), f.quorum(9, 3));
+    assert!(g.certify(9, &[], 9));
+    // A certificate is taken for an epoch before the floor too, and the
+    // latest of those is kept, the others dropped.
+    let mut h = Finality::new(set(&keys), NET);
+    h.forget_before(20);
+    let old = |e| {
+        keys[..3]
+            .iter()
+            .map(|k| vote(k, e, root(1)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(h.add(&old(5)[0], 30), Err(EpochError::Stale));
+    assert!(h.certify(5, &old(5), 30));
+    assert!(h.certify(7, &old(7), 30));
+    h.forget_before(20);
+    assert_eq!(h.final_root(5, 3), None);
+    assert_eq!(h.final_root(7, 3), Some(root(1)));
+    assert_eq!(h.epochs(), vec![7]);
 }
 
 #[test]

@@ -256,6 +256,10 @@ pub struct Anchor {
     /// For each epoch it signed, the step it had reached then, so that it
     /// can answer with what it held (LP-31-R41).
     snapshots: BTreeMap<u64, u64>,
+    /// For each epoch it signed, the IDs of the registrations it held of
+    /// open epochs whose entries were active in that epoch: all a catch-up
+    /// to it needs (LP-31-R41).
+    actives: BTreeMap<u64, BTreeSet<Digest>>,
     /// The older open epoch the last poll reconciled: the next poll
     /// reconciles the one below it.
     older: u64,
@@ -309,6 +313,7 @@ impl Anchor {
             added: BTreeMap::new(),
             gone: BTreeMap::new(),
             snapshots: BTreeMap::new(),
+            actives: BTreeMap::new(),
             older: 0,
             catching: None,
             settled: BTreeSet::new(),
@@ -627,7 +632,15 @@ impl Anchor {
         let held: BTreeMap<&Digest, &Registration> = match req.as_of {
             None => self.regs.get(&epoch).into_iter().flatten().collect(),
             Some(as_of) => match self.as_of(as_of, epoch) {
-                Some(held) => held,
+                // Of an open epoch then, only those whose entries were
+                // active, all the final root and state can need: a document
+                // with many registrations costs a catch-up one (LP-31-R41).
+                Some(mut held) => {
+                    if self.signed[&as_of].base.is_none_or(|b| epoch > b) {
+                        held.retain(|id, _| self.actives[&as_of].contains(*id));
+                    }
+                    held
+                }
                 None => return Self::status(status::REFUSED),
             },
         };
@@ -766,6 +779,7 @@ impl Anchor {
         let floor = started.saturating_sub(CATCH_UP_EPOCHS).max(self.first);
         self.finality.forget_before(floor);
         self.snapshots = self.snapshots.split_off(&floor);
+        self.actives = self.actives.split_off(&floor);
         // Dropped registrations no signing record kept can see.
         let mut gone = core::mem::take(&mut self.gone);
         for held in gone.values_mut() {
@@ -823,14 +837,19 @@ impl Anchor {
             .and_then(|k| self.chain(k).first().copied())
             .and_then(|low| self.final_root(low))
             .and_then(|r| r.base);
+        // Those before the vote window too, but for the epochs signed here:
+        // a certificate is taken whatever its age (LP-31-R28, R36).
         let asked: BTreeSet<u64> = self
             .signed
             .keys()
             .copied()
+            .filter(|e| *e >= floor)
             .chain(ended)
             .chain(open.into_iter().filter(|e| *e < started))
             .chain(missing)
-            .filter(|e| *e >= floor && !self.settled.contains(e) && self.final_root(*e).is_none())
+            .filter(|e| {
+                *e >= self.first && !self.settled.contains(e) && self.final_root(*e).is_none()
+            })
             .collect();
         for epoch in asked {
             for peer in self.next_peers(1) {
@@ -869,6 +888,14 @@ impl Anchor {
         // record never shares a step with a drop.
         self.step = self.step.wrapping_add(1);
         self.snapshots.insert(epoch, self.step);
+        let active = self
+            .by_entry
+            .iter()
+            .filter(|(e, _)| root.base.is_none_or(|b| e.epoch > b))
+            .filter(|(e, _)| self.registry.active(&e.n_doc, epoch) == Some(**e))
+            .map(|(_, id)| *id)
+            .collect();
+        self.actives.insert(epoch, active);
         let _ = self.finality.add(&env, epoch);
         let vote = RegistryRequest {
             vote: Some(Bytes(env)),
@@ -1006,9 +1033,14 @@ impl Anchor {
             op::FETCH => self.fetched(peer, req, resp, now),
             op::ROOTS => {
                 let started = self.started(now);
-                for v in resp.votes.iter().flatten() {
-                    let _ = self.finality.add(&v.0, started);
+                let records: Vec<Vec<u8>> =
+                    resp.votes.iter().flatten().map(|v| v.0.clone()).collect();
+                for r in &records {
+                    let _ = self.finality.add(r, started);
                 }
+                // Records sent together can be a certificate: it stands
+                // even if one of its signers equivocated (LP-31-R28).
+                self.finality.certify(epoch, &records, started);
                 Vec::new()
             }
             _ => Vec::new(),

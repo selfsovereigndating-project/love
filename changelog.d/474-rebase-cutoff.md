@@ -13,3 +13,15 @@ stays, so the lower ID of an entry is kept. `Registry::prune` checks the
 state digest as well as the root. The threat model records that one
 anchor can stall finality by revealing a held-back registration just
 before signing (#479).
+
+A quorum of matching epoch-root records is now a certificate: once an
+anchor has seen one, or receives one whole in a roots answer, the root
+stays final even if a signer later signs another root. Anchors serve the
+certificate first and keep the one of their sealed base beyond the vote
+window, so one equivocating anchor can no longer leave honest anchors
+sealed on different bases (LP-31-R28, R36). A catch-up signer serves only
+the registrations active in the final epoch, and the catch-up limits
+count only what the root and state can need, so a document with many
+registrations no longer breaks catch-up (LP-31-R29, R37, R41). Catch-up
+in several batches back to the base, and the single-anchor stall of
+#479, are left for #480, which the threat model records.

@@ -434,22 +434,32 @@ fn catch_up_batches_are_bounded() {
             .err(),
         Some(RegistryError::RootMismatch)
     );
+    // Seventeen entries of one document in one epoch: only the first can
+    // be active, so the limits do not count the others (LP-31-R37).
     let crowded = (0..=MAX_CATCH_UP_PER_DOC)
-        .map(|i| entry(9, u8::try_from(i).unwrap(), 10))
+        .map(|i| entry(8, u8::try_from(i).unwrap(), 10))
         .collect::<Vec<_>>();
+    let all = registry(15, &crowded);
+    let (root, state) = (all.tree(10).unwrap().root(), all.state(10).unwrap());
+    let mut copy = fresh.clone();
+    assert_eq!(copy.catch_up(&crowded, 10, 10, &root, &state), Ok(1));
+    assert_eq!(copy.active(&d(8), 10), all.active(&d(8), 10));
+    assert_eq!(copy.len(), 1);
+    // Seventeen a cooldown apart are each active in turn: too many.
+    let apart = COOLDOWN.div_ceil(15);
+    let walk = (0..=MAX_CATCH_UP_PER_DOC as u64)
+        .map(|i| entry(9, u8::try_from(i).unwrap(), 10 + i * apart))
+        .collect::<Vec<_>>();
+    let end = 10 + MAX_CATCH_UP_PER_DOC as u64 * apart;
     assert_eq!(
-        fresh.catch_up(&crowded, 10, 10, &twin_root, &twin_state),
+        fresh.catch_up(&walk, 10, end, &twin_root, &twin_state),
         Err(RegistryError::Batch)
     );
     assert_eq!(
-        fresh.catch_up(
-            &crowded[..MAX_CATCH_UP_PER_DOC],
-            10,
-            10,
-            &twin_root,
-            &twin_state
-        ),
-        Err(RegistryError::RootMismatch)
+        fresh
+            .catch_up(&walk[1..], 10, end, &twin_root, &twin_state)
+            .err(),
+        Some(RegistryError::RootMismatch)
     );
     assert_eq!(RegistryError::Batch.to_string(), "batch-size");
     fresh.seal(3);

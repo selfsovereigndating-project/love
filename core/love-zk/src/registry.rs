@@ -231,9 +231,10 @@ impl Registry {
     ///
     /// # Errors
     /// [`RegistryError::WrongEpoch`] if an entry names an epoch outside
-    /// `from` to `epoch`; [`RegistryError::Batch`] for more than
-    /// [`MAX_CATCH_UP`] entries, or more than [`MAX_CATCH_UP_PER_DOC`] for
-    /// one document; [`RegistryError::Sealed`] if `epoch` is before the
+    /// `from` to `epoch`; [`RegistryError::Batch`] if the final root and
+    /// state need more than [`MAX_CATCH_UP`] of the entries, or more than
+    /// [`MAX_CATCH_UP_PER_DOC`] of one document's are on its walk to the
+    /// active entry, however many were sent; [`RegistryError::Sealed`] if `epoch` is before the
     /// latest sealed epoch; [`RegistryError::RootMismatch`] if the entries
     /// do not give `root` and `state`; and as [`Registry::start`].
     pub fn catch_up(
@@ -253,9 +254,6 @@ impl Registry {
                 .or_default()
                 .insert((e.epoch, e.c, e.exp, e.issuer));
         }
-        if entries.len() > MAX_CATCH_UP || docs.values().any(|d| d.len() > MAX_CATCH_UP_PER_DOC) {
-            return Err(RegistryError::Batch);
-        }
         if self.sealed.is_some_and(|s| epoch < s) {
             return Err(RegistryError::Sealed);
         }
@@ -266,8 +264,20 @@ impl Registry {
         }
         let mut next = base.clone();
         let mut added = 0;
+        let mut taken = 0;
         for (n_doc, mut kept) in docs {
             let own = base.entries.get(&n_doc).cloned().unwrap_or_default();
+            // An entry off the walk to the active one never changes it:
+            // leave those out first, so that the search below stays small.
+            let mut all = own.clone();
+            all.extend(&kept);
+            let walked = walk_of(base.epoch_len, &all, epoch);
+            kept.retain(|v| walked.contains(v));
+            // The limits apply to what the final root and state can need,
+            // not to what was sent (LP-31-R37).
+            if kept.len() > MAX_CATCH_UP_PER_DOC {
+                return Err(RegistryError::Batch);
+            }
             // What the final root and state hold of the document: its leaf
             // and its active entry, expired, revoked or not (LP-31-R42).
             let held = |sent: &BTreeSet<Version>| {
@@ -287,6 +297,10 @@ impl Registry {
                 held(&without) == held(&kept)
             }) {
                 kept.remove(&v);
+            }
+            taken += kept.len();
+            if taken > MAX_CATCH_UP {
+                return Err(RegistryError::Batch);
             }
             added += kept
                 .iter()
@@ -509,6 +523,21 @@ impl Registry {
 /// seconds, in `epoch`: the first in order, replaced by each later one
 /// whose epoch starts at least [`COOLDOWN`] after the epoch of the one it
 /// replaces.
+/// The versions [`active_version`] passes through up to `epoch`, each
+/// active in turn.
+fn walk_of(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> BTreeSet<Version> {
+    let mut walked = BTreeSet::new();
+    let mut active: Option<&Version> = None;
+    for v in versions.iter().take_while(|v| v.0 <= epoch) {
+        // As in `active_version`.
+        if active.is_none_or(|a| (v.0 - a.0) * epoch_len >= COOLDOWN) {
+            active = Some(v);
+            walked.insert(*v);
+        }
+    }
+    walked
+}
+
 fn active_version(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> Option<&Version> {
     versions
         .iter()

@@ -241,6 +241,18 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
         // Records that do not check are ignored (LP-31-R28).
         let _ = f.add(&bytes(r)?, started);
     }
+    // Records sent together, as in a roots answer (LP-31-R28, R36).
+    if let Some(certs) = input.get("certificates") {
+        for cert in certs.as_array().ok_or_else(invalid)? {
+            let records = cert
+                .as_array()
+                .ok_or_else(invalid)?
+                .iter()
+                .map(bytes)
+                .collect::<Result<Vec<_>, _>>()?;
+            f.certify(epoch, &records, started);
+        }
+    }
     let out = f
         .final_root(epoch, uint(input, "trust")?)
         .map_or(Value::Null, |r| {

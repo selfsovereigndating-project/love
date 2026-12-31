@@ -649,6 +649,54 @@ fn finality_vectors() -> Vec<Value> {
             let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "trust": trust, "roots": roots});
             vector(id, description, R28, "epoch.final", &input)
         })
+        .chain(certificate_vectors(&keys))
+        .collect()
+}
+
+/// A certificate case: id, description, votes and records sent together.
+#[cfg(test)]
+type Certificate = (&'static str, &'static str, Vec<String>, Vec<Vec<String>>);
+
+/// Certificates received whole after an equivocation (LP-31-R28, R36):
+/// id, description, the votes taken one at a time, and the records sent
+/// together, for four anchors and epoch 9.
+#[cfg(test)]
+fn certificate_vectors(keys: &[Anchor]) -> Vec<Value> {
+    let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
+    let seen = vec![by(0, 1), by(1, 1), by(2, 2)];
+    let cases: Vec<Certificate> = vec![
+        (
+            "final-certificate",
+            "A certificate sent whole is final though one of its signers was seen signing another root",
+            seen.clone(),
+            vec![vec![by(0, 1), by(1, 1), by(2, 1)]],
+        ),
+        (
+            "final-certificate-short",
+            "Two records sent together are no certificate of four anchors",
+            seen.clone(),
+            vec![vec![by(0, 1), by(1, 1)]],
+        ),
+        (
+            "final-certificate-mixed",
+            "Records of two roots sent together make no certificate for either",
+            seen,
+            vec![vec![by(0, 1), by(1, 1), by(2, 2)]],
+        ),
+        (
+            "final-certificate-twice",
+            "One anchor twice in a certificate counts once",
+            vec![],
+            vec![vec![by(0, 1), by(0, 1), by(1, 1)]],
+        ),
+    ];
+    let set: Vec<String> = keys[..4].iter().map(anchor_hex).collect();
+    cases
+        .into_iter()
+        .map(|(id, description, roots, certificates)| {
+            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set, "epoch": 9, "started": 9, "trust": 3, "roots": roots, "certificates": certificates});
+            vector(id, description, R28, "epoch.final", &input)
+        })
         .collect()
 }
 
@@ -708,7 +756,13 @@ fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Ve
         ),
         (
             "final-equivocation",
-            "An anchor that signs two roots counts for neither",
+            "An anchor seen signing two roots before a quorum counts for neither",
+            4,
+            vec![by(0, 1), by(1, 1), by(2, 2), by(2, 1)],
+        ),
+        (
+            "final-equivocation-late",
+            "A quorum stands after one of its signers signs another root",
             4,
             vec![by(0, 1), by(1, 1), by(2, 1), by(2, 2)],
         ),
@@ -997,6 +1051,9 @@ fn malformed_finality_inputs_are_invalid() {
         ("roots", json!([4])),
         ("roots", json!(["zz"])),
         ("net_hex", json!("05")),
+        ("certificates", json!({})),
+        ("certificates", json!([4])),
+        ("certificates", json!([["zz"]])),
     ] {
         let mut v = ok.clone();
         v[field] = bad;

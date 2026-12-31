@@ -20,7 +20,7 @@ use love_zk::{
         in_range, op, registration_id, status, sum, valid_request, valid_response,
     },
     epoch::{AnchorSet, EpochError, Finality, Root},
-    registry::{Entry, MAX_CATCH_UP, NEVER, Registry, RegistryError},
+    registry::{Entry, MAX_CATCH_UP, MAX_CATCH_UP_PER_DOC, NEVER, Registry, RegistryError},
     smt::{self, End},
 };
 
@@ -2594,4 +2594,130 @@ fn a_catch_up_keeps_the_held_registration_with_the_lower_id() {
     assert!(held.contains_key(&registration_id(&other)));
     assert!(!held.contains_key(&registration_id(&high)));
     assert_eq!(b.kept_dropped(), 0);
+}
+
+#[test]
+fn a_late_equivocation_does_not_split_anchors_on_the_base() {
+    // spec: LP-31-R28, LP-31-R36, LP-31-R40
+    // X is faulty. A and B sign root r of epoch 1; C, which holds a
+    // registration X revealed to it alone, signs another. X sends its vote
+    // for r to A only, so A has a quorum and seals epoch 1; it sends a vote
+    // for a third root to B and C, then A passes X's vote for r on. B and C
+    // see X sign two roots and form no quorum of their own, but take A's
+    // certificate from a roots answer: every honest anchor ends on base 1,
+    // and with X silent the three of them make later epochs final.
+    let (ids, _, mut anchors) = net(4);
+    let (ann, bob, cat, faulty) = (ids[0], ids[1], ids[2], ids[3]);
+    let mut gone = anchors.remove(&faulty).unwrap();
+    let held = reg(9, 1);
+    gone.handle(&submit(&held), 0);
+    anchors.get_mut(&cat).unwrap().handle(&submit(&held), 0);
+    let at = E + E / 2;
+    let mut votes = BTreeMap::new();
+    for (id, anchor) in &mut anchors {
+        let vote = anchor
+            .poll(at)
+            .into_iter()
+            .find(|(_, q)| q.op == op::VOTE)
+            .unwrap()
+            .1;
+        votes.insert(*id, vote);
+    }
+    let signed = anchors[&ann].signed()[&1];
+    assert_eq!(anchors[&bob].signed()[&1], signed);
+    assert_ne!(anchors[&cat].signed()[&1], signed);
+    let forged = |root: Root| RegistryRequest {
+        vote: Some(Bytes(fake_record(&faulty, 1, root))),
+        ..empty(op::VOTE)
+    };
+    let (for_signed, for_other) = (forged(signed), forged(Root { count: 7, ..signed }));
+    let deliver = |to: &mut Anchor, from: &[&RegistryRequest]| {
+        for q in from {
+            to.handle(q, at);
+        }
+    };
+    deliver(
+        anchors.get_mut(&ann).unwrap(),
+        &[&votes[&bob], &votes[&cat], &for_signed],
+    );
+    assert_eq!(anchors[&ann].final_root(1), Some(signed));
+    for id in [bob, cat] {
+        let others: Vec<&RegistryRequest> = [ann, bob, cat]
+            .iter()
+            .filter(|o| **o != id)
+            .map(|o| &votes[o])
+            .collect();
+        let to = anchors.get_mut(&id).unwrap();
+        deliver(to, &others);
+        deliver(to, &[&for_other, &for_signed]);
+        assert_eq!(to.final_root(1), None);
+    }
+    // A sees the equivocation too: its certificate stands.
+    deliver(anchors.get_mut(&ann).unwrap(), &[&for_other]);
+    assert_eq!(anchors[&ann].final_root(1), Some(signed));
+    // B and C ask A for the roots of epoch 1 and take its certificate.
+    let roots = RegistryRequest {
+        epoch: Some(1),
+        ..empty(op::ROOTS)
+    };
+    let answer = anchors.get_mut(&ann).unwrap().handle(&roots, at).0.unwrap();
+    for id in [bob, cat] {
+        anchors
+            .get_mut(&id)
+            .unwrap()
+            .answer(ann, &roots, &answer, at);
+        assert_eq!(anchors[&id].final_root(1), Some(signed));
+    }
+    let mut rng = Rng(71);
+    run(&mut anchors, at + 1..4 * E, &mut rng, &move |_, to| {
+        *to == faulty
+    });
+    for anchor in anchors.values() {
+        assert_eq!(anchor.registry().sealed(), Some(3));
+        assert_eq!(anchor.final_root(2).map(|f| f.base), Some(Some(1)));
+        assert!(!anchor.registry().holds(&entry_of(&held)));
+    }
+}
+
+#[test]
+fn a_document_with_many_registrations_costs_a_catch_up_one() {
+    // spec: LP-31-R37, LP-31-R41
+    // One holder submits 17 registrations of one document for epoch 1,
+    // more than a catch-up takes for one document. B is cut off while the
+    // others make epoch 1 final; the signer it catches up from serves only
+    // the registration active in epoch 1, so B reaches the final root.
+    let (ids, _, mut anchors) = net(4);
+    let b = ids[1];
+    let first = reg(100, 1);
+    let many: Vec<Registration> = (0..=u32::try_from(MAX_CATCH_UP_PER_DOC).unwrap())
+        .map(|i| {
+            let mut r = reg(100 + i, 1);
+            r.n_doc = first.n_doc;
+            r
+        })
+        .collect();
+    for r in &many {
+        anchors.get_mut(&ids[0]).unwrap().handle(&submit(r), 0);
+    }
+    let mut rng = Rng(73);
+    let away = move |x: &Digest, y: &Digest| *x == b || *y == b;
+    run(&mut anchors, 0..2 * E, &mut rng, &away);
+    let root = anchors[&ids[0]].final_root(1).unwrap();
+    assert_eq!(
+        anchors[&ids[0]].registrations(1).map(BTreeMap::len),
+        Some(many.len())
+    );
+    assert_eq!(anchors[&b].final_root(1), None);
+    // A fetch as of the signing serves the active one alone.
+    let as_of = RegistryRequest {
+        as_of: Some(1),
+        ..range(op::FETCH, 1, [0; 32], 0)
+    };
+    let served = anchors.get_mut(&ids[0]).unwrap().handle(&as_of, 2 * E).0;
+    assert_eq!(served.and_then(|r| r.regs).map(|r| r.len()), Some(1));
+    run(&mut anchors, 2 * E..3 * E, &mut rng, &|_, _| false);
+    let caught = &anchors[&b];
+    assert_eq!(caught.final_root(1), Some(root));
+    assert_eq!(caught.registry().state(1), Ok(root.state));
+    assert_eq!(caught.registrations(1).map(BTreeMap::len), Some(1));
 }
