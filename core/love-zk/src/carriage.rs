@@ -438,7 +438,10 @@ impl Anchor {
         self.gone.values().map(BTreeMap::len).sum()
     }
 
-    /// The latest epoch with a final root, if any.
+    /// The latest epoch with a final root, if any: the head of the chain,
+    /// never superseded itself, and later than every superseded epoch, so
+    /// that "after the latest final epoch on the chain" is after it
+    /// (LP-31-R29, R40).
     fn latest_final(&self) -> Option<u64> {
         self.signed
             .keys()

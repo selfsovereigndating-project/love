@@ -1929,16 +1929,35 @@ fn a_late_final_epoch_off_the_chain_is_superseded() {
         assert!(a.canonical(2));
         assert!(!a.canonical(1));
         assert!(!a.canonical(3));
-        assert!(
-            a.registry().holds(&Entry {
-                epoch: 1,
-                ..entry_of(&x)
-            }) || a.registry().holds(&Entry {
-                epoch: 2,
-                ..entry_of(&x)
-            })
-        );
+        // Every anchor holds x in the epoch it names, none in another.
+        assert!(a.registry().holds(&entry_of(&x)));
+        assert!(!a.registry().holds(&Entry {
+            epoch: 2,
+            ..entry_of(&x)
+        }));
     }
+    // B, which saw the superseded epoch 1 become final, takes from others
+    // only registrations of epochs after the head of the chain, epoch 2.
+    let page = |r: Registration| RegistryResponse {
+        regs: Some(vec![r]),
+        more: Some(false),
+        ..ok()
+    };
+    let bb = anchors.get_mut(&slow).unwrap();
+    let _ = bb.answer(
+        ids[0],
+        &range(op::FETCH, 1, [0; 32], 0),
+        &page(reg(7, 1)),
+        3 * E,
+    );
+    assert!(!bb.registry().holds(&entry_of(&reg(7, 1))));
+    let _ = bb.answer(
+        ids[0],
+        &range(op::FETCH, 3, [0; 32], 0),
+        &page(reg(7, 3)),
+        3 * E,
+    );
+    assert!(bb.registry().holds(&entry_of(&reg(7, 3))));
     // B serves no proof against the superseded epoch.
     let prove = RegistryRequest {
         epoch: Some(1),
@@ -2195,4 +2214,73 @@ fn a_dropped_epoch_counts_in_the_next_final_root() {
         assert_eq!(a.registrations(1).map(BTreeMap::len), Some(1));
         assert!(a.canonical(2));
     }
+}
+
+#[test]
+fn an_anchor_that_missed_a_dropped_epoch_gets_it_by_catching_up() {
+    // spec: LP-31-R29, LP-31-R37, LP-31-R40
+    // D is cut off through epochs 1 and 2. C never signs epoch 1, which
+    // misses finality; epoch 2 is final on A, B and C. Reconciling epoch 1
+    // is then refused, so D gets its registration from the catch-up to
+    // epoch 2, in epoch 1.
+    let (ids, set, mut anchors) = net(4);
+    let (c, d) = (ids[2], ids[3]);
+    let fresh = Anchor::new(
+        c,
+        ids.clone(),
+        Registry::new(E).unwrap(),
+        Finality::with_check(set.clone(), NET, fake_check),
+        BTreeMap::new(),
+        1,
+        (
+            Box::new(|r: &Registration, _| (r.reg.sys == 0).then(|| entry_of(r))),
+            Box::new(move |epoch, r| (epoch != 1).then(|| fake_record(&c, epoch, r))),
+            Box::new(|_| 3),
+        ),
+    );
+    anchors.insert(c, fresh);
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&reg(1, 1)), 0);
+    let mut rng = Rng(47);
+    let cut = move |x: &Digest, y: &Digest| *x == d || *y == d;
+    let healed = 2 * E + E / 2 + 3;
+    run(&mut anchors, 0..healed, &mut rng, &cut);
+    assert!(anchors[&ids[0]].final_root(1).is_none());
+    assert!(anchors[&ids[0]].final_root(2).is_some());
+    assert!(!anchors[&d].registry().holds(&entry_of(&reg(1, 1))));
+    // D learns first that epoch 2 is final: a plain reconcile page for
+    // epoch 1 is then refused, and it fetches epoch 1 as of epoch 2.
+    bring_votes_of(&mut anchors, &ids[..3], d, healed, &[2]);
+    let x = anchors.get_mut(&d).unwrap();
+    assert!(x.final_root(2).is_some());
+    let page = RegistryResponse {
+        regs: Some(vec![reg(1, 1)]),
+        more: Some(true),
+        ..ok()
+    };
+    let next = x.answer(ids[0], &range(op::FETCH, 1, [0; 32], 0), &page, healed);
+    assert!(next.is_empty());
+    assert!(!x.registry().holds(&entry_of(&reg(1, 1))));
+    let fetches: Vec<(Option<u64>, Option<u64>)> = x
+        .poll(healed)
+        .into_iter()
+        .filter(|(_, q)| q.op == op::FETCH)
+        .map(|(_, q)| (q.epoch, q.as_of))
+        .collect();
+    assert_eq!(fetches, vec![(Some(1), Some(2)), (Some(2), Some(2))]);
+    let wait = carriage::CATCH_UP_WAIT;
+    run(
+        &mut anchors,
+        healed..healed + wait + 4,
+        &mut rng,
+        &|_, _| false,
+    );
+    let x = &anchors[&d];
+    let root = x.final_root(2).unwrap();
+    assert_eq!(root.base, None);
+    assert_eq!(x.registry().tree(2).unwrap().root(), root.root);
+    assert!(x.registry().holds(&entry_of(&reg(1, 1))));
+    assert_eq!(x.registrations(1).map(BTreeMap::len), Some(1));
 }

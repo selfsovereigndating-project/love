@@ -15,7 +15,7 @@ order; every fourth names an issuer that a trust-list update revokes from
 epoch FIRST + 7 on, after registrations of it in epochs FIRST + 5 and
 FIRST + 6. From the start of epoch FIRST + 4 to the end of FIRST + 5 the
 anchors are split in two halves that do not answer each other: that epoch misses finality, and its
-registrations carry into the next (LP-31-R40).
+registrations, which stay in it, count in the next final root (LP-31-R40).
 
 The check passes when no anchor saw a final root of epoch FIRST + 5 and,
 for every other epoch from FIRST + 2 to FIRST + 8, the anchors that saw
