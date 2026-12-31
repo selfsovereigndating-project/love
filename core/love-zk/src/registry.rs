@@ -519,10 +519,6 @@ impl Registry {
     }
 }
 
-/// The active version among `versions`, for epochs of `epoch_len`
-/// seconds, in `epoch`: the first in order, replaced by each later one
-/// whose epoch starts at least [`COOLDOWN`] after the epoch of the one it
-/// replaces.
 /// The versions [`active_version`] passes through up to `epoch`, each
 /// active in turn.
 fn walk_of(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> BTreeSet<Version> {
@@ -538,6 +534,10 @@ fn walk_of(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> BTreeSet
     walked
 }
 
+/// The active version among `versions`, for epochs of `epoch_len`
+/// seconds, in `epoch`: the first in order, replaced by each later one
+/// whose epoch starts at least [`COOLDOWN`] after the epoch of the one it
+/// replaces.
 fn active_version(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> Option<&Version> {
     versions
         .iter()

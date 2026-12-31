@@ -445,8 +445,25 @@ fn catch_up_batches_are_bounded() {
     assert_eq!(copy.catch_up(&crowded, 10, 10, &root, &state), Ok(1));
     assert_eq!(copy.active(&d(8), 10), all.active(&d(8), 10));
     assert_eq!(copy.len(), 1);
-    // Seventeen a cooldown apart are each active in turn: too many.
+    // Sealed at 10, it may still catch up to the root of 10 itself, which
+    // it already holds.
+    assert_eq!(copy.catch_up(&crowded, 10, 10, &root, &state), Ok(0));
+    assert_eq!(copy.sealed(), Some(10));
     let apart = COOLDOWN.div_ceil(15);
+    // Seventeen in consecutive epochs, late in the network's life but
+    // within one cooldown of the first: still only the first is active.
+    let late = (0..=MAX_CATCH_UP_PER_DOC as u64)
+        .map(|i| entry(10, u8::try_from(i).unwrap(), apart + i))
+        .collect::<Vec<_>>();
+    let last = apart + MAX_CATCH_UP_PER_DOC as u64;
+    let held = registry(15, &late);
+    let (late_root, late_state) = (held.tree(last).unwrap().root(), held.state(last).unwrap());
+    let mut empty = registry(15, &[]);
+    assert_eq!(
+        empty.catch_up(&late, apart, last, &late_root, &late_state),
+        Ok(1)
+    );
+    // Seventeen a cooldown apart are each active in turn: too many.
     let walk = (0..=MAX_CATCH_UP_PER_DOC as u64)
         .map(|i| entry(9, u8::try_from(i).unwrap(), 10 + i * apart))
         .collect::<Vec<_>>();

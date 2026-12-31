@@ -43,6 +43,10 @@ exclude_re = [
   # step of a drop and `at < removed` equals `at <= removed`.
   "replace < with <= in Anchor::seen",
   "replace < with <= in Anchor::as_of",
+  # Equivalent: the IDs a signing records as active serve only fetches of
+  # epochs after its base (Anchor::serve_fetch); those of the base epoch
+  # itself are never looked up, so `e.epoch > b` equals `e.epoch >= b`.
+  "replace > with >= in Anchor::sign_epoch",
   # Equivalent: time moves on after an anchor is marked down, so the
   # time a request is sent never equals the end of its down window.
   "replace < with <= in Carrier<'a, C>::send",
