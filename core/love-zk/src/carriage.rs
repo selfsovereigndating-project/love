@@ -244,6 +244,8 @@ pub struct Anchor {
     regs: BTreeMap<u64, BTreeMap<Digest, Registration>>,
     /// The ID of the registration held for each entry (LP-31-R32).
     by_entry: BTreeMap<Entry, Digest>,
+    /// The entry of each registration held, by ID.
+    ids: BTreeMap<Digest, Entry>,
     signed: BTreeMap<u64, Root>,
     /// A step counter: it moves on each time a registration is stored.
     step: u64,
@@ -311,6 +313,7 @@ impl Anchor {
             finality,
             regs: BTreeMap::new(),
             by_entry: BTreeMap::new(),
+            ids: BTreeMap::new(),
             signed,
             step: 0,
             added: BTreeMap::new(),
@@ -429,6 +432,7 @@ impl Anchor {
         self.added.insert(id, self.step);
         self.regs.entry(e.epoch).or_default().insert(id, reg);
         self.by_entry.insert(e, id);
+        self.ids.insert(id, e);
         true
     }
 
@@ -459,6 +463,19 @@ impl Anchor {
                 .push(gone);
         }
         self.by_entry.remove(&e);
+        self.ids.remove(id);
+    }
+
+    /// The entry of the registration `id` of `epoch`, held now or dropped
+    /// and kept for a signing record.
+    fn entry(&self, epoch: u64, id: &Digest) -> Option<Entry> {
+        self.ids.get(id).copied().or_else(|| {
+            self.gone
+                .get(&epoch)
+                .and_then(|g| g.get(id))
+                .and_then(|held| held.first())
+                .map(|g| g.entry)
+        })
     }
 
     /// How many dropped registrations it keeps for its signing records
@@ -549,21 +566,8 @@ impl Anchor {
         epoch: u64,
         held: &BTreeMap<&Digest, &Registration>,
     ) -> Vec<(Registration, Entry)> {
-        let by_id: BTreeMap<&Digest, &Entry> =
-            self.by_entry.iter().map(|(e, id)| (id, e)).collect();
         held.iter()
-            .filter_map(|(id, r)| {
-                let gone = self
-                    .gone
-                    .get(&epoch)
-                    .and_then(|g| g.get(*id))
-                    .and_then(|held| held.first());
-                by_id
-                    .get(*id)
-                    .copied()
-                    .or_else(|| gone.map(|g| &g.entry))
-                    .map(|e| ((*r).clone(), *e))
-            })
+            .filter_map(|(id, r)| self.entry(epoch, id).map(|e| ((*r).clone(), e)))
             .collect()
     }
 
@@ -649,39 +653,34 @@ impl Anchor {
         let held: BTreeMap<&Digest, &Registration> = match req.as_of {
             None => self.regs.get(&epoch).into_iter().flatten().collect(),
             Some(as_of) => match self.as_of(as_of, epoch) {
-                // Of an open epoch then, only those whose entries were
-                // active, all the final root and state can need: a document
-                // with many registrations costs a catch-up one (LP-31-R41).
-                // Of an epoch up to its base then, sealed since, not those
-                // whose entries it still holds but were not active in the
-                // base: what follows from the active ones is all later
-                // epochs can need. Those entries stay held, for proofs of
-                // earlier epochs; one a catch-up dropped since is sent as
-                // held then.
-                Some(mut held) => {
-                    match self.signed[&as_of].base.filter(|b| epoch <= *b) {
-                        None => held.retain(|id, _| self.actives[&as_of].contains(*id)),
-                        Some(base) => {
-                            let active: BTreeSet<Digest> = self
-                                .entries_of(epoch, &held)
-                                .into_iter()
-                                .filter(|(_, e)| {
-                                    !self.registry.holds(e)
-                                        || self.registry.active(&e.n_doc, base) == Some(*e)
-                                })
-                                .map(|(r, _)| registration_id(&r))
-                                .collect();
-                            held.retain(|id, _| active.contains(*id));
-                        }
-                    }
-                    held
-                }
+                Some(held) => held,
                 None => return Self::status(status::REFUSED),
             },
         };
+        // The range first: what follows costs only what is asked for.
+        let in_request =
+            |id: &Digest| in_range(id, &prefix, bits) && req.after.is_none_or(|a| *id > a);
+        // With `as-of`: of an open epoch then, only those whose entries
+        // were active, all the final root and state can need, so that a
+        // document with many registrations costs a catch-up one. Of an
+        // epoch up to its base then, sealed since, not those whose entries
+        // it still holds but were not active in the base: what follows from
+        // the active ones is all later epochs can need. Those entries stay
+        // held, for proofs of earlier epochs; one a catch-up dropped since
+        // is sent as held then (LP-31-R41).
+        let wanted = |id: &Digest| {
+            req.as_of.is_none_or(
+                |as_of| match self.signed[&as_of].base.filter(|b| epoch <= *b) {
+                    None => self.actives[&as_of].contains(id),
+                    Some(base) => self.entry(epoch, id).is_some_and(|e| {
+                        !self.registry.holds(&e) || self.registry.active(&e.n_doc, base) == Some(e)
+                    }),
+                },
+            )
+        };
         let rest: Vec<&Registration> = held
             .into_iter()
-            .filter(|(id, _)| in_range(id, &prefix, bits) && req.after.is_none_or(|a| **id > a))
+            .filter(|(id, _)| in_request(id) && wanted(id))
             .map(|(_, reg)| reg)
             .collect();
         let mut regs = Vec::new();
@@ -889,6 +888,9 @@ impl Anchor {
             .and_then(|r| r.base);
         // Those before the vote window too, but for the epochs signed here:
         // a certificate is taken whatever its age (LP-31-R28, R36).
+        // The missing base is asked even once settled: a catch-up settles
+        // epochs whose roots it never learned, and without that root the
+        // chain, and so every proof before it, stops there (LP-31-R38).
         let asked: BTreeSet<u64> = self
             .signed
             .keys()
@@ -896,10 +898,9 @@ impl Anchor {
             .filter(|e| *e >= floor)
             .chain(ended)
             .chain(open.into_iter().filter(|e| *e < started))
+            .filter(|e| !self.settled.contains(e))
             .chain(missing)
-            .filter(|e| {
-                *e >= self.first && !self.settled.contains(e) && self.final_root(*e).is_none()
-            })
+            .filter(|e| *e >= self.first && self.final_root(*e).is_none())
             .collect();
         for epoch in asked {
             for peer in self.next_peers(1) {

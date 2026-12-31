@@ -37,3 +37,8 @@ longer signs an epoch it has already sealed. Anchors keep the certificate
 and signing record of their sealed base however old, and the signers of
 a certificate count for catch-up, so an anchor away past the vote window
 still catches up.
+
+An anchor still asks for the unknown base of the latest chain after a
+catch-up settled the epochs around it, so proofs of epochs from before a
+long absence work again. A fetch with `as-of` applies the requested range
+before any other work and looks entries up by ID.

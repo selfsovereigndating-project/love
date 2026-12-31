@@ -2954,3 +2954,48 @@ fn a_catch_up_whose_target_was_superseded_meanwhile_seals_nothing() {
         vec![Some(2), Some(2)]
     );
 }
+
+#[test]
+fn an_anchor_back_after_a_long_gap_proves_epochs_from_before_it() {
+    // spec: LP-31-R38, LP-31-R36, LP-31-R40
+    // B seals epoch 2, holding a registration of epoch 1, then is off for
+    // many epochs, all final elsewhere, one with a registration it lacks.
+    // Back, it catches up from the gap's start, settling epochs whose roots
+    // it never learned; it still asks for the missing base, root by root,
+    // so epoch 2 is on the chain again and B proves against it.
+    let (ids, _, mut anchors) = net(4);
+    let bob = ids[1];
+    let r = reg(4, 1);
+    anchors.get_mut(&ids[0]).unwrap().handle(&submit(&r), 0);
+    let mut rng = Rng(97);
+    run(&mut anchors, 0..3 * E, &mut rng, &|_, _| false);
+    assert_eq!(anchors[&bob].registry().sealed(), Some(2));
+    let gap = carriage::CATCH_UP_EPOCHS - 4;
+    // B is off: it neither polls nor hears anything.
+    let mut off = BTreeMap::new();
+    off.insert(bob, anchors.remove(&bob).unwrap());
+    let to_bob = move |_: &Digest, y: &Digest| *y == bob;
+    run(&mut anchors, 3 * E..4 * E, &mut rng, &to_bob);
+    let late = reg(5, 5);
+    anchors
+        .get_mut(&ids[0])
+        .unwrap()
+        .handle(&submit(&late), 4 * E);
+    run(&mut anchors, 4 * E..gap * E, &mut rng, &to_bob);
+    anchors.append(&mut off);
+    run(&mut anchors, gap * E..(gap + 5) * E, &mut rng, &|_, _| {
+        false
+    });
+    let b = anchors.get_mut(&bob).unwrap();
+    assert!(b.registry().holds(&entry_of(&late)));
+    assert!(b.registry().sealed() > Some(gap));
+    assert!(b.canonical(2));
+    let prove = RegistryRequest {
+        epoch: Some(2),
+        key: Some(r.n_doc),
+        ..empty(op::PROVE)
+    };
+    let answer = b.handle(&prove, (gap + 5) * E).0.unwrap();
+    assert_eq!(answer.status, status::OK);
+    assert_eq!(answer.leaf_value, Some(r.c));
+}
