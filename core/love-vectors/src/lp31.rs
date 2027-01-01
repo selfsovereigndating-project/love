@@ -52,6 +52,24 @@
 //!   headers as canonical `epoch-header`s; output `{"member"}`, plus
 //!   `value_hex` for a member, else the codes of [`AgreementError::code`]
 //!   (LP-31-R38).
+//! - `proposal.check`: input `{"net_hex", "anchors", "record_hex"}`, a
+//!   signed `registry-proposal`; output `{"epoch", "round", "valid_round",
+//!   "value_hex", "anchor_hex"}`, `valid_round` `null` for a new value and
+//!   `value_hex` the header's value ID, else the codes of
+//!   [`AgreementError::code`] (LP-31-R26).
+//! - `restart.check`: input `{"net_hex", "key_hex", "held": [hex], "shown":
+//!   [hex]}`, the anchor's own key and the records of it it holds durably
+//!   and is shown, in policy 0; output `{"passed", "failing": [index]}`,
+//!   the positions in `shown` of the records that fail the peer vote check
+//!   (LP-31-R48).
+//! - `restart.override`: input `{"net_hex", "key_hex", "signed": [hex],
+//!   "not_own": [hex], "named": {"epoch", "round", "step"}}`, `step` one
+//!   of `proposal`, `prevote` and `precommit`; output `{"after": {"epoch",
+//!   "round", "step"}, "lock"}`, `lock` `null` or `{"epoch", "round",
+//!   "value_hex"}`, else the error `wrong-override` (LP-31-R48).
+//! - `inclusion.check`: input `{"c_hex", "earlier": [hex], "leaf"}`,
+//!   `leaf` a hex value, `null` for no leaf; output `{"inclusion"}`, one of
+//!   `taken`, `not-taken` and `other` (LP-31-R52).
 //!
 //! Entries may carry `issuer_hex`, and `registry.root` and `registry.prove`
 //! may carry `revoked`: `[{"issuer_hex", "epoch"}]`.
@@ -64,7 +82,7 @@ use love_proto::{
     records::{CompositeKey, EpochHeader, Registration, RegistryRequest, RegistryResponse},
 };
 use love_zk::{
-    agreement::{self, AgreementError, History, ProveAnswer},
+    agreement::{self, AgreementError, History, Position, ProveAnswer, Step},
     carriage,
     epoch::{AnchorSet, Finality},
     registry::{Entry, NEVER, Registry, RegistryError},
@@ -97,6 +115,10 @@ pub fn register(registry: &mut Ops) {
     registry.register("epoch.set", epoch_set);
     registry.register("epoch.certificate", epoch_certificate);
     registry.register("prove.check", prove_check);
+    registry.register("proposal.check", proposal_check);
+    registry.register("restart.check", restart_check);
+    registry.register("restart.override", restart_override);
+    registry.register("inclusion.check", inclusion_check);
 }
 
 const INVALID: &str = "invalid-input";
@@ -455,4 +477,92 @@ fn prove_check(input: &Value) -> Result<Value, String> {
         || json!({ "member": false }),
         |v| json!({ "member": true, "value_hex": hex::encode(v) }),
     ))
+}
+
+fn proposal_check(input: &Value) -> Result<Value, String> {
+    let set = AnchorSet::new(&anchors(input)?);
+    let p = agreement::check_proposal(
+        &set,
+        &digest(input, "net_hex")?,
+        &hex_field(input, "record_hex")?,
+    )
+    .map_err(agreement_code)?;
+    Ok(json!({
+        "epoch": p.epoch,
+        "round": p.round,
+        "valid_round": p.valid_round,
+        "value_hex": hex::encode(agreement::value_id(&p.value)),
+        "anchor_hex": hex::encode(p.anchor),
+    }))
+}
+
+/// The set holding `key_hex` alone.
+fn own_set(input: &Value) -> Result<AnchorSet, String> {
+    let key = CompositeKey::decode(&hex_field(input, "key_hex")?).map_err(|_| invalid())?;
+    Ok(AnchorSet::new(&[key]))
+}
+
+fn records(input: &Value, name: &str) -> Result<Vec<Vec<u8>>, String> {
+    list(input, name)?.iter().map(bytes).collect()
+}
+
+fn restart_check(input: &Value) -> Result<Value, String> {
+    let shown = records(input, "shown")?;
+    let failing = agreement::peer_check(
+        &own_set(input)?,
+        0,
+        &digest(input, "net_hex")?,
+        &records(input, "held")?,
+        &shown,
+    );
+    let indices: Vec<usize> = (0..shown.len())
+        .filter(|&i| failing.contains(&shown[i]))
+        .collect();
+    Ok(json!({ "passed": indices.is_empty(), "failing": indices }))
+}
+
+fn position_json(p: Position) -> Value {
+    json!({ "epoch": p.epoch, "round": p.round, "step": p.step.name() })
+}
+
+fn position(v: &Value) -> Result<Position, String> {
+    let step = [Step::Proposal, Step::Prevote, Step::Precommit]
+        .into_iter()
+        .find(|s| v.get("step").and_then(Value::as_str) == Some(s.name()))
+        .ok_or_else(invalid)?;
+    Ok(Position {
+        epoch: uint(v, "epoch")?,
+        round: uint(v, "round")?,
+        step,
+    })
+}
+
+fn restart_override(input: &Value) -> Result<Value, String> {
+    let named = position(input.get("named").ok_or_else(invalid)?)?;
+    let r = agreement::resume(
+        &own_set(input)?,
+        0,
+        &digest(input, "net_hex")?,
+        &records(input, "signed")?,
+        &records(input, "not_own")?,
+        named,
+    )
+    .map_err(agreement_code)?;
+    let lock = r.lock.map_or(Value::Null, |(epoch, round, value)| {
+        json!({ "epoch": epoch, "round": round, "value_hex": hex::encode(value) })
+    });
+    Ok(json!({ "after": position_json(r.after), "lock": lock }))
+}
+
+fn inclusion_check(input: &Value) -> Result<Value, String> {
+    let leaf = match input.get("leaf").ok_or_else(invalid)? {
+        Value::Null => None,
+        v => Some(hex32(v)?),
+    };
+    let i = agreement::inclusion(
+        &digest(input, "c_hex")?,
+        &digests(input, "earlier")?,
+        leaf.as_ref(),
+    );
+    Ok(json!({ "inclusion": i.name() }))
 }

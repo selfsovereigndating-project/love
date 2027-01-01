@@ -12,12 +12,13 @@ use love_crypto::{
 };
 use love_proto::{
     Record, cose,
-    records::{CompositeKey, EpochHeader},
+    dht::node_id,
+    records::{CompositeKey, EpochHeader, Header, RegistryProposal},
     schema::Bytes,
 };
 use love_vectors::{Registry, Verdict, load_dir, lp31, run_vector};
 use love_zk::{
-    agreement::{History, Kind, history_prove, sign_vote, value_id},
+    agreement::{self, History, Kind, history_prove, sign_vote, value_id},
     smt::{End, Tree},
 };
 use serde_json::{Value, json};
@@ -367,7 +368,22 @@ fn uncertified_cases(keys: &[Anchor]) -> Vec<CertCase> {
             cert_vote(keys, 2, kind, net, 0, value, policy),
         ]
     };
+    let mut forged = hex::decode(by(2, 0)).unwrap();
+    *forged.last_mut().unwrap() ^= 1;
+    let other_epoch = sign_vote(&keys[2], &NET, Kind::Precommit, 8, 0, id, 0).unwrap();
     vec![
+        (
+            "cert-bad-signature",
+            "A precommit whose signature does not verify does not count",
+            4,
+            vec![by(0, 0), by(1, 0), hex::encode(forged)],
+        ),
+        (
+            "cert-other-epoch",
+            "A precommit for the same value in another epoch does not count",
+            4,
+            vec![by(0, 0), by(1, 0), hex::encode(other_epoch)],
+        ),
         (
             "cert-short",
             "One precommit short",
@@ -579,11 +595,208 @@ fn prove_vectors() -> Vec<Value> {
             "A tree proof that does not reach the value's root",
             with(member(), "siblings", json!([h(d(9))])),
         ),
+        (
+            "prove-after-latest",
+            "An epoch after the latest certified header",
+            with(
+                with(member(), "epoch", json!(FIRST + 4)),
+                "value_hex",
+                json!(header_hex(&header(FIRST + 4))),
+            ),
+        ),
     ];
     cases
         .into_iter()
         .map(|(id, description, input)| vector(id, description, R38, "prove.check", &input))
         .collect()
+}
+
+const R26: &[&str] = &["LP-31-R26", "LP-31-R44"];
+const R48: &[&str] = &["LP-31-R48"];
+const R52: &[&str] = &["LP-31-R52"];
+
+/// A proposal by `k` in epoch 9, signed as is, whatever it says.
+#[cfg(test)]
+fn raw_proposal(k: &Anchor, round: u64, valid_round: Option<u64>, value: EpochHeader) -> String {
+    let key = CompositeKey {
+        alg: cose::sig_alg_id(k.alg()),
+        pk: Bytes(k.public_key().as_bytes().to_vec()),
+    };
+    let r = RegistryProposal {
+        hdr: Header {
+            v: agreement::VERSION,
+            net: NET,
+            seq: 0,
+            exp: None,
+        },
+        epoch: 9,
+        round,
+        valid_round,
+        value,
+        anchor: node_id(&key),
+    };
+    hex::encode(cose::sign(k, &NET, &r).unwrap())
+}
+
+#[cfg(test)]
+fn proposal_vectors(keys: &[Anchor]) -> Vec<Value> {
+    let set: Vec<String> = keys[..4].iter().map(anchor_hex).collect();
+    let cases = [
+        (
+            "proposal-new",
+            "A proposal of a new value",
+            raw_proposal(&keys[0], 0, None, header(9)),
+        ),
+        (
+            "proposal-again",
+            "A re-proposal of the polka of an earlier round",
+            raw_proposal(&keys[1], 2, Some(1), header(9)),
+        ),
+        (
+            "proposal-other-epoch",
+            "A proposal whose header names another epoch",
+            raw_proposal(&keys[0], 0, None, header(8)),
+        ),
+        (
+            "proposal-same-round",
+            "A valid-round equal to the round",
+            raw_proposal(&keys[0], 1, Some(1), header(9)),
+        ),
+        (
+            "proposal-later-round",
+            "A valid-round after the round",
+            raw_proposal(&keys[0], 1, Some(2), header(9)),
+        ),
+        (
+            "proposal-stranger",
+            "A proposal by a key outside the set",
+            raw_proposal(&keys[4], 0, None, header(9)),
+        ),
+    ];
+    cases
+        .into_iter()
+        .map(|(id, description, record)| {
+            let input = json!({"net_hex": h(NET), "anchors": set, "record_hex": record});
+            vector(id, description, R26, "proposal.check", &input)
+        })
+        .collect()
+}
+
+/// The records of the first key's restart vectors, in epoch 9: a prevote
+/// and precommit for d(1) in round 0 that it holds, then what peers show.
+#[cfg(test)]
+fn restart_records(keys: &[Anchor]) -> [String; 6] {
+    let v = |kind, round, value| cert_vote(keys, 0, kind, NET, round, value, 0);
+    [
+        v(Kind::Prevote, 0, Some(d(1))),
+        v(Kind::Precommit, 0, Some(d(1))),
+        v(Kind::Prevote, 0, Some(d(2))),
+        v(Kind::Precommit, 1, Some(d(2))),
+        v(Kind::Prevote, 2, None),
+        v(Kind::Prevote, 3, None),
+    ]
+}
+
+#[cfg(test)]
+fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
+    let [pre0, com0, conflict, com1, pre2, pre3] = restart_records(keys);
+    let held = vec![pre0.clone(), com0.clone()];
+    let stored = vec![pre0.clone(), com0.clone(), com1.clone(), pre2.clone()];
+    let stranger = cert_vote(keys, 1, Kind::Prevote, NET, 5, None, 0);
+    let cases = [
+        (
+            "restart-nothing-newer",
+            "Peers show only what the anchor holds: the check passes",
+            held.clone(),
+            vec![pre0, com0],
+        ),
+        (
+            "restart-newer",
+            "A peer shows a newer record of its own key: the check fails",
+            held.clone(),
+            vec![com1.clone()],
+        ),
+        (
+            "restart-conflict",
+            "A peer shows a record of its own key at a position it holds, with another value: the check fails",
+            held.clone(),
+            vec![conflict],
+        ),
+        (
+            "restart-shown-again",
+            "Records stored as not its own, shown again at a later start: the check passes",
+            stored.clone(),
+            vec![com1, pre2],
+        ),
+        (
+            "restart-other-key",
+            "A newer record of another key is ignored",
+            held,
+            vec![stranger],
+        ),
+        (
+            "override-then-newer",
+            "After an override, a peer shows a record newer than every record held: the override does not apply",
+            stored,
+            vec![pre3],
+        ),
+    ];
+    let key = anchor_hex(&keys[0]);
+    cases
+        .into_iter()
+        .map(|(id, description, held, shown)| {
+            let input = json!({"net_hex": h(NET), "key_hex": key, "held": held, "shown": shown});
+            vector(id, description, R48, "restart.check", &input)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+fn override_vectors(keys: &[Anchor]) -> Vec<Value> {
+    let [pre0, com0, _, com1, pre2, _] = restart_records(keys);
+    let key = anchor_hex(&keys[0]);
+    let input = |named: Value| json!({"net_hex": h(NET), "key_hex": key, "signed": [pre0, com0], "not_own": [com1, pre2], "named": named});
+    vec![
+        vector(
+            "override-resume",
+            "An override after a failed check resumes after the records shown and takes the lock they imply",
+            R48,
+            "restart.override",
+            &input(json!({"epoch": 9, "round": 2, "step": "prevote"})),
+        ),
+        vector(
+            "override-other-record",
+            "An override naming another record than the newest shown is refused",
+            R48,
+            "restart.override",
+            &input(json!({"epoch": 9, "round": 1, "step": "precommit"})),
+        ),
+    ]
+}
+
+#[cfg(test)]
+fn inclusion_vectors() -> Vec<Value> {
+    let earlier = [h(d(2)), h(d(3))];
+    [
+        ("inclusion-taken", "The leaf holds the client's own c: taken", json!(h(d(1)))),
+        ("inclusion-no-leaf", "No leaf: not taken", Value::Null),
+        (
+            "inclusion-replacement-censored",
+            "A replacement not taken, whose leaf holds the client's earlier c: not taken, so it submits again",
+            json!(h(d(3))),
+        ),
+        (
+            "inclusion-other",
+            "A leaf with a c the client did not make: another registration of its document is active",
+            json!(h(d(4))),
+        ),
+    ]
+    .into_iter()
+    .map(|(id, description, leaf)| {
+        let input = json!({"c_hex": h(d(1)), "earlier": earlier, "leaf": leaf});
+        vector(id, description, R52, "inclusion.check", &input)
+    })
+    .collect()
 }
 
 #[cfg(test)]
@@ -596,12 +809,16 @@ fn agreement_vectors() -> Vec<Value> {
     all.extend(set_vectors(&keys));
     all.extend(certificate_vectors(&keys));
     all.extend(prove_vectors());
+    all.extend(proposal_vectors(&keys));
+    all.extend(restart_vectors(&keys));
+    all.extend(override_vectors(&keys));
+    all.extend(inclusion_vectors());
     all
 }
 
 #[test]
 fn every_agreement_vector_passes() {
-    // spec: LP-31-R18, LP-31-R26, LP-31-R27, LP-31-R28, LP-31-R38, LP-31-R43, LP-31-R45, LP-31-R49, LP-31-R53
+    // spec: LP-31-R18, LP-31-R26, LP-31-R27, LP-31-R28, LP-31-R38, LP-31-R43, LP-31-R44, LP-31-R45, LP-31-R48, LP-31-R49, LP-31-R52, LP-31-R53
     let path = dir().join("agreement.json");
     if std::env::var_os("LOVE_WRITE_VECTORS").is_some() {
         let file = json!({"format": "love-vector/1", "lp": 31, "vectors": agreement_vectors()});
@@ -623,6 +840,10 @@ fn every_agreement_vector_passes() {
                 "epoch.set",
                 "epoch.certificate",
                 "prove.check",
+                "proposal.check",
+                "restart.check",
+                "restart.override",
+                "inclusion.check",
             ]
             .contains(&v.operation.as_str())
         })
@@ -661,6 +882,38 @@ fn the_agreement_vectors_say_what_the_spec_requires() {
     for (i, v) in prove_vectors().iter().enumerate() {
         assert_eq!(v["expected"]["outcome"] == "accept", i < 4, "{}", v["id"]);
     }
+    // spec: LP-31-R26
+    // Proposals: the first two accepted, the others refused.
+    let keys: Vec<Anchor> = (1..=5).map(anchor).collect();
+    for (i, v) in proposal_vectors(&keys).iter().enumerate() {
+        assert_eq!(v["expected"]["outcome"] == "accept", i < 2, "{}", v["id"]);
+    }
+    // spec: LP-31-R48
+    let passed: Vec<bool> = restart_vectors(&keys)
+        .iter()
+        .map(|v| v["expected"]["output"]["passed"].as_bool().unwrap())
+        .collect();
+    assert_eq!(passed, [true, false, false, true, true, false]);
+    let overrides = override_vectors(&keys);
+    assert_eq!(
+        overrides[0]["expected"]["output"],
+        json!({"after": {"epoch": 9, "round": 2, "step": "prevote"}, "lock": {"epoch": 9, "round": 1, "value_hex": h(d(2))}})
+    );
+    assert_eq!(overrides[1]["expected"]["error"], "wrong-override");
+    // spec: LP-31-R52
+    let outcomes: Vec<Value> = inclusion_vectors()
+        .iter()
+        .map(|v| v["expected"]["output"]["inclusion"].clone())
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            json!("taken"),
+            json!("not-taken"),
+            json!("not-taken"),
+            json!("other")
+        ]
+    );
     // spec: LP-31-R49
     for v in history_vectors()
         .iter()
@@ -711,6 +964,22 @@ fn malformed_agreement_inputs_are_invalid() {
             "prove.check",
             json!({"first": 0, "epoch": 1, "key_hex": z, "certified_hex": hd, "value_hex": hd, "latest_hex": hd, "history": [], "siblings": [], "end": null}),
         ),
+        (
+            "proposal.check",
+            json!({"net_hex": z, "anchors": [key], "record_hex": "a0"}),
+        ),
+        (
+            "restart.check",
+            json!({"net_hex": z, "key_hex": key, "held": [], "shown": []}),
+        ),
+        (
+            "restart.override",
+            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "named": {"epoch": 0, "round": 0, "step": "proposal"}}),
+        ),
+        (
+            "inclusion.check",
+            json!({"c_hex": z, "earlier": [], "leaf": null}),
+        ),
     ];
     for (op, input) in &ok {
         let _ = r.get(op).unwrap()(input);
@@ -738,4 +1007,24 @@ fn malformed_agreement_inputs_are_invalid() {
     let mut leaf = ok[7].1.clone();
     leaf["end"] = json!({"key_hex": z, "value_hex": z});
     assert!(r.get("prove.check").unwrap()(&leaf).is_err());
+    // A key that is no key, records that are not hex, and positions with a
+    // step but no epoch or round, or an unknown step.
+    invalid(
+        "restart.check",
+        json!({"net_hex": z, "key_hex": "a0", "held": [], "shown": []}),
+    );
+    invalid(
+        "restart.check",
+        json!({"net_hex": z, "key_hex": key, "held": [5], "shown": []}),
+    );
+    for named in [
+        json!({"round": 0, "step": "prevote"}),
+        json!({"epoch": 0, "step": "prevote"}),
+        json!({"epoch": 0, "round": 0, "step": "vote"}),
+    ] {
+        invalid(
+            "restart.override",
+            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "named": named}),
+        );
+    }
 }
