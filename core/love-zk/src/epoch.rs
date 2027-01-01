@@ -130,6 +130,17 @@ impl AnchorSet {
     pub fn contains(&self, node: &Digest) -> bool {
         self.keys.contains_key(node)
     }
+
+    /// The node IDs of the set, in ascending order: as big-endian
+    /// integers (LP-31-R45).
+    pub fn nodes(&self) -> impl Iterator<Item = &Digest> {
+        self.keys.keys()
+    }
+
+    /// The public key of the anchor with node ID `node`.
+    pub(crate) fn key(&self, node: &Digest) -> Option<&CompositePublicKey> {
+        self.keys.get(node)
+    }
 }
 
 /// The record form of a public key.

@@ -6,6 +6,9 @@
 //!   suspensions.
 //! - [`network`] and [`mainnet`] open genesis bundles and apply the policy
 //!   of each network kind.
+//! - [`agreement`] checks what the agreement on each epoch decides:
+//!   header IDs, the history range, proposers, votes, certificates and
+//!   proofs (ADR-0012).
 //! - [`epoch`] signs epoch roots and finds the final ones, and
 //!   [`carriage`] carries registrations and roots between anchors.
 //! - [`registry`] keeps the personhood registry, a CRDT set of
@@ -14,6 +17,7 @@
 //! - [`synthetic`] issues synthetic documents and checks mock registrations
 //!   on test networks.
 
+pub mod agreement;
 pub mod carriage;
 pub mod csca;
 pub mod epoch;
