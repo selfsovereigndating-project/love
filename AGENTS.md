@@ -38,6 +38,18 @@ which these rules follow.
 - Protocol changes update the LP, its vectors and, where the attack
   surface changes, the threat model.
 
+## Reporting progress
+
+- When reporting on a long operation (PR checks, `just check`,
+  `just coverage`, `just mutants`, a security review), show a text
+  progress bar with done and total, an estimate of the time left from
+  the usual durations, and the names of the steps still running:
+
+  ```
+  PR #493 CI  [███████████████████░]  20/21 checks passed
+    ⏳ Shadow (two simnodes, DHT eclipse), up to about 1 h
+  ```
+
 ## Writing
 
 - Keep texts generic: no city or country names (say "the launch city", "the
