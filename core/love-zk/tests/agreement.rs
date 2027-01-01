@@ -297,6 +297,18 @@ fn the_proposer_rotates_from_a_pseudo_random_start() {
             .map(|e| proposer(&s, &[6; 32], e, 0))
             .collect::<Vec<_>>()
     );
+    // Sets whose size does not divide 256, so that every byte of h counts.
+    for n in [3, 5] {
+        let some: Vec<Key> = (1..=n).map(anchor).collect();
+        let s = set(&some);
+        let nodes: Vec<[u8; 32]> = s.nodes().copied().collect();
+        for epoch in 0..16 {
+            assert_eq!(
+                proposer(&s, &NET, epoch, 1),
+                Some(nodes[expected_index(&NET, &s, epoch, 1)])
+            );
+        }
+    }
     assert_eq!(proposer(&set(&[]), &NET, 1, 0), None);
     let one = set(&anchors[..1]);
     assert_eq!(proposer(&one, &NET, 3, 9), Some(node(&anchors[0])));

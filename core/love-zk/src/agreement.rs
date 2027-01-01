@@ -293,10 +293,12 @@ pub fn history_prove(values: &[Digest], position: u64) -> Option<Vec<Digest>> {
 /// history over `m` value IDs with the root `root` (LP-31-R49).
 #[must_use]
 pub fn history_verify(value: &Digest, j: u64, m: u64, proof: &[Digest], root: &Digest) -> bool {
-    let Some((position, (first, h))) = trees(m)
-        .enumerate()
-        .find(|&(_, (first, h))| j.wrapping_sub(first) < 1 << h)
-    else {
+    // The tree holding position j, its place among the trees, and j's
+    // offset in it.
+    let Some((position, h, i)) = trees(m).enumerate().find_map(|(position, (first, h))| {
+        let offset = j.wrapping_sub(first);
+        (offset < 1 << h).then_some((position, h, offset))
+    }) else {
         return false;
     };
     let others = m.count_ones() as usize - 1;
@@ -304,7 +306,6 @@ pub fn history_verify(value: &Digest, j: u64, m: u64, proof: &[Digest], root: &D
         return false;
     }
     let (path, rest) = proof.split_at(h as usize);
-    let i = j - first;
     let mut acc = leaf(value);
     for (level, sibling) in path.iter().enumerate() {
         acc = if i >> level & 1 == 0 {
