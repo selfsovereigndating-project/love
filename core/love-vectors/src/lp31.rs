@@ -31,6 +31,28 @@
 //!   `{"status"}` for a well-formed answer to a request of `op`, else the
 //!   error `invalid-response`.
 //!
+//! - `header.id`: input `{"header_hex"}`, a canonical `epoch-header`;
+//!   output `{"id_hex"}`, its value ID (LP-31-R43).
+//! - `epoch.first`: input `{"created", "epoch_len"}`; output `{"epoch"}`,
+//!   the network's first epoch, else the error `no-epoch` (LP-31-R53).
+//! - `history.root`: input `{"ids": [id_hex]}`, value IDs in epoch order;
+//!   output `{"root_hex", "peaks": [hex]}` (LP-31-R49).
+//! - `history.verify`: input `{"value_hex", "index", "count", "proof":
+//!   [hex], "root_hex"}`; output `{"valid"}` (LP-31-R49).
+//! - `round.proposer`: input `{"net_hex", "anchors", "epoch", "round"}`;
+//!   output `{"proposer_hex"}`, else the error `empty-set` (LP-31-R45).
+//! - `epoch.set`: input `{"anchors", "policy"}`; output `{"nodes": [hex],
+//!   "quorum"}`, else the error `other-policy` (LP-31-R27).
+//! - `epoch.certificate`: input `{"net_hex", "anchors", "policy",
+//!   "header_hex", "records": [envelope_hex]}`, signed votes in any order;
+//!   output `{"certificate"}`, `null` or `{"round", "signers": [hex]}`
+//!   (LP-31-R28).
+//! - `prove.check`: input `{"first", "epoch", "key_hex", "certified_hex",
+//!   "value_hex", "latest_hex", "history": [hex], "siblings", "end"}`,
+//!   headers as canonical `epoch-header`s; output `{"member"}`, plus
+//!   `value_hex` for a member, else the codes of [`AgreementError::code`]
+//!   (LP-31-R38).
+//!
 //! Entries may carry `issuer_hex`, and `registry.root` and `registry.prove`
 //! may carry `revoked`: `[{"issuer_hex", "epoch"}]`.
 //!
@@ -39,9 +61,10 @@
 
 use love_proto::{
     Record,
-    records::{CompositeKey, Registration, RegistryRequest, RegistryResponse},
+    records::{CompositeKey, EpochHeader, Registration, RegistryRequest, RegistryResponse},
 };
 use love_zk::{
+    agreement::{self, AgreementError, History, ProveAnswer},
     carriage,
     epoch::{AnchorSet, Finality},
     registry::{Entry, NEVER, Registry, RegistryError},
@@ -66,6 +89,14 @@ pub fn register(registry: &mut Ops) {
     registry.register("registry.sum", registry_sum);
     registry.register("registry.request", registry_request);
     registry.register("registry.response", registry_response);
+    registry.register("header.id", header_id);
+    registry.register("epoch.first", agreement_first_epoch);
+    registry.register("history.root", history_root);
+    registry.register("history.verify", history_verify);
+    registry.register("round.proposer", round_proposer);
+    registry.register("epoch.set", epoch_set);
+    registry.register("epoch.certificate", epoch_certificate);
+    registry.register("prove.check", prove_check);
 }
 
 const INVALID: &str = "invalid-input";
@@ -184,14 +215,10 @@ fn smt_verify(input: &Value) -> Result<Value, String> {
         .iter()
         .map(hex32)
         .collect::<Result<Vec<_>, _>>()?;
-    let end = match input.get("end").ok_or_else(invalid)? {
-        Value::Null => End::Empty,
-        e => End::Leaf {
-            key: digest(e, "key_hex")?,
-            value: digest(e, "value_hex")?,
-        },
+    let proof = Proof {
+        siblings,
+        end: end(input)?,
     };
-    let proof = Proof { siblings, end };
     match proof.verify(&digest(input, "root_hex")?, &digest(input, "key_hex")?) {
         Ok(Some(v)) => Ok(json!({ "member": true, "value_hex": hex::encode(v) })),
         Ok(None) => Ok(json!({ "member": false })),
@@ -229,11 +256,15 @@ fn list<'a>(input: &'a Value, name: &str) -> Result<&'a Vec<Value>, String> {
         .ok_or_else(invalid)
 }
 
-fn epoch_final(input: &Value) -> Result<Value, String> {
-    let keys = list(input, "anchors")?
+fn anchors(input: &Value) -> Result<Vec<CompositeKey>, String> {
+    list(input, "anchors")?
         .iter()
         .map(|k| bytes(k).and_then(|b| CompositeKey::decode(&b).map_err(|_| invalid())))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+fn epoch_final(input: &Value) -> Result<Value, String> {
+    let keys = anchors(input)?;
     let mut f = Finality::new(AnchorSet::new(&keys), digest(input, "net_hex")?);
     let epoch = uint(input, "epoch")?;
     let started = uint(input, "started")?;
@@ -302,4 +333,126 @@ fn registry_response(input: &Value) -> Result<Value, String> {
         .filter(|r| carriage::valid_response(op, r))
         .map(|r| json!({ "status": r.status }))
         .ok_or_else(|| "invalid-response".to_owned())
+}
+
+fn epoch_header(input: &Value, name: &str) -> Result<EpochHeader, String> {
+    EpochHeader::decode(&hex_field(input, name)?).map_err(|_| invalid())
+}
+
+fn digests(input: &Value, name: &str) -> Result<Vec<[u8; 32]>, String> {
+    list(input, name)?.iter().map(hex32).collect()
+}
+
+fn header_id(input: &Value) -> Result<Value, String> {
+    let h = epoch_header(input, "header_hex")?;
+    Ok(json!({ "id_hex": hex::encode(agreement::value_id(&h)) }))
+}
+
+fn agreement_first_epoch(input: &Value) -> Result<Value, String> {
+    agreement::first_epoch(uint(input, "created")?, uint(input, "epoch_len")?)
+        .map(|epoch| json!({ "epoch": epoch }))
+        .ok_or_else(|| "no-epoch".to_owned())
+}
+
+fn history_root(input: &Value) -> Result<Value, String> {
+    let mut h = History::new();
+    for id in digests(input, "ids")? {
+        h.push(&id);
+    }
+    Ok(json!({
+        "root_hex": hex::encode(h.root()),
+        "peaks": h.peaks().iter().map(hex::encode).collect::<Vec<_>>(),
+    }))
+}
+
+fn history_verify(input: &Value) -> Result<Value, String> {
+    let valid = agreement::history_verify(
+        &digest(input, "value_hex")?,
+        uint(input, "index")?,
+        uint(input, "count")?,
+        &digests(input, "proof")?,
+        &digest(input, "root_hex")?,
+    );
+    Ok(json!({ "valid": valid }))
+}
+
+fn round_proposer(input: &Value) -> Result<Value, String> {
+    let set = AnchorSet::new(&anchors(input)?);
+    agreement::proposer(
+        &set,
+        &digest(input, "net_hex")?,
+        uint(input, "epoch")?,
+        uint(input, "round")?,
+    )
+    .map(|p| json!({ "proposer_hex": hex::encode(p) }))
+    .ok_or_else(|| "empty-set".to_owned())
+}
+
+fn agreement_code(e: AgreementError) -> String {
+    e.code().to_owned()
+}
+
+fn epoch_set(input: &Value) -> Result<Value, String> {
+    let set =
+        agreement::anchor_set(&anchors(input)?, uint(input, "policy")?).map_err(agreement_code)?;
+    Ok(json!({
+        "nodes": set.nodes().map(hex::encode).collect::<Vec<_>>(),
+        "quorum": set.quorum(),
+    }))
+}
+
+fn epoch_certificate(input: &Value) -> Result<Value, String> {
+    let set = AnchorSet::new(&anchors(input)?);
+    let records = list(input, "records")?
+        .iter()
+        .map(bytes)
+        .collect::<Result<Vec<_>, _>>()?;
+    let cert = agreement::certify(
+        &set,
+        uint(input, "policy")?,
+        &digest(input, "net_hex")?,
+        &epoch_header(input, "header_hex")?,
+        &records,
+    )
+    .map_or(Value::Null, |c| {
+        json!({
+            "round": c.round,
+            "signers": c.signers.iter().map(hex::encode).collect::<Vec<_>>(),
+        })
+    });
+    Ok(json!({ "certificate": cert }))
+}
+
+fn end(input: &Value) -> Result<End, String> {
+    Ok(match input.get("end").ok_or_else(invalid)? {
+        Value::Null => End::Empty,
+        e => End::Leaf {
+            key: digest(e, "key_hex")?,
+            value: digest(e, "value_hex")?,
+        },
+    })
+}
+
+fn prove_check(input: &Value) -> Result<Value, String> {
+    let answer = ProveAnswer {
+        value: epoch_header(input, "value_hex")?,
+        latest: epoch_header(input, "latest_hex")?,
+        history: digests(input, "history")?,
+        proof: Proof {
+            siblings: digests(input, "siblings")?,
+            end: end(input)?,
+        },
+    };
+    let out = agreement::check_prove(
+        uint(input, "first")?,
+        uint(input, "epoch")?,
+        &digest(input, "key_hex")?,
+        &epoch_header(input, "certified_hex")?,
+        &answer,
+    )
+    .map_err(agreement_code)?;
+    Ok(out.map_or_else(
+        || json!({ "member": false }),
+        |v| json!({ "member": true, "value_hex": hex::encode(v) }),
+    ))
 }

@@ -1,0 +1,1 @@
+love-zk checks what the registry agreement decides (P1.ZK.14 step 3, part of #480): epoch header IDs, the history range and its proofs, proposer selection, signed proposals and votes, certificates, the network's first epoch and prove answers, with `spec/vectors/LP-31/agreement.json`.
