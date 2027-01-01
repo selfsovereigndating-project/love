@@ -1173,7 +1173,472 @@ impl Record for WitnessReceipt {
     }
 }
 
-/// One request on a registry stream (LP-31-R31). `registry-request` (LP-31).
+/// The value decided for an epoch (LP-31-R43). `epoch-header` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EpochHeader {
+    /// The `epoch` field.
+    pub epoch: u64,
+    /// Value ID of the header decided for the previous epoch.
+    pub prev: Option<Digest>,
+    /// History root over the earlier value IDs (LP-31-R49).
+    pub history: Digest,
+    /// Sequence number of the epoch's reference state (LP-31-R9).
+    pub trust: u64,
+    /// Number of the newest anchor-set policy named, 0 for the genesis set (LP-31-R27).
+    pub policy: u64,
+    /// Registry-sum digest of the IDs the epoch takes.
+    pub set: Digest,
+    /// How many it takes.
+    pub taken: u64,
+    /// Tree root of the epoch.
+    pub root: Digest,
+    /// Leaves in the tree.
+    pub count: u64,
+    /// State digest of the epoch (LP-31-R42).
+    pub state: Digest,
+}
+
+impl FromValue for EpochHeader {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            epoch: r.req("epoch"),
+            prev: r.opt("prev"),
+            history: r.req("history"),
+            trust: r.req("trust"),
+            policy: r.req("policy"),
+            set: r.req("set"),
+            taken: r.req("taken"),
+            root: r.req("root"),
+            count: r.req("count"),
+            state: r.req("state"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for EpochHeader {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("epoch", &self.epoch)
+            .opt("prev", self.prev.as_ref())
+            .field("history", &self.history)
+            .field("trust", &self.trust)
+            .field("policy", &self.policy)
+            .field("set", &self.set)
+            .field("taken", &self.taken)
+            .field("root", &self.root)
+            .field("count", &self.count)
+            .field("state", &self.state)
+            .finish()
+    }
+}
+
+impl Record for EpochHeader {
+    const NAME: &'static str = "epoch-header";
+
+    fn sample() -> Self {
+        Self {
+            epoch: 1,
+            prev: Some([7; 32]),
+            history: [7; 32],
+            trust: 1,
+            policy: 1,
+            set: [7; 32],
+            taken: 1,
+            root: [7; 32],
+            count: 1,
+            state: [7; 32],
+        }
+    }
+}
+
+/// Signed by the round's proposer (LP-31-R26). `registry-proposal` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistryProposal {
+    /// The `hdr` field.
+    pub hdr: Header,
+    /// The `epoch` field.
+    pub epoch: u64,
+    /// The `round` field.
+    pub round: u64,
+    /// The round of the polka re-proposed, absent for a new value.
+    pub valid_round: Option<u64>,
+    /// The `value` field.
+    pub value: EpochHeader,
+    /// Node ID of the proposer.
+    pub anchor: Digest,
+}
+
+impl FromValue for RegistryProposal {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            epoch: r.req("epoch"),
+            round: r.req("round"),
+            valid_round: r.opt("valid-round"),
+            value: r.req("value"),
+            anchor: r.req("anchor"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for RegistryProposal {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("epoch", &self.epoch)
+            .field("round", &self.round)
+            .opt("valid-round", self.valid_round.as_ref())
+            .field("value", &self.value)
+            .field("anchor", &self.anchor)
+            .finish()
+    }
+}
+
+impl Record for RegistryProposal {
+    const NAME: &'static str = "registry-proposal";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            epoch: 1,
+            round: 1,
+            valid_round: Some(1),
+            value: EpochHeader::sample(),
+            anchor: [7; 32],
+        }
+    }
+}
+
+/// Signed by an anchor of the epoch's set (LP-31-R26). `registry-prevote` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistryPrevote {
+    /// The `hdr` field.
+    pub hdr: Header,
+    /// The `epoch` field.
+    pub epoch: u64,
+    /// The `round` field.
+    pub round: u64,
+    /// Value ID voted for, absent for nil.
+    pub value: Option<Digest>,
+    /// Policy number of the set voted in.
+    pub policy: u64,
+    /// The `anchor` field.
+    pub anchor: Digest,
+}
+
+impl FromValue for RegistryPrevote {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            epoch: r.req("epoch"),
+            round: r.req("round"),
+            value: r.opt("value"),
+            policy: r.req("policy"),
+            anchor: r.req("anchor"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for RegistryPrevote {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("epoch", &self.epoch)
+            .field("round", &self.round)
+            .opt("value", self.value.as_ref())
+            .field("policy", &self.policy)
+            .field("anchor", &self.anchor)
+            .finish()
+    }
+}
+
+impl Record for RegistryPrevote {
+    const NAME: &'static str = "registry-prevote";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            epoch: 1,
+            round: 1,
+            value: Some([7; 32]),
+            policy: 1,
+            anchor: [7; 32],
+        }
+    }
+}
+
+/// Signed by an anchor of the epoch's set (LP-31-R26). `registry-precommit` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RegistryPrecommit {
+    /// The `hdr` field.
+    pub hdr: Header,
+    /// The `epoch` field.
+    pub epoch: u64,
+    /// The `round` field.
+    pub round: u64,
+    /// Value ID voted for, absent for nil.
+    pub value: Option<Digest>,
+    /// Policy number of the set voted in.
+    pub policy: u64,
+    /// The `anchor` field.
+    pub anchor: Digest,
+}
+
+impl FromValue for RegistryPrecommit {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            epoch: r.req("epoch"),
+            round: r.req("round"),
+            value: r.opt("value"),
+            policy: r.req("policy"),
+            anchor: r.req("anchor"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for RegistryPrecommit {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("epoch", &self.epoch)
+            .field("round", &self.round)
+            .opt("value", self.value.as_ref())
+            .field("policy", &self.policy)
+            .field("anchor", &self.anchor)
+            .finish()
+    }
+}
+
+impl Record for RegistryPrecommit {
+    const NAME: &'static str = "registry-precommit";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            epoch: 1,
+            round: 1,
+            value: Some([7; 32]),
+            policy: 1,
+            anchor: [7; 32],
+        }
+    }
+}
+
+/// One request on a registry stream, protocol version 2 (LP-31-R31). `agreement-request` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AgreementRequest {
+    /// 0 submit 1 sum 2 fetch 3 propose 4 parts 5 vote 6 votes 7 decided 8 prove 9 evidence 10 state 11 newest.
+    pub op: u64,
+    /// Submit.
+    pub reg: Option<Registration>,
+    /// Sum, fetch, votes, decided, prove, evidence, state.
+    pub epoch: Option<u64>,
+    /// Votes.
+    pub round: Option<u64>,
+    /// Sum, fetch, state: the ID range's first bits, the rest zero.
+    pub prefix: Option<Digest>,
+    /// Sum, fetch, state: how many bits of prefix count, 0 to 256.
+    pub bits: Option<u64>,
+    /// Fetch, state: resume after this registration ID; votes, evidence: after this node ID.
+    pub after: Option<Digest>,
+    /// Votes: 0 the proposal, 1 prevotes, 2 precommits.
+    pub kind: Option<u64>,
+    /// Parts: the digest of the ID list (an epoch-header's set).
+    pub set: Option<Digest>,
+    /// Parts: which part of that list.
+    pub part: Option<u64>,
+    /// Propose: a signed registry-proposal.
+    pub proposal: Option<Signed>,
+    /// Vote: a signed registry-prevote or registry-precommit.
+    pub vote: Option<Signed>,
+    /// Prove: the n-doc to prove.
+    pub key: Option<Digest>,
+    /// Newest: the node ID whose records are asked.
+    pub signer: Option<Digest>,
+    /// Decided, prove: whether to include the latest certificate.
+    pub cert: Option<bool>,
+    /// Decided: whether to include the history peaks before that epoch.
+    pub peaks: Option<bool>,
+}
+
+impl FromValue for AgreementRequest {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            op: r.one_of("op", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
+            reg: r.opt("reg"),
+            epoch: r.opt("epoch"),
+            round: r.opt("round"),
+            prefix: r.opt("prefix"),
+            bits: r.opt("bits"),
+            after: r.opt("after"),
+            kind: r.opt("kind"),
+            set: r.opt("set"),
+            part: r.opt("part"),
+            proposal: r.opt("proposal"),
+            vote: r.opt("vote"),
+            key: r.opt("key"),
+            signer: r.opt("signer"),
+            cert: r.opt("cert"),
+            peaks: r.opt("peaks"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for AgreementRequest {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("op", &self.op)
+            .opt("reg", self.reg.as_ref())
+            .opt("epoch", self.epoch.as_ref())
+            .opt("round", self.round.as_ref())
+            .opt("prefix", self.prefix.as_ref())
+            .opt("bits", self.bits.as_ref())
+            .opt("after", self.after.as_ref())
+            .opt("kind", self.kind.as_ref())
+            .opt("set", self.set.as_ref())
+            .opt("part", self.part.as_ref())
+            .opt("proposal", self.proposal.as_ref())
+            .opt("vote", self.vote.as_ref())
+            .opt("key", self.key.as_ref())
+            .opt("signer", self.signer.as_ref())
+            .opt("cert", self.cert.as_ref())
+            .opt("peaks", self.peaks.as_ref())
+            .finish()
+    }
+}
+
+impl Record for AgreementRequest {
+    const NAME: &'static str = "agreement-request";
+
+    fn sample() -> Self {
+        Self {
+            op: 11,
+            reg: Some(Registration::sample()),
+            epoch: Some(1),
+            round: Some(1),
+            prefix: Some([7; 32]),
+            bits: Some(1),
+            after: Some([7; 32]),
+            kind: Some(1),
+            set: Some([7; 32]),
+            part: Some(1),
+            proposal: Some(Bytes(vec![1, 2, 3])),
+            vote: Some(Bytes(vec![1, 2, 3])),
+            key: Some([7; 32]),
+            signer: Some([7; 32]),
+            cert: Some(true),
+            peaks: Some(true),
+        }
+    }
+}
+
+/// The answer to one request. `agreement-response` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AgreementResponse {
+    /// 0 ok, 1 refused, 2 busy, 3 not decided.
+    pub status: u64,
+    /// Sum: registrations in the range.
+    pub count: Option<u64>,
+    /// Sum: digest of their IDs.
+    pub sum: Option<Digest>,
+    /// Fetch, state: in ID order.
+    pub regs: Option<Vec<Registration>>,
+    /// Fetch, state, votes, evidence: whether more follow these.
+    pub more: Option<bool>,
+    /// Parts: the part's registration IDs, ascending.
+    pub ids: Option<Vec<Digest>>,
+    /// Votes: records held; decided, prove: a certificate; evidence: pairs; newest: the signer's newest.
+    pub votes: Option<Vec<Signed>>,
+    /// Decided, prove, state: the header of the epoch asked.
+    pub value: Option<EpochHeader>,
+    /// Prove: the latest decided header.
+    pub latest: Option<EpochHeader>,
+    /// Prove: history proof; decided: history peaks (LP-31-R49).
+    pub history: Option<Vec<Digest>>,
+    /// Prove: LP-31-R22, root first.
+    pub siblings: Option<Vec<Digest>>,
+    /// Prove: the key of the leaf the proof ends in.
+    pub leaf_key: Option<Digest>,
+    /// Prove: and its value.
+    pub leaf_value: Option<Digest>,
+}
+
+impl FromValue for AgreementResponse {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            status: r.one_of("status", &[0, 1, 2, 3]),
+            count: r.opt("count"),
+            sum: r.opt("sum"),
+            regs: r.opt("regs"),
+            more: r.opt("more"),
+            ids: r.opt("ids"),
+            votes: r.opt("votes"),
+            value: r.opt("value"),
+            latest: r.opt("latest"),
+            history: r.opt("history"),
+            siblings: r.opt("siblings"),
+            leaf_key: r.opt("leaf-key"),
+            leaf_value: r.opt("leaf-value"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for AgreementResponse {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("status", &self.status)
+            .opt("count", self.count.as_ref())
+            .opt("sum", self.sum.as_ref())
+            .opt("regs", self.regs.as_ref())
+            .opt("more", self.more.as_ref())
+            .opt("ids", self.ids.as_ref())
+            .opt("votes", self.votes.as_ref())
+            .opt("value", self.value.as_ref())
+            .opt("latest", self.latest.as_ref())
+            .opt("history", self.history.as_ref())
+            .opt("siblings", self.siblings.as_ref())
+            .opt("leaf-key", self.leaf_key.as_ref())
+            .opt("leaf-value", self.leaf_value.as_ref())
+            .finish()
+    }
+}
+
+impl Record for AgreementResponse {
+    const NAME: &'static str = "agreement-response";
+
+    fn sample() -> Self {
+        Self {
+            status: 3,
+            count: Some(1),
+            sum: Some([7; 32]),
+            regs: Some(vec![Registration::sample()]),
+            more: Some(true),
+            ids: Some(vec![[7; 32]]),
+            votes: Some(vec![Bytes(vec![1, 2, 3])]),
+            value: Some(EpochHeader::sample()),
+            latest: Some(EpochHeader::sample()),
+            history: Some(vec![[7; 32]]),
+            siblings: Some(vec![[7; 32]]),
+            leaf_key: Some([7; 32]),
+            leaf_value: Some([7; 32]),
+        }
+    }
+}
+
+/// One request on a registry stream, protocol version 1. `registry-request` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RegistryRequest {
     /// 0 submit, 1 sum, 2 fetch, 3 roots, 4 vote, 5 prove.
@@ -1319,6 +1784,76 @@ impl Record for RegistryResponse {
             siblings: Some(vec![[7; 32]]),
             leaf_key: Some([7; 32]),
             leaf_value: Some([7; 32]),
+        }
+    }
+}
+
+/// Version 1: signed by an anchor, final at q matching records. `epoch-root` (LP-31).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EpochRoot {
+    /// The `hdr` field.
+    pub hdr: Header,
+    /// The `epoch` field.
+    pub epoch: u64,
+    /// The `root` field.
+    pub root: Digest,
+    /// State digest of the epoch (LP-31-R42).
+    pub state: Digest,
+    /// Leaves in the tree.
+    pub count: u64,
+    /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
+    pub trust: u64,
+    /// The last final epoch this root builds on, absent if none.
+    pub base: Option<u64>,
+    /// Node ID of the signing anchor (LP-21-R1).
+    pub anchor: Digest,
+}
+
+impl FromValue for EpochRoot {
+    fn from_value(v: &Value) -> Result<Self, SchemaError> {
+        let mut r = MapReader::new(v);
+        let s = Self {
+            hdr: r.req("hdr"),
+            epoch: r.req("epoch"),
+            root: r.req("root"),
+            state: r.req("state"),
+            count: r.req("count"),
+            trust: r.req("trust"),
+            base: r.opt("base"),
+            anchor: r.req("anchor"),
+        };
+        r.finish(s)
+    }
+}
+
+impl ToValue for EpochRoot {
+    fn to_value(&self) -> Value {
+        MapWriter::new()
+            .field("hdr", &self.hdr)
+            .field("epoch", &self.epoch)
+            .field("root", &self.root)
+            .field("state", &self.state)
+            .field("count", &self.count)
+            .field("trust", &self.trust)
+            .opt("base", self.base.as_ref())
+            .field("anchor", &self.anchor)
+            .finish()
+    }
+}
+
+impl Record for EpochRoot {
+    const NAME: &'static str = "epoch-root";
+
+    fn sample() -> Self {
+        Self {
+            hdr: Header::sample(),
+            epoch: 1,
+            root: [7; 32],
+            state: [7; 32],
+            count: 1,
+            trust: 1,
+            base: Some(1),
+            anchor: [7; 32],
         }
     }
 }
@@ -1479,76 +2014,6 @@ impl Record for PersonhoodBinding {
             epoch: 1,
             n_bind: [7; 32],
             bind: Proof::sample(),
-        }
-    }
-}
-
-/// Signed by an anchor; final at more than two thirds of the anchor set (LP-31-R28). `epoch-root` (LP-31).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct EpochRoot {
-    /// The `hdr` field.
-    pub hdr: Header,
-    /// The `epoch` field.
-    pub epoch: u64,
-    /// The `root` field.
-    pub root: Digest,
-    /// State digest of the epoch (LP-31-R42).
-    pub state: Digest,
-    /// Leaves in the tree.
-    pub count: u64,
-    /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
-    pub trust: u64,
-    /// The last final epoch this root builds on, absent if none (LP-31-R40).
-    pub base: Option<u64>,
-    /// Node ID of the signing anchor (LP-21-R1).
-    pub anchor: Digest,
-}
-
-impl FromValue for EpochRoot {
-    fn from_value(v: &Value) -> Result<Self, SchemaError> {
-        let mut r = MapReader::new(v);
-        let s = Self {
-            hdr: r.req("hdr"),
-            epoch: r.req("epoch"),
-            root: r.req("root"),
-            state: r.req("state"),
-            count: r.req("count"),
-            trust: r.req("trust"),
-            base: r.opt("base"),
-            anchor: r.req("anchor"),
-        };
-        r.finish(s)
-    }
-}
-
-impl ToValue for EpochRoot {
-    fn to_value(&self) -> Value {
-        MapWriter::new()
-            .field("hdr", &self.hdr)
-            .field("epoch", &self.epoch)
-            .field("root", &self.root)
-            .field("state", &self.state)
-            .field("count", &self.count)
-            .field("trust", &self.trust)
-            .opt("base", self.base.as_ref())
-            .field("anchor", &self.anchor)
-            .finish()
-    }
-}
-
-impl Record for EpochRoot {
-    const NAME: &'static str = "epoch-root";
-
-    fn sample() -> Self {
-        Self {
-            hdr: Header::sample(),
-            epoch: 1,
-            root: [7; 32],
-            state: [7; 32],
-            count: 1,
-            trust: 1,
-            base: Some(1),
-            anchor: [7; 32],
         }
     }
 }
@@ -3576,12 +4041,18 @@ pub fn round_trip_samples() -> Vec<(&'static str, bool)> {
         round_trip::<RevocationEvent>(),
         round_trip::<DeletionEvent>(),
         round_trip::<WitnessReceipt>(),
+        round_trip::<EpochHeader>(),
+        round_trip::<RegistryProposal>(),
+        round_trip::<RegistryPrevote>(),
+        round_trip::<RegistryPrecommit>(),
+        round_trip::<AgreementRequest>(),
+        round_trip::<AgreementResponse>(),
         round_trip::<RegistryRequest>(),
         round_trip::<RegistryResponse>(),
+        round_trip::<EpochRoot>(),
         round_trip::<Registration>(),
         round_trip::<MockReg>(),
         round_trip::<PersonhoodBinding>(),
-        round_trip::<EpochRoot>(),
         round_trip::<RlnProof>(),
         round_trip::<LimitProposal>(),
         round_trip::<Ballot>(),
@@ -3654,15 +4125,27 @@ pub fn sample_encodings() -> Vec<(&'static str, Vec<u8>)> {
         (RevocationEvent::NAME, RevocationEvent::sample().encode()),
         (DeletionEvent::NAME, DeletionEvent::sample().encode()),
         (WitnessReceipt::NAME, WitnessReceipt::sample().encode()),
+        (EpochHeader::NAME, EpochHeader::sample().encode()),
+        (RegistryProposal::NAME, RegistryProposal::sample().encode()),
+        (RegistryPrevote::NAME, RegistryPrevote::sample().encode()),
+        (
+            RegistryPrecommit::NAME,
+            RegistryPrecommit::sample().encode(),
+        ),
+        (AgreementRequest::NAME, AgreementRequest::sample().encode()),
+        (
+            AgreementResponse::NAME,
+            AgreementResponse::sample().encode(),
+        ),
         (RegistryRequest::NAME, RegistryRequest::sample().encode()),
         (RegistryResponse::NAME, RegistryResponse::sample().encode()),
+        (EpochRoot::NAME, EpochRoot::sample().encode()),
         (Registration::NAME, Registration::sample().encode()),
         (MockReg::NAME, MockReg::sample().encode()),
         (
             PersonhoodBinding::NAME,
             PersonhoodBinding::sample().encode(),
         ),
-        (EpochRoot::NAME, EpochRoot::sample().encode()),
         (RlnProof::NAME, RlnProof::sample().encode()),
         (LimitProposal::NAME, LimitProposal::sample().encode()),
         (Ballot::NAME, Ballot::sample().encode()),
@@ -3735,12 +4218,18 @@ pub fn decode_named(name: &str, bytes: &[u8]) -> Option<Result<Vec<u8>, SchemaEr
         RevocationEvent::NAME => Some(re_encode::<RevocationEvent>(bytes)),
         DeletionEvent::NAME => Some(re_encode::<DeletionEvent>(bytes)),
         WitnessReceipt::NAME => Some(re_encode::<WitnessReceipt>(bytes)),
+        EpochHeader::NAME => Some(re_encode::<EpochHeader>(bytes)),
+        RegistryProposal::NAME => Some(re_encode::<RegistryProposal>(bytes)),
+        RegistryPrevote::NAME => Some(re_encode::<RegistryPrevote>(bytes)),
+        RegistryPrecommit::NAME => Some(re_encode::<RegistryPrecommit>(bytes)),
+        AgreementRequest::NAME => Some(re_encode::<AgreementRequest>(bytes)),
+        AgreementResponse::NAME => Some(re_encode::<AgreementResponse>(bytes)),
         RegistryRequest::NAME => Some(re_encode::<RegistryRequest>(bytes)),
         RegistryResponse::NAME => Some(re_encode::<RegistryResponse>(bytes)),
+        EpochRoot::NAME => Some(re_encode::<EpochRoot>(bytes)),
         Registration::NAME => Some(re_encode::<Registration>(bytes)),
         MockReg::NAME => Some(re_encode::<MockReg>(bytes)),
         PersonhoodBinding::NAME => Some(re_encode::<PersonhoodBinding>(bytes)),
-        EpochRoot::NAME => Some(re_encode::<EpochRoot>(bytes)),
         RlnProof::NAME => Some(re_encode::<RlnProof>(bytes)),
         LimitProposal::NAME => Some(re_encode::<LimitProposal>(bytes)),
         Ballot::NAME => Some(re_encode::<Ballot>(bytes)),
@@ -3811,12 +4300,18 @@ pub const RECORD_NAMES: &[&str] = &[
     RevocationEvent::NAME,
     DeletionEvent::NAME,
     WitnessReceipt::NAME,
+    EpochHeader::NAME,
+    RegistryProposal::NAME,
+    RegistryPrevote::NAME,
+    RegistryPrecommit::NAME,
+    AgreementRequest::NAME,
+    AgreementResponse::NAME,
     RegistryRequest::NAME,
     RegistryResponse::NAME,
+    EpochRoot::NAME,
     Registration::NAME,
     MockReg::NAME,
     PersonhoodBinding::NAME,
-    EpochRoot::NAME,
     RlnProof::NAME,
     LimitProposal::NAME,
     Ballot::NAME,
