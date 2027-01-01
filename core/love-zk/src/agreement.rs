@@ -855,7 +855,16 @@ pub fn peer_check(
         .collect();
     let newest = held_positions.iter().max().copied();
     own_records(own, policy, net, shown)
-        .filter(|&(p, _, r)| !held.contains(r) && (newest < Some(p) || held_positions.contains(&p)))
+        .filter(|&(p, _, r)| {
+            // Newer than every held record, or at the position of one
+            // (the newest among them), fails; older passes unless held
+            // positions include it.
+            !held.contains(r)
+                && match newest.map(|n| p.cmp(&n)) {
+                    Some(core::cmp::Ordering::Less) => held_positions.contains(&p),
+                    _ => true,
+                }
+        })
         .map(|(_, _, r)| r.clone())
         .collect()
 }
