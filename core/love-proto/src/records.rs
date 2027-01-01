@@ -1558,7 +1558,7 @@ pub struct AgreementResponse {
     pub more: Option<bool>,
     /// Parts: the part's registration IDs, ascending.
     pub ids: Option<Vec<Digest>>,
-    /// Votes: records held; decided, prove: a certificate; evidence: pairs; newest: the signer's newest.
+    /// Votes: records held; decided, prove: a certificate; evidence: pairs; newest: the signer's newest record, then its newest value precommit.
     pub votes: Option<Vec<Signed>>,
     /// Decided, prove, state: the header of the epoch asked.
     pub value: Option<EpochHeader>,

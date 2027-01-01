@@ -68,9 +68,15 @@ pub enum AgreementError {
     /// The record names a `policy` other than that of the set it is
     /// counted in (LP-31-R28).
     Policy,
-    /// A prove answer names another epoch than the one asked, or its latest
-    /// header is not the certified one (LP-31-R38).
+    /// A proposal's header names another epoch than the proposal
+    /// (LP-31-R26), or a prove answer names another epoch than the one
+    /// asked, or its latest header is not the certified one (LP-31-R38).
     Epoch,
+    /// A proposal's `valid-round` is not lower than its round (LP-31-R26).
+    Round,
+    /// An override names another record than the newest marked as not the
+    /// anchor's own, or there is none (LP-31-R48).
+    Override,
     /// A prove answer's history proof does not verify (LP-31-R38, R49).
     History,
     /// A prove answer's tree proof does not verify (LP-31-R22, R38).
@@ -89,6 +95,8 @@ impl AgreementError {
             Self::Key => "bad-key",
             Self::Policy => "other-policy",
             Self::Epoch => "wrong-epoch",
+            Self::Round => "bad-valid-round",
+            Self::Override => "wrong-override",
             Self::History => "bad-history",
             Self::Proof => "invalid-proof",
         }
@@ -487,6 +495,16 @@ pub fn check_vote(
     net: &NetworkId,
     envelope: &[u8],
 ) -> Result<Vote, AgreementError> {
+    read_vote(set, Some(policy), net, envelope)
+}
+
+/// As [`check_vote`], with the policy checked only if `policy` is given.
+fn read_vote(
+    set: &AnchorSet,
+    policy: Option<u64>,
+    net: &NetworkId,
+    envelope: &[u8],
+) -> Result<Vote, AgreementError> {
     let typ = cose::unverified_type(envelope).map_err(|_| AgreementError::Malformed)?;
     let payload = cose::unverified_payload(envelope).map_err(|_| AgreementError::Malformed)?;
     let (kind, name, hdr, vote) = if typ == RegistryPrevote::NAME {
@@ -512,7 +530,7 @@ pub fn check_vote(
     if !header_ok(&hdr, net) {
         return Err(AgreementError::Header);
     }
-    if vote_policy != policy {
+    if policy.is_some_and(|p| p != vote_policy) {
         return Err(AgreementError::Policy);
     }
     let key = set.key(&anchor).ok_or(AgreementError::Stranger)?;
@@ -522,7 +540,7 @@ pub fn check_vote(
         epoch,
         round,
         value,
-        policy,
+        policy: vote_policy,
         anchor,
     })
 }
@@ -547,7 +565,9 @@ pub struct Proposal {
 /// (LP-31-R26). The proposal names the signer's node ID.
 ///
 /// # Errors
-/// As [`sign_vote`].
+/// As [`sign_vote`], and [`AgreementError::Epoch`] or
+/// [`AgreementError::Round`] for a proposal [`check_proposal`] would
+/// refuse: an anchor signs no such proposal.
 pub fn sign_proposal<C: ClassicalSigner>(
     signer: &CompositeSigningKey<C>,
     net: &NetworkId,
@@ -557,6 +577,7 @@ pub fn sign_proposal<C: ClassicalSigner>(
     value: EpochHeader,
 ) -> Result<Vec<u8>, AgreementError> {
     let anchor = signer_node(signer)?;
+    proposal_ok(epoch, round, valid_round, &value)?;
     let record = RegistryProposal {
         hdr: header(net),
         epoch,
@@ -568,12 +589,31 @@ pub fn sign_proposal<C: ClassicalSigner>(
     cose::sign(signer, net, &record).map_err(|_| AgreementError::Signature)
 }
 
+/// A proposal's header names its epoch, and its `valid-round` comes before
+/// its round (LP-31-R26).
+fn proposal_ok(
+    epoch: u64,
+    round: u64,
+    valid_round: Option<u64>,
+    value: &EpochHeader,
+) -> Result<(), AgreementError> {
+    if value.epoch != epoch {
+        return Err(AgreementError::Epoch);
+    }
+    if valid_round.is_some_and(|vr| vr >= round) {
+        return Err(AgreementError::Round);
+    }
+    Ok(())
+}
+
 /// Checks a signed proposal on `net` from an anchor of `set` (LP-31-R26)
 /// and returns what it says. Whether it comes from the round's proposer
 /// is for the caller to check with [`proposer`].
 ///
 /// # Errors
-/// As [`check_vote`], but for [`AgreementError::Policy`].
+/// As [`check_vote`], but for [`AgreementError::Policy`], and
+/// [`AgreementError::Epoch`] if the header names another epoch or
+/// [`AgreementError::Round`] if `valid-round` is not before the round.
 pub fn check_proposal(
     set: &AnchorSet,
     net: &NetworkId,
@@ -584,6 +624,7 @@ pub fn check_proposal(
     if !header_ok(&r.hdr, net) {
         return Err(AgreementError::Header);
     }
+    proposal_ok(r.epoch, r.round, r.valid_round, &r.value)?;
     let key = set.key(&r.anchor).ok_or(AgreementError::Stranger)?;
     cose::verify_payload(key, net, RegistryProposal::NAME, envelope)
         .map_err(|_| AgreementError::Signature)?;
@@ -720,4 +761,220 @@ pub fn check_prove(
         return Err(AgreementError::History);
     }
     Ok(answer.proof.verify(&value.root, key)?)
+}
+
+// ------------------------------------------------------------ Restarts
+
+/// The step of a round a record belongs to (LP-31-R48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Step {
+    /// A `registry-proposal`.
+    Proposal,
+    /// A `registry-prevote`.
+    Prevote,
+    /// A `registry-precommit`.
+    Precommit,
+}
+
+impl Step {
+    /// The step's name in test vectors.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Proposal => "proposal",
+            Self::Prevote => "prevote",
+            Self::Precommit => "precommit",
+        }
+    }
+}
+
+/// Where a proposal or vote sits: records are ordered by epoch, then
+/// round, then step (LP-31-R48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Position {
+    /// The epoch, or height.
+    pub epoch: u64,
+    /// The round.
+    pub round: u64,
+    /// The step.
+    pub step: Step,
+}
+
+/// The position of `envelope` and the value ID it names (`None` for a nil
+/// vote), if it is a proposal or vote on `net` that verifies under a key
+/// of `own`, the set holding the anchor's own key alone, whatever policy
+/// it names.
+fn own_record(
+    own: &AnchorSet,
+    net: &NetworkId,
+    envelope: &[u8],
+) -> Option<(Position, Option<Digest>)> {
+    if let Ok(v) = read_vote(own, None, net, envelope) {
+        let step = match v.kind {
+            Kind::Prevote => Step::Prevote,
+            Kind::Precommit => Step::Precommit,
+        };
+        let position = Position {
+            epoch: v.epoch,
+            round: v.round,
+            step,
+        };
+        return Some((position, v.value));
+    }
+    let p = check_proposal(own, net, envelope).ok()?;
+    let position = Position {
+        epoch: p.epoch,
+        round: p.round,
+        step: Step::Proposal,
+    };
+    Some((position, Some(value_id(&p.value))))
+}
+
+/// The positions and values of the records of `records` that are the
+/// anchor's own, as [`own_record`] finds them.
+fn own_records<'a>(
+    own: &'a AnchorSet,
+    net: &'a NetworkId,
+    records: &'a [Vec<u8>],
+) -> impl Iterator<Item = (Position, Option<Digest>, &'a Vec<u8>)> + 'a {
+    records
+        .iter()
+        .filter_map(move |r| own_record(own, net, r).map(|(p, v)| (p, v, r)))
+}
+
+/// What the peer vote check found (LP-31-R48).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PeerCheck {
+    /// The shown records that fail the check: it passes if there is none.
+    pub failing: Vec<Vec<u8>>,
+    /// Every shown record of the anchor's key it does not hold, failing or
+    /// not, to store as not its own.
+    pub unheld: Vec<Vec<u8>>,
+}
+
+/// The peer vote check (LP-31-R48) over `shown`, the records peers
+/// answered with. `own` is the set holding the anchor's own key alone and
+/// `held` every record of its key it holds in durable storage, its own and
+/// those marked as not its own. A shown record fails if it verifies under
+/// the anchor's key, whatever policy it names, is not one it holds, and
+/// is either newer than every record it holds, in the epoch of the newest,
+/// or at the position of one it holds. Records that do not verify under its key are ignored.
+#[must_use]
+pub fn peer_check(
+    own: &AnchorSet,
+    net: &NetworkId,
+    held: &[Vec<u8>],
+    shown: &[Vec<u8>],
+) -> PeerCheck {
+    let held_positions: Vec<Position> = own_records(own, net, held).map(|(p, _, _)| p).collect();
+    let newest = held_positions.iter().max().copied();
+    let mut check = PeerCheck::default();
+    for (p, _, r) in own_records(own, net, shown).filter(|&(_, _, r)| !held.contains(r)) {
+        // Newer than every held record, or at the position of one (the
+        // newest among them), fails; older fails in the newest record's
+        // epoch, whose records durable storage holds all, or at a held
+        // position.
+        let fails = match newest.map(|n| (p.cmp(&n), n.epoch)) {
+            Some((core::cmp::Ordering::Less, epoch)) => {
+                p.epoch == epoch || held_positions.contains(&p)
+            }
+            _ => true,
+        };
+        if fails {
+            check.failing.push(r.clone());
+        }
+        check.unheld.push(r.clone());
+    }
+    check
+}
+
+/// Where an anchor resumes after an override (LP-31-R48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resume {
+    /// The newest position among the records it holds: it signs nothing
+    /// at or before it.
+    pub after: Position,
+    /// The newest precommit for a value among them, as its epoch, round
+    /// and value ID: the lock it takes if that epoch is the current height
+    /// and that round later than its `lockedRound`.
+    pub lock: Option<(u64, u64, Digest)>,
+}
+
+/// Where an anchor whose peer vote check failed resumes on its operator's
+/// override (LP-31-R48). `own` is the set holding its own key alone,
+/// `signed` the records of its key it holds as its own, `not_own` those
+/// marked as not its own, and `node` and `named` the node ID and position
+/// the override names. The caller runs [`peer_check`] again over both
+/// first, storing its unheld records as not its own: the override does
+/// not apply if that check fails.
+///
+/// # Errors
+/// [`AgreementError::Override`] if `node` is not the node ID of the key of
+/// `own`, or `named` is not the newest position of `not_own`, or
+/// `not_own` holds no record of the key.
+pub fn resume(
+    own: &AnchorSet,
+    net: &NetworkId,
+    signed: &[Vec<u8>],
+    not_own: &[Vec<u8>],
+    node: &Digest,
+    named: Position,
+) -> Result<Resume, AgreementError> {
+    let newest_not_own = own_records(own, net, not_own).map(|(p, _, _)| p).max();
+    if own.key(node).is_none() || newest_not_own != Some(named) {
+        return Err(AgreementError::Override);
+    }
+    let all: Vec<(Position, Option<Digest>)> = own_records(own, net, signed)
+        .chain(own_records(own, net, not_own))
+        .map(|(p, v, _)| (p, v))
+        .collect();
+    // `named` is among them, so there is a newest position.
+    let after = all.iter().map(|&(p, _)| p).fold(named, Ord::max);
+    let lock = all
+        .iter()
+        .filter(|(p, _)| p.step == Step::Precommit)
+        .filter_map(|&(p, v)| v.map(|v| (p.epoch, p.round, v)))
+        .max_by_key(|&(epoch, round, _)| (epoch, round));
+    Ok(Resume { after, lock })
+}
+
+// ------------------------------------------------------------ Inclusion
+
+/// What the tree of the epoch a client's registration named shows for it
+/// (LP-31-R52).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Inclusion {
+    /// The leaf holds its own `c`: taken.
+    Taken,
+    /// No leaf, or the `c` of a registration of its document it submitted
+    /// before: not taken, as when a replacement was censored.
+    NotTaken,
+    /// Another `c`: a registration of its document it did not make is
+    /// active.
+    Other,
+}
+
+impl Inclusion {
+    /// The outcome's name in test vectors.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Taken => "taken",
+            Self::NotTaken => "not-taken",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Whether a registration with commitment `c` was taken, given the `c` of
+/// every registration of the same document the client submitted before,
+/// `earlier`, and `leaf`, the value the checked tree proof shows under its
+/// `n-doc` (LP-31-R52).
+#[must_use]
+pub fn inclusion(c: &Digest, earlier: &[Digest], leaf: Option<&Digest>) -> Inclusion {
+    match leaf {
+        Some(v) if v == c => Inclusion::Taken,
+        Some(v) if !earlier.contains(v) => Inclusion::Other,
+        _ => Inclusion::NotTaken,
+    }
 }

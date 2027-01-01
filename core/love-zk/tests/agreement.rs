@@ -17,9 +17,10 @@ use love_proto::{
 };
 use love_zk::{
     agreement::{
-        self, AgreementError, History, Kind, ProveAnswer, Vote, certify, check_proposal,
-        check_prove, check_vote, first_epoch, history_prove, history_root, history_verify,
-        proposer, sign_proposal, sign_vote, value_id,
+        self, AgreementError, History, Inclusion, Kind, PeerCheck, Position, ProveAnswer, Resume,
+        Step, Vote, certify, check_proposal, check_prove, check_vote, first_epoch, history_prove,
+        history_root, history_verify, inclusion, peer_check, proposer, resume, sign_proposal,
+        sign_vote, value_id,
     },
     epoch::AnchorSet,
     smt::{End, Proof, Tree},
@@ -549,6 +550,43 @@ fn proposals_that_do_not_check_are_refused() {
         checked(cose::sign_payload(&a, &NET, RegistryProposal::NAME, b"\xa0").unwrap()),
         Err(AgreementError::Malformed)
     );
+    // spec: LP-31-R26, LP-31-R44
+    // The header names the proposal's epoch, and valid-round comes before
+    // the round; the signature is not even checked otherwise.
+    assert_eq!(
+        checked(proposal(&a, &NET, &|r| r.value.epoch = 8)),
+        Err(AgreementError::Epoch)
+    );
+    assert_eq!(
+        checked(proposal(&c, &NET, &|r| r.value.epoch = 8)),
+        Err(AgreementError::Epoch)
+    );
+    for (round, vr, ok) in [
+        (1, 0, true),
+        (2, 1, true),
+        (1, 1, false),
+        (1, 2, false),
+        (0, 0, false),
+    ] {
+        let env = proposal(&a, &NET, &|r| {
+            r.round = round;
+            r.valid_round = Some(vr);
+        });
+        let expected = if ok {
+            Ok(())
+        } else {
+            Err(AgreementError::Round)
+        };
+        assert_eq!(checked(env), expected, "round {round} vr {vr}");
+    }
+    assert_eq!(
+        sign_proposal(&a, &NET, 7, 0, None, header(8)),
+        Err(AgreementError::Epoch)
+    );
+    assert_eq!(
+        sign_proposal(&a, &NET, 7, 1, Some(1), header(7)),
+        Err(AgreementError::Round)
+    );
 }
 
 #[test]
@@ -561,6 +599,8 @@ fn errors_have_codes() {
         (AgreementError::Key, "bad-key"),
         (AgreementError::Policy, "other-policy"),
         (AgreementError::Epoch, "wrong-epoch"),
+        (AgreementError::Round, "bad-valid-round"),
+        (AgreementError::Override, "wrong-override"),
         (AgreementError::History, "bad-history"),
         (AgreementError::Proof, "invalid-proof"),
     ];
@@ -775,4 +815,210 @@ fn a_prove_answer_is_checked_against_the_certified_header() {
         AgreementError::from(love_zk::smt::ProofError::Invalid),
         AgreementError::Proof
     );
+}
+
+/// A vote of `k`'s in epoch 7.
+#[cfg(test)]
+fn vote(k: &Key, kind: Kind, round: u64, value: Option<[u8; 32]>) -> Vec<u8> {
+    sign_vote(k, &NET, kind, 7, round, value, 0).unwrap()
+}
+
+#[cfg(test)]
+const fn at(epoch: u64, round: u64, step: Step) -> Position {
+    Position { epoch, round, step }
+}
+
+#[test]
+fn records_are_ordered_by_epoch_then_round_then_step() {
+    // spec: LP-31-R48
+    assert!(Step::Proposal < Step::Prevote && Step::Prevote < Step::Precommit);
+    assert!(at(7, 0, Step::Precommit) < at(7, 1, Step::Proposal));
+    assert!(at(7, 9, Step::Precommit) < at(8, 0, Step::Proposal));
+    let names = [Step::Proposal, Step::Prevote, Step::Precommit].map(Step::name);
+    assert_eq!(names, ["proposal", "prevote", "precommit"]);
+}
+
+#[test]
+fn the_peer_vote_check_fails_on_a_newer_or_conflicting_record_of_its_own_key() {
+    // spec: LP-31-R48
+    let (a, b) = (anchor(1), anchor(2));
+    let own = set(std::slice::from_ref(&a));
+    let check = |held: &[Vec<u8>], shown: &[Vec<u8>]| peer_check(&own, &NET, held, shown);
+    let failing = |held: &[Vec<u8>], shown: &[Vec<u8>]| check(held, shown).failing;
+    let pre0 = vote(&a, Kind::Prevote, 0, Some(d(1)));
+    let com0 = vote(&a, Kind::Precommit, 0, Some(d(1)));
+    let held = vec![pre0.clone(), com0.clone()];
+    // Peers showing nothing, or what it holds: the check passes, with
+    // nothing to store.
+    assert_eq!(check(&held, &[]), PeerCheck::default());
+    assert_eq!(
+        check(&held, &[pre0.clone(), com0.clone()]),
+        PeerCheck::default()
+    );
+    // A newer record of its own key fails it, a later round as a later step.
+    let pre1 = vote(&a, Kind::Prevote, 1, None);
+    assert_eq!(
+        check(&held, std::slice::from_ref(&pre1)),
+        PeerCheck {
+            failing: vec![pre1.clone()],
+            unheld: vec![pre1.clone()],
+        }
+    );
+    assert_eq!(
+        failing(std::slice::from_ref(&pre0), std::slice::from_ref(&com0)),
+        vec![com0.clone()]
+    );
+    let proposal = sign_proposal(&a, &NET, 8, 0, None, header(8)).unwrap();
+    assert_eq!(
+        failing(&held, std::slice::from_ref(&proposal)),
+        vec![proposal]
+    );
+    // A different record at the position of one it holds fails it: here the
+    // same vote signed again, as a second instance would.
+    let twin = vote(&a, Kind::Precommit, 0, Some(d(1)));
+    assert_ne!(twin, com0);
+    assert_eq!(
+        failing(&held, std::slice::from_ref(&twin)),
+        vec![twin.clone()]
+    );
+    let other = vote(&a, Kind::Prevote, 0, Some(d(2)));
+    assert_eq!(failing(&held, std::slice::from_ref(&other)), vec![other]);
+    // An older record it does not hold passes, as its durable state covers
+    // a newer position, but is still to be stored: an unknown precommit
+    // still binds it.
+    let older = sign_vote(&a, &NET, Kind::Precommit, 6, 3, Some(d(3)), 0).unwrap();
+    assert_eq!(
+        check(&held, std::slice::from_ref(&older)),
+        PeerCheck {
+            failing: vec![],
+            unheld: vec![older],
+        }
+    );
+    // An older record it does not hold in the epoch of its newest fails:
+    // durable storage holds every record of that height it signed.
+    let com1 = vote(&a, Kind::Precommit, 1, Some(d(2)));
+    let pre2 = vote(&a, Kind::Prevote, 2, None);
+    let later = [held.clone(), vec![pre2]].concat();
+    assert_eq!(failing(&later, std::slice::from_ref(&com1)), vec![com1]);
+    // Once stored as not its own, a record shown again passes.
+    let stored = [held.clone(), vec![twin.clone(), pre1.clone()]].concat();
+    assert_eq!(check(&stored, &[twin, pre1.clone()]), PeerCheck::default());
+    // With nothing held, any record of its key is newer.
+    assert_eq!(failing(&[], std::slice::from_ref(&pre0)), vec![pre0]);
+    // A record of its own key under another policy counts, in what it is
+    // shown and in what it holds.
+    let policy1 = sign_vote(&a, &NET, Kind::Prevote, 9, 0, None, 1).unwrap();
+    assert_eq!(
+        failing(&held, std::slice::from_ref(&policy1)),
+        vec![policy1.clone()]
+    );
+    assert!(failing(std::slice::from_ref(&policy1), std::slice::from_ref(&com0)).is_empty());
+    // Records of other keys or networks, or garbage, are ignored, in what
+    // it holds and in what it is shown.
+    let b_vote = vote(&b, Kind::Prevote, 5, None);
+    let net6 = sign_vote(&a, &[6; 32], Kind::Prevote, 9, 0, None, 0).unwrap();
+    let junk = vec![b_vote, net6, b"garbage".to_vec()];
+    assert_eq!(check(&held, &junk), PeerCheck::default());
+    assert_eq!(failing(&junk, std::slice::from_ref(&com0)), vec![com0]);
+}
+
+#[test]
+fn an_override_resumes_after_every_record_shown_and_takes_their_lock() {
+    // spec: LP-31-R48
+    let a = anchor(1);
+    let own = set(std::slice::from_ref(&a));
+    let me = node(&a);
+    let over = |signed: &[Vec<u8>], not_own: &[Vec<u8>], named| {
+        resume(&own, &NET, signed, not_own, &me, named)
+    };
+    let signed = vec![
+        vote(&a, Kind::Prevote, 0, Some(d(1))),
+        vote(&a, Kind::Precommit, 0, Some(d(1))),
+    ];
+    // Shown: a precommit for another value in round 1, then a nil prevote
+    // in round 2.
+    let not_own = vec![
+        vote(&a, Kind::Precommit, 1, Some(d(2))),
+        vote(&a, Kind::Prevote, 2, None),
+    ];
+    assert_eq!(
+        over(&signed, &not_own, at(7, 2, Step::Prevote)),
+        Ok(Resume {
+            after: at(7, 2, Step::Prevote),
+            lock: Some((7, 1, d(2))),
+        })
+    );
+    // Peers keep the newest record and the newest value precommit of a
+    // key: the earlier precommit binds the anchor though a nil prevote
+    // came after it. An override naming another node ID is refused.
+    let b = node(&anchor(2));
+    assert_eq!(
+        resume(&own, &NET, &signed, &not_own, &b, at(7, 2, Step::Prevote)),
+        Err(AgreementError::Override)
+    );
+    // An override naming another record, or with nothing marked as not its
+    // own, is refused.
+    for named in [
+        at(7, 1, Step::Precommit),
+        at(7, 2, Step::Precommit),
+        at(8, 0, Step::Proposal),
+    ] {
+        assert_eq!(
+            over(&signed, &not_own, named),
+            Err(AgreementError::Override)
+        );
+    }
+    assert_eq!(
+        over(&signed, &[], at(7, 0, Step::Precommit)),
+        Err(AgreementError::Override)
+    );
+    // Its own records newer than those shown still bound it, and its own
+    // lock holds where it is newer.
+    let newer = vec![
+        vote(&a, Kind::Precommit, 3, Some(d(3))),
+        vote(&a, Kind::Prevote, 4, None),
+    ];
+    assert_eq!(
+        over(&newer, &not_own, at(7, 2, Step::Prevote)),
+        Ok(Resume {
+            after: at(7, 4, Step::Prevote),
+            lock: Some((7, 3, d(3))),
+        })
+    );
+    // A proposal shown names its value but implies no lock; nil precommits
+    // imply none either.
+    let proposal = sign_proposal(&a, &NET, 7, 5, None, header(7)).unwrap();
+    let nil = vote(&a, Kind::Precommit, 4, None);
+    assert_eq!(
+        over(&[], &[nil, proposal], at(7, 5, Step::Proposal)),
+        Ok(Resume {
+            after: at(7, 5, Step::Proposal),
+            lock: None,
+        })
+    );
+    // The lock is that of the newest precommit, by epoch then round.
+    let old = sign_vote(&a, &NET, Kind::Precommit, 6, 9, Some(d(9)), 0).unwrap();
+    let new = sign_vote(&a, &NET, Kind::Precommit, 8, 0, Some(d(8)), 0).unwrap();
+    let mid = vote(&a, Kind::Precommit, 5, Some(d(5)));
+    assert_eq!(
+        over(&[new, old], &[mid], at(7, 5, Step::Precommit)),
+        Ok(Resume {
+            after: at(8, 0, Step::Precommit),
+            lock: Some((8, 0, d(8))),
+        })
+    );
+}
+
+#[test]
+fn a_client_counts_its_registration_taken_only_by_its_own_c() {
+    // spec: LP-31-R52
+    let (c, earlier, stranger) = (d(1), [d(2), d(3)], d(4));
+    assert_eq!(inclusion(&c, &earlier, Some(&c)), Inclusion::Taken);
+    assert_eq!(inclusion(&c, &earlier, None), Inclusion::NotTaken);
+    // A censored replacement: the earlier registration stays in the leaf.
+    assert_eq!(inclusion(&c, &earlier, Some(&d(3))), Inclusion::NotTaken);
+    assert_eq!(inclusion(&c, &earlier, Some(&stranger)), Inclusion::Other);
+    assert_eq!(inclusion(&c, &[], Some(&d(2))), Inclusion::Other);
+    let names = [Inclusion::Taken, Inclusion::NotTaken, Inclusion::Other].map(Inclusion::name);
+    assert_eq!(names, ["taken", "not-taken", "other"]);
 }
