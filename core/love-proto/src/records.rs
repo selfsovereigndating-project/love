@@ -1464,6 +1464,8 @@ pub struct AgreementRequest {
     pub key: Option<Digest>,
     /// Decided, prove: whether to include the latest certificate.
     pub cert: Option<bool>,
+    /// Decided: whether to include the history peaks before that epoch.
+    pub peaks: Option<bool>,
 }
 
 impl FromValue for AgreementRequest {
@@ -1484,6 +1486,7 @@ impl FromValue for AgreementRequest {
             vote: r.opt("vote"),
             key: r.opt("key"),
             cert: r.opt("cert"),
+            peaks: r.opt("peaks"),
         };
         r.finish(s)
     }
@@ -1506,6 +1509,7 @@ impl ToValue for AgreementRequest {
             .opt("vote", self.vote.as_ref())
             .opt("key", self.key.as_ref())
             .opt("cert", self.cert.as_ref())
+            .opt("peaks", self.peaks.as_ref())
             .finish()
     }
 }
@@ -1529,6 +1533,7 @@ impl Record for AgreementRequest {
             vote: Some(Bytes(vec![1, 2, 3])),
             key: Some([7; 32]),
             cert: Some(true),
+            peaks: Some(true),
         }
     }
 }
@@ -1554,7 +1559,7 @@ pub struct AgreementResponse {
     pub value: Option<EpochHeader>,
     /// Prove: the latest decided header.
     pub latest: Option<EpochHeader>,
-    /// Prove: history proof (LP-31-R49).
+    /// Prove: history proof; decided: history peaks (LP-31-R49).
     pub history: Option<Vec<Digest>>,
     /// Prove: LP-31-R22, root first.
     pub siblings: Option<Vec<Digest>>,
