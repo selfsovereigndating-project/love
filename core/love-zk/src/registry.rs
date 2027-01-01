@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use love_proto::records::{Digest, Timestamp};
 
-use crate::smt::Tree;
+use crate::{smt::Tree, state::State};
 
 /// The re-registration cooldown, in seconds: 90 days (LP-31-R19). It does
 /// not depend on the epoch length.
@@ -54,8 +54,7 @@ pub enum RegistryError {
     EpochRange,
     /// A client record does not name the next epoch to start (LP-31-R9).
     WrongEpoch,
-    /// An entry names an epoch whose root this anchor signed or that is
-    /// final (LP-31-R29).
+    /// An entry names an epoch whose root is final (LP-31-R29).
     Sealed,
     /// The entries do not give the final root they were meant to reach.
     RootMismatch,
@@ -193,8 +192,8 @@ impl Registry {
         self.insert(e)
     }
 
-    /// Seals `epoch` and every earlier one, once this anchor has signed its
-    /// root or it is final (LP-31-R29).
+    /// Seals `epoch` and every earlier one, once its root is final
+    /// (LP-31-R29): an epoch this anchor signed stays open until then.
     pub fn seal(&mut self, epoch: u64) {
         self.sealed = Some(self.sealed.map_or(epoch, |s| s.max(epoch)));
     }
@@ -213,33 +212,40 @@ impl Registry {
         self.sealed
     }
 
-    /// Catches up to `root`, final for `epoch`, with `entries` that other
-    /// anchors sent, sealed epochs included, then seals `epoch`
-    /// (LP-31-R29). Only entries needed for that root are taken: for each
-    /// document, entries are left out while leaving one out keeps the
-    /// document's leaf in `epoch`, computed from this registry's own
-    /// entries and those kept, so every entry taken changes that leaf. The
-    /// root does not cover the rest (an expired or revoked active entry is
-    /// no leaf), entries already held among them. `epoch` must not be
-    /// before the latest sealed epoch, so catching up never rewrites a
-    /// later sealed one. Returns how many entries were added; nothing
-    /// changes on an error.
+    /// Catches up to `root` and `state`, final for `epoch` (LP-31-R29,
+    /// R37, R42), with `entries`, those the anchor that signed them held
+    /// for epochs `from` to `epoch` when it signed: the entries of those
+    /// epochs held here are dropped, and of those sent, only the ones the
+    /// final root and state need are taken. For each document, entries are
+    /// left out, the latest first, while leaving one out keeps the
+    /// document's leaf and active entry in `epoch`, computed from the
+    /// entries kept and this registry's own of other epochs, so every entry
+    /// taken changes one of them, and of two that give the same leaf the
+    /// earlier is kept. A registration that missed the final epoch it
+    /// names is therefore dropped (LP-31-R9, R40). Then seals `epoch`.
+    /// Returns how many entries were added; nothing changes on an error.
+    ///
+    /// `from` may be at or before the latest sealed epoch: the caller
+    /// starts there only to reach the latest final root when its chain
+    /// does not hold that sealed epoch (LP-31-R29, R40).
     ///
     /// # Errors
-    /// [`RegistryError::WrongEpoch`] if an entry names an epoch after
-    /// `epoch`, which the root check could not cover;
-    /// [`RegistryError::Batch`] for more than [`MAX_CATCH_UP`] entries, or
-    /// more than [`MAX_CATCH_UP_PER_DOC`] for one document;
-    /// [`RegistryError::Sealed`] if `epoch` is before the latest sealed
-    /// epoch; [`RegistryError::RootMismatch`] if the entries taken do not
-    /// give `root`; and as [`Registry::start`].
+    /// [`RegistryError::WrongEpoch`] if an entry names an epoch outside
+    /// `from` to `epoch`; [`RegistryError::Batch`] if the final root and
+    /// state need more than [`MAX_CATCH_UP`] of the entries, or more than
+    /// [`MAX_CATCH_UP_PER_DOC`] of one document's are on its walk to the
+    /// active entry, however many were sent; [`RegistryError::Sealed`] if `epoch` is before the
+    /// latest sealed epoch; [`RegistryError::RootMismatch`] if the entries
+    /// do not give `root` and `state`; and as [`Registry::start`].
     pub fn catch_up(
         &mut self,
         entries: &[Entry],
+        from: u64,
         epoch: u64,
         root: &Digest,
+        state: &Digest,
     ) -> Result<usize, RegistryError> {
-        if entries.iter().any(|e| e.epoch > epoch) {
+        if entries.iter().any(|e| e.epoch < from || e.epoch > epoch) {
             return Err(RegistryError::WrongEpoch);
         }
         let mut docs: BTreeMap<Digest, BTreeSet<Version>> = BTreeMap::new();
@@ -248,38 +254,64 @@ impl Registry {
                 .or_default()
                 .insert((e.epoch, e.c, e.exp, e.issuer));
         }
-        if entries.len() > MAX_CATCH_UP || docs.values().any(|d| d.len() > MAX_CATCH_UP_PER_DOC) {
-            return Err(RegistryError::Batch);
-        }
         if self.sealed.is_some_and(|s| epoch < s) {
             return Err(RegistryError::Sealed);
         }
         let start = self.start(epoch)?;
-        let mut next = self.clone();
+        let mut base = self.clone();
+        for versions in base.entries.values_mut() {
+            versions.retain(|v| !(from..=epoch).contains(&v.0));
+        }
+        let mut next = base.clone();
         let mut added = 0;
+        let mut taken = 0;
         for (n_doc, mut kept) in docs {
-            let own = self.entries.get(&n_doc).cloned().unwrap_or_default();
-            let leaf = |sent: &BTreeSet<Version>| {
+            let own = base.entries.get(&n_doc).cloned().unwrap_or_default();
+            // An entry off the walk to the active one never changes it:
+            // leave those out first, so that the search below stays small.
+            let mut all = own.clone();
+            all.extend(&kept);
+            let walked = walk_of(base.epoch_len, &all, epoch);
+            kept.retain(|v| walked.contains(v));
+            // The limits apply to what the final root and state can need,
+            // not to what was sent (LP-31-R37).
+            if kept.len() > MAX_CATCH_UP_PER_DOC {
+                return Err(RegistryError::Batch);
+            }
+            // What the final root and state hold of the document: its leaf
+            // and its active entry, expired, revoked or not (LP-31-R42).
+            let held = |sent: &BTreeSet<Version>| {
                 let mut all = own.clone();
                 all.extend(sent);
-                self.leaf(&all, epoch, start)
+                (
+                    base.leaf(&all, epoch, start),
+                    base.walk(&all, epoch).copied(),
+                )
             };
-            // Leave out, one at a time, entries the leaf does not need.
-            while let Some(v) = kept.iter().copied().find(|v| {
+            // Leave out, one at a time and the latest first, entries
+            // neither needs: an entry that changes nothing of `epoch`
+            // could still change a later epoch's.
+            while let Some(v) = kept.iter().rev().copied().find(|v| {
                 let mut without = kept.clone();
                 without.remove(v);
-                leaf(&without) == leaf(&kept)
+                held(&without) == held(&kept)
             }) {
                 kept.remove(&v);
             }
-            if !kept.is_empty() {
-                added += kept.len();
-                next.entries.entry(n_doc).or_default().extend(kept);
+            taken += kept.len();
+            if taken > MAX_CATCH_UP {
+                return Err(RegistryError::Batch);
             }
+            added += kept
+                .iter()
+                .filter(|v| !self.entries.get(&n_doc).is_some_and(|o| o.contains(v)))
+                .count();
+            next.entries.entry(n_doc).or_default().extend(kept);
         }
+        next.entries.retain(|_, v| !v.is_empty());
         // Every entry names `epoch` or earlier, which has a start, so the
         // tree of `epoch` can be built.
-        if next.tree(epoch).map(|t| t.root()) != Ok(*root) {
+        if !next.gives(epoch, root, state) {
             return Err(RegistryError::RootMismatch);
         }
         next.seal(epoch);
@@ -287,17 +319,66 @@ impl Registry {
         Ok(added)
     }
 
-    /// Once `root` is final for `epoch` and this registry's own root,
+    /// Restores what this anchor held for epochs `from` to `epoch` when it
+    /// signed `root` and `state`, now final for `epoch` (LP-31-R37, R42):
+    /// its entries of those epochs become `entries`, which it verified
+    /// itself, so no batch limit applies. Then seals `epoch`; nothing
+    /// changes on an error.
+    ///
+    /// # Errors
+    /// As [`Registry::catch_up`], but never [`RegistryError::Batch`].
+    pub fn restore(
+        &mut self,
+        entries: &[Entry],
+        from: u64,
+        epoch: u64,
+        root: &Digest,
+        state: &Digest,
+    ) -> Result<(), RegistryError> {
+        if entries.iter().any(|e| e.epoch < from || e.epoch > epoch) {
+            return Err(RegistryError::WrongEpoch);
+        }
+        if self.sealed.is_some_and(|s| epoch < s) {
+            return Err(RegistryError::Sealed);
+        }
+        self.start(epoch)?;
+        let mut next = self.clone();
+        for versions in next.entries.values_mut() {
+            versions.retain(|v| !(from..=epoch).contains(&v.0));
+        }
+        for e in entries {
+            next.entries
+                .entry(e.n_doc)
+                .or_default()
+                .insert((e.epoch, e.c, e.exp, e.issuer));
+        }
+        next.entries.retain(|_, v| !v.is_empty());
+        if !next.gives(epoch, root, state) {
+            return Err(RegistryError::RootMismatch);
+        }
+        next.seal(epoch);
+        *self = next;
+        Ok(())
+    }
+
+    /// Once `root` and `state` are final for `epoch` and this registry's
+    /// own (LP-31-R42),
     /// drops for each document nullifier the entries of `epoch` or earlier
     /// other than the one active in `epoch` (LP-31-R30), and seals
     /// `epoch` so that they cannot come back. Returns how many were
     /// dropped.
     ///
     /// # Errors
-    /// [`RegistryError::RootMismatch`] if `root` is not this registry's
-    /// root of `epoch`, and as [`Registry::tree`].
-    pub fn prune(&mut self, epoch: u64, root: &Digest) -> Result<usize, RegistryError> {
-        if self.tree(epoch)?.root() != *root {
+    /// [`RegistryError::RootMismatch`] if `root` and `state` are not this
+    /// registry's of `epoch`, and as [`Registry::tree`].
+    pub fn prune(
+        &mut self,
+        epoch: u64,
+        root: &Digest,
+        state: &Digest,
+    ) -> Result<usize, RegistryError> {
+        self.tree(epoch)?;
+        if !self.gives(epoch, root, state) {
             return Err(RegistryError::RootMismatch);
         }
         // A final epoch is sealed, so pruned entries cannot come back.
@@ -378,6 +459,33 @@ impl Registry {
         self.start(k).map(|_| k)
     }
 
+    /// Whether this registry gives `root` and `state` for `epoch`.
+    fn gives(&self, epoch: u64, root: &Digest, state: &Digest) -> bool {
+        self.tree(epoch).map(|t| t.root()) == Ok(*root) && self.state(epoch) == Ok(*state)
+    }
+
+    /// The state digest of `epoch` (LP-31-R42): of every document's active
+    /// entry in `epoch`, whether it expired or its issuer is revoked.
+    ///
+    /// # Errors
+    /// [`RegistryError::EpochRange`] if `epoch` has no start time.
+    pub fn state(&self, epoch: u64) -> Result<Digest, RegistryError> {
+        self.start(epoch)?;
+        let mut state = State::new();
+        for (n_doc, versions) in &self.entries {
+            if let Some(&(named, c, exp, issuer)) = self.walk(versions, epoch) {
+                state.add(&Entry {
+                    n_doc: *n_doc,
+                    c,
+                    epoch: named,
+                    exp,
+                    issuer,
+                });
+            }
+        }
+        Ok(state.digest())
+    }
+
     /// The tree of `epoch`: for every document nullifier, the commitment of
     /// its active registration, unless its document expired at or before
     /// the epoch's start or its issuer is revoked from that epoch or an
@@ -409,6 +517,21 @@ impl Registry {
             .filter(|v| v.2 > start && !revoked(&v.3))
             .map(|v| v.1)
     }
+}
+
+/// The versions [`active_version`] passes through up to `epoch`, each
+/// active in turn.
+fn walk_of(epoch_len: u64, versions: &BTreeSet<Version>, epoch: u64) -> BTreeSet<Version> {
+    let mut walked = BTreeSet::new();
+    let mut active: Option<&Version> = None;
+    for v in versions.iter().take_while(|v| v.0 <= epoch) {
+        // As in `active_version`.
+        if active.is_none_or(|a| (v.0 - a.0) * epoch_len >= COOLDOWN) {
+            active = Some(v);
+            walked.insert(*v);
+        }
+    }
+    walked
 }
 
 /// The active version among `versions`, for epochs of `epoch_len`

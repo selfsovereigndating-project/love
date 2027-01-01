@@ -1,8 +1,12 @@
 //! LP-31 operations, run against `love-zk`.
 //!
 //! - `registry.root`: input `{"epoch_len", "epoch", "entries": [{"n_doc_hex",
-//!   "c_hex", "epoch", "exp"?}]}`; output `{"root_hex", "count"}`, the root
-//!   and leaf count of the tree of `epoch`.
+//!   "c_hex", "epoch", "exp"?}]}`; output `{"root_hex", "count",
+//!   "state_hex"}`, the root and leaf count of the tree of `epoch` and its
+//!   state digest (LP-31-R42).
+//! - `registry.state`: input `{"entries"}` as for `registry.root`; output
+//!   `{"sum_hex", "state_hex"}`, the lane sum of exactly those entries and
+//!   its digest (LP-31-R42).
 //! - `registry.prove`: as `registry.root`, plus `key_hex`; output
 //!   `{"root_hex", "siblings", "end"}`, with `end` `null` or
 //!   `{"key_hex", "value_hex"}`.
@@ -15,7 +19,8 @@
 //!   "roots": [envelope_hex]}`, the encoded `composite-key`s of the anchor
 //!   set and signed `epoch-root` records in arrival order (records that do
 //!   not check are ignored); output `{"final"}`, `null` or `{"root_hex",
-//!   "count", "trust"}`.
+//!   "state_hex", "count", "trust", "base"}`, `base` `null` when the root
+//!   builds on no final epoch (LP-31-R40).
 //! - `registry.id`: input `{"registration_hex"}`, a canonical
 //!   `registration`; output `{"id_hex"}`.
 //! - `registry.sum`: input `{"ids": [id_hex]}`, a set of registration IDs
@@ -41,6 +46,7 @@ use love_zk::{
     epoch::{AnchorSet, Finality},
     registry::{Entry, NEVER, Registry, RegistryError},
     smt::{End, Proof, ProofError, Tree},
+    state::State,
     synthetic,
 };
 use serde_json::{Value, json};
@@ -50,6 +56,7 @@ use crate::Registry as Ops;
 /// Adds the LP-31 operations to `registry`.
 pub fn register(registry: &mut Ops) {
     registry.register("registry.root", registry_root);
+    registry.register("registry.state", registry_state);
     registry.register("registry.prove", registry_prove);
     registry.register("smt.verify", smt_verify);
     registry.register("registry.first-epoch", first_epoch);
@@ -102,6 +109,10 @@ fn code(e: RegistryError) -> String {
 }
 
 fn tree(input: &Value) -> Result<Tree, String> {
+    registry(input)?.tree(uint(input, "epoch")?).map_err(code)
+}
+
+fn registry(input: &Value) -> Result<Registry, String> {
     let mut reg = Registry::new(uint(input, "epoch_len")?).map_err(code)?;
     let entries = input
         .get("entries")
@@ -118,12 +129,35 @@ fn tree(input: &Value) -> Result<Tree, String> {
         reg.revoke(digest(r, "issuer_hex")?, uint(r, "epoch")?)
             .map_err(code)?;
     }
-    reg.tree(uint(input, "epoch")?).map_err(code)
+    Ok(reg)
 }
 
 fn registry_root(input: &Value) -> Result<Value, String> {
-    let t = tree(input)?;
-    Ok(json!({ "root_hex": hex::encode(t.root()), "count": t.len() }))
+    let reg = registry(input)?;
+    let epoch = uint(input, "epoch")?;
+    let t = reg.tree(epoch).map_err(code)?;
+    // An epoch with a tree has a start, so it has a state digest too.
+    let state = reg.state(epoch).unwrap_or_default();
+    Ok(json!({
+        "root_hex": hex::encode(t.root()),
+        "count": t.len(),
+        "state_hex": hex::encode(state),
+    }))
+}
+
+fn registry_state(input: &Value) -> Result<Value, String> {
+    let mut state = State::new();
+    for e in input
+        .get("entries")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?
+    {
+        state.add(&entry(e)?);
+    }
+    Ok(json!({
+        "sum_hex": hex::encode(state.sum()),
+        "state_hex": hex::encode(state.digest()),
+    }))
 }
 
 fn registry_prove(input: &Value) -> Result<Value, String> {
@@ -207,10 +241,29 @@ fn epoch_final(input: &Value) -> Result<Value, String> {
         // Records that do not check are ignored (LP-31-R28).
         let _ = f.add(&bytes(r)?, started);
     }
-    let out = f.final_root(epoch, uint(input, "trust")?).map_or(
-        Value::Null,
-        |r| json!({ "root_hex": hex::encode(r.root), "count": r.count, "trust": r.trust }),
-    );
+    // Records sent together, as in a roots answer (LP-31-R28, R36).
+    if let Some(certs) = input.get("certificates") {
+        for cert in certs.as_array().ok_or_else(invalid)? {
+            let records = cert
+                .as_array()
+                .ok_or_else(invalid)?
+                .iter()
+                .map(bytes)
+                .collect::<Result<Vec<_>, _>>()?;
+            f.certify(epoch, &records, started);
+        }
+    }
+    let out = f
+        .final_root(epoch, uint(input, "trust")?)
+        .map_or(Value::Null, |r| {
+            json!({
+                "root_hex": hex::encode(r.root),
+                "state_hex": hex::encode(r.state),
+                "count": r.count,
+                "trust": r.trust,
+                "base": r.base,
+            })
+        });
     Ok(json!({ "final": out }))
 }
 

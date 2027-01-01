@@ -612,10 +612,24 @@ fn anchor_hex(k: &Anchor) -> String {
 /// A signed root of epoch 9 by `k`, on network `net`, for root byte `b`.
 #[cfg(test)]
 fn root_by(k: &Anchor, net: u8, b: u8) -> String {
+    root_on(k, net, b, None)
+}
+
+/// As [`root_by`], building on the final epoch `base` (LP-31-R40).
+#[cfg(test)]
+fn root_on(k: &Anchor, net: u8, b: u8, base: Option<u64>) -> String {
+    root_in(k, net, b, base, [b; 32])
+}
+
+/// As [`root_on`], with the state digest `state` (LP-31-R42).
+#[cfg(test)]
+fn root_in(k: &Anchor, net: u8, b: u8, base: Option<u64>, state: [u8; 32]) -> String {
     let r = love_zk::epoch::Root {
         root: [b; 32],
+        state,
         count: u64::from(b),
         trust: 3,
+        base,
     };
     hex::encode(love_zk::epoch::sign(k, &[net; 32], 9, r).unwrap())
 }
@@ -628,10 +642,59 @@ fn finality_vectors() -> Vec<Value> {
     let set = |n: usize| keys[..n].iter().map(anchor_hex).collect::<Vec<_>>();
     finality_cases(&keys)
         .into_iter()
+        .chain(base_cases(&keys))
         .map(|(id, description, n, roots)| {
             let started = if id == "final-early" { 8 } else { 9 };
             let trust = if id == "final-other-trust" { 4 } else { 3 };
             let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set(n), "epoch": 9, "started": started, "trust": trust, "roots": roots});
+            vector(id, description, R28, "epoch.final", &input)
+        })
+        .chain(certificate_vectors(&keys))
+        .collect()
+}
+
+/// A certificate case: id, description, votes and records sent together.
+#[cfg(test)]
+type Certificate = (&'static str, &'static str, Vec<String>, Vec<Vec<String>>);
+
+/// Certificates received whole after an equivocation (LP-31-R28, R36):
+/// id, description, the votes taken one at a time, and the records sent
+/// together, for four anchors and epoch 9.
+#[cfg(test)]
+fn certificate_vectors(keys: &[Anchor]) -> Vec<Value> {
+    let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
+    let seen = vec![by(0, 1), by(1, 1), by(2, 2)];
+    let cases: Vec<Certificate> = vec![
+        (
+            "final-certificate",
+            "A certificate sent whole is final though one of its signers was seen signing another root",
+            seen.clone(),
+            vec![vec![by(0, 1), by(1, 1), by(2, 1)]],
+        ),
+        (
+            "final-certificate-short",
+            "Two records sent together are no certificate of four anchors",
+            seen.clone(),
+            vec![vec![by(0, 1), by(1, 1)]],
+        ),
+        (
+            "final-certificate-mixed",
+            "Records of two roots sent together make no certificate for either",
+            seen,
+            vec![vec![by(0, 1), by(1, 1), by(2, 2)]],
+        ),
+        (
+            "final-certificate-twice",
+            "One anchor twice in a certificate counts once",
+            vec![],
+            vec![vec![by(0, 1), by(0, 1), by(1, 1)]],
+        ),
+    ];
+    let set: Vec<String> = keys[..4].iter().map(anchor_hex).collect();
+    cases
+        .into_iter()
+        .map(|(id, description, roots, certificates)| {
+            let input = json!({"net_hex": hex::encode([5u8; 32]), "anchors": set, "epoch": 9, "started": 9, "trust": 3, "roots": roots, "certificates": certificates});
             vector(id, description, R28, "epoch.final", &input)
         })
         .collect()
@@ -693,7 +756,13 @@ fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Ve
         ),
         (
             "final-equivocation",
-            "An anchor that signs two roots counts for neither",
+            "An anchor seen signing two roots before a quorum counts for neither",
+            4,
+            vec![by(0, 1), by(1, 1), by(2, 2), by(2, 1)],
+        ),
+        (
+            "final-equivocation-late",
+            "A quorum stands after one of its signers signs another root",
             4,
             vec![by(0, 1), by(1, 1), by(2, 1), by(2, 2)],
         ),
@@ -736,11 +805,87 @@ fn finality_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Ve
     ]
 }
 
+/// State-digest vectors (LP-31-R42): two entries alone and together, so
+/// that the lane-wise sum can be checked, the empty sum, and an issuer.
+#[cfg(test)]
+fn state_vectors() -> Vec<Value> {
+    let a = e(1, 11, 3);
+    let b = exp(e(2, 12, 4), 1);
+    let mut c = e(3, 13, 5);
+    c["issuer_hex"] = json!(d(9));
+    let cases = [
+        ("state-empty", "No entries: the sum is all zeros", vec![]),
+        (
+            "state-one",
+            "One entry: the sum is its lanes",
+            vec![a.clone()],
+        ),
+        (
+            "state-other",
+            "Another entry, expired: the sum is its lanes",
+            vec![b.clone()],
+        ),
+        (
+            "state-two",
+            "Both: each lane is the sum of theirs modulo 2^16",
+            vec![a.clone(), b.clone()],
+        ),
+        (
+            "state-two-reversed",
+            "Both in the other order: the same sum",
+            vec![b, a],
+        ),
+        ("state-issuer", "An entry with an issuer", vec![c]),
+    ];
+    cases
+        .into_iter()
+        .map(|(id, description, entries)| {
+            vector(
+                id,
+                description,
+                &["LP-31-R42"],
+                "registry.state",
+                &json!({ "entries": entries }),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn state_lanes_add_up() {
+    // spec: LP-31-R42
+    // The sum of two entries is the lane-wise sum of their own, modulo
+    // 2^16, and does not depend on their order.
+    let reg = Registry::reference();
+    let op = reg.get("registry.state").unwrap();
+    let sum = |entries: Vec<Value>| -> Vec<u16> {
+        let out = op(&json!({ "entries": entries })).unwrap();
+        hex::decode(out["sum_hex"].as_str().unwrap())
+            .unwrap()
+            .chunks_exact(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .collect()
+    };
+    let (a, b) = (e(1, 11, 3), exp(e(2, 12, 4), 1));
+    let (one, other) = (sum(vec![a.clone()]), sum(vec![b.clone()]));
+    assert_eq!(one.len(), 1024);
+    let both: Vec<u16> = one
+        .iter()
+        .zip(&other)
+        .map(|(x, y)| x.wrapping_add(*y))
+        .collect();
+    assert_eq!(sum(vec![a.clone(), b.clone()]), both);
+    assert_eq!(sum(vec![b, a]), both);
+    assert_eq!(sum(vec![]), vec![0; 1024]);
+    assert!(op(&json!({})).is_err());
+}
+
 #[test]
 fn every_lp31_vector_passes() {
-    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28, LP-31-R31, LP-31-R32, LP-31-R34
+    // spec: LP-31-R18, LP-31-R19, LP-31-R20, LP-31-R21, LP-31-R22, LP-31-R23, LP-31-R24, LP-31-R25, LP-31-R26, LP-31-R28, LP-31-R31, LP-31-R32, LP-31-R34, LP-31-R42
     let mut all = root_vectors();
     all.extend(proof_vectors());
+    all.extend(state_vectors());
     pin("registry.json", &all);
     pin("issuer.json", &issuer_vectors());
     pin("carriage.json", &carriage_vectors());
@@ -765,6 +910,20 @@ fn malformed_inputs_are_invalid() {
     let z = "00".repeat(32);
     let ok_root = json!({"epoch_len": 15, "epoch": 0, "entries": [{"n_doc_hex": z, "c_hex": z, "epoch": 0, "exp": 9}]});
     assert!(r.get("registry.root").unwrap()(&ok_root).is_ok());
+    // A proof needs the epoch, and a state sum well-formed entries.
+    let mut no_epoch = ok_root.clone();
+    no_epoch.as_object_mut().unwrap().remove("epoch");
+    no_epoch["key_hex"] = json!(z);
+    assert_eq!(
+        r.get("registry.prove").unwrap()(&no_epoch).err().as_deref(),
+        Some("invalid-input")
+    );
+    assert_eq!(
+        r.get("registry.state").unwrap()(&json!({"entries": [{"n_doc_hex": "00"}]}))
+            .err()
+            .as_deref(),
+        Some("invalid-input")
+    );
     let mut bad_roots = Vec::new();
     for field in ["epoch_len", "epoch", "entries"] {
         let mut v = ok_root.clone();
@@ -892,6 +1051,9 @@ fn malformed_finality_inputs_are_invalid() {
         ("roots", json!([4])),
         ("roots", json!(["zz"])),
         ("net_hex", json!("05")),
+        ("certificates", json!({})),
+        ("certificates", json!([4])),
+        ("certificates", json!([["zz"]])),
     ] {
         let mut v = ok.clone();
         v[field] = bad;
@@ -932,6 +1094,7 @@ fn request(op: u64) -> RegistryRequest {
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     }
@@ -1029,6 +1192,7 @@ fn request_vectors() -> Vec<Value> {
             "a fetch resuming after an ID",
             RegistryRequest {
                 after: Some([9; 32]),
+                as_of: None,
                 ..range(2, 2, high)
             },
         ),
@@ -1067,6 +1231,7 @@ fn request_vectors() -> Vec<Value> {
             "a sum with a field of a fetch",
             RegistryRequest {
                 after: Some([9; 32]),
+                as_of: None,
                 ..range(1, 0, [0; 32])
             },
         ),
@@ -1086,7 +1251,7 @@ fn request_vectors() -> Vec<Value> {
             },
         ),
     ];
-    for (id, description, r) in requests {
+    for (id, description, r) in requests.into_iter().chain(as_of_requests()) {
         let input = json!({"request_hex": hex::encode(r.encode())});
         vs.push(vector(id, description, r31, "registry.request", &input));
     }
@@ -1217,4 +1382,64 @@ fn malformed_carriage_inputs_are_invalid() {
             "{op} {input}"
         );
     }
+}
+
+/// Requests with `as-of` (LP-31-R31, R41).
+fn as_of_requests() -> [(&'static str, &'static str, RegistryRequest); 3] {
+    let range = |op, as_of| RegistryRequest {
+        epoch: Some(7),
+        prefix: Some([0; 32]),
+        bits: Some(0),
+        as_of: Some(as_of),
+        ..request(op)
+    };
+    [
+        (
+            "request-fetch-as-of",
+            "a fetch of what an anchor held when it signed a later epoch",
+            range(2, 8),
+        ),
+        (
+            "request-fetch-as-of-earlier",
+            "a fetch as of an epoch before the one it names",
+            range(2, 6),
+        ),
+        ("request-sum-as-of", "a sum with as-of", range(1, 8)),
+    ]
+}
+
+/// The cases of [`finality_vectors`] about `base` (LP-31-R40).
+#[cfg(test)]
+fn base_cases(keys: &[Anchor]) -> Vec<(&'static str, &'static str, usize, Vec<String>)> {
+    let by = |i: usize, b: u8| root_by(&keys[i], 5, b);
+    vec![
+        (
+            "final-split-base",
+            "Votes that agree on the root but build on different final epochs",
+            4,
+            vec![by(0, 1), by(1, 1), root_on(&keys[2], 5, 1, Some(7))],
+        ),
+        (
+            "final-base",
+            "Four anchors, three sign a root building on final epoch 7",
+            4,
+            vec![
+                root_on(&keys[0], 5, 1, Some(7)),
+                root_on(&keys[1], 5, 1, Some(7)),
+                root_on(&keys[3], 5, 1, Some(7)),
+            ],
+        ),
+        (
+            "final-split-state",
+            "Votes that agree on root, count, trust and base but not on the state",
+            4,
+            vec![by(0, 1), by(1, 1), root_in(&keys[2], 5, 1, None, [2; 32])],
+        ),
+        (
+            "final-base-ahead",
+            "Records naming their own epoch as their base are malformed and ignored",
+            4,
+            (0..3).map(|i| root_on(&keys[i], 5, 1, Some(9))).collect(),
+        ),
+    ]
 }

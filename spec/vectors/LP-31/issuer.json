@@ -25,7 +25,8 @@
         "outcome": "accept",
         "output": {
           "count": 4,
-          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46"
+          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46",
+          "state_hex": "7edb4762d211e8b33e2a67f7156e442cdf8078472125d9722e27f1f6bf317738"
         }
       },
       "id": "LP-31/revoke-none",
@@ -69,7 +70,8 @@
         "outcome": "accept",
         "output": {
           "count": 4,
-          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46"
+          "root_hex": "e27941a09c4099cf5498a324fa8181b2b0ec68cebc31d9458d9e9196c49b1e46",
+          "state_hex": "7edb4762d211e8b33e2a67f7156e442cdf8078472125d9722e27f1f6bf317738"
         }
       },
       "id": "LP-31/revoke-before",
@@ -119,7 +121,8 @@
         "outcome": "accept",
         "output": {
           "count": 2,
-          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855",
+          "state_hex": "7edb4762d211e8b33e2a67f7156e442cdf8078472125d9722e27f1f6bf317738"
         }
       },
       "id": "LP-31/revoke-from",
@@ -169,7 +172,8 @@
         "outcome": "accept",
         "output": {
           "count": 2,
-          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855",
+          "state_hex": "794c64b9352cfe9246937d05785dc7521281ed244e2a651041e01d641d19f0a5"
         }
       },
       "id": "LP-31/revoke-from-alone",
@@ -201,7 +205,8 @@
         "outcome": "accept",
         "output": {
           "count": 2,
-          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855"
+          "root_hex": "fbc1e5d86932864a63df8ad2251ff7d3cddd7281f725ce4c0db1f9b95d46d855",
+          "state_hex": "7edb4762d211e8b33e2a67f7156e442cdf8078472125d9722e27f1f6bf317738"
         }
       },
       "id": "LP-31/revoke-twice",
@@ -255,7 +260,8 @@
         "outcome": "accept",
         "output": {
           "count": 0,
-          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+          "root_hex": "0000000000000000000000000000000000000000000000000000000000000000",
+          "state_hex": "cd7e92e801eae5a6155db948cfa3db450987d58cc528327d484f0f5ef162f432"
         }
       },
       "id": "LP-31/revoke-holds-cooldown",

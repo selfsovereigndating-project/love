@@ -9,16 +9,20 @@ A hundred registry anchors, each in its own /16, run `love-dhtnode
 registrar`: DHT servers that publish their endpoint records and carry the
 registry over LP-20 QUIC, with 15-second epochs. The last ten join when
 epoch FIRST + 3 starts and catch up. A registrant submits a registration
-every 2.5 seconds, each to anchors picked at random, so that they arrive
-in shuffled order; every fourth names an issuer that a trust-list update
-revokes from epoch FIRST + 7 on, after registrations of it in epochs
-FIRST + 5 and FIRST + 6.
+every 2.5 seconds from the start, while the anchors are still finding one
+another, each to anchors picked at random, so that they arrive in shuffled
+order; every fourth names an issuer that a trust-list update revokes from
+epoch FIRST + 7 on, after registrations of it in epochs FIRST + 5 and
+FIRST + 6. From the start of epoch FIRST + 4 to the end of FIRST + 5 the
+anchors are split in two halves that do not answer each other: that epoch misses finality, and its
+registrations, which stay in it, count in the next final root (LP-31-R40).
 
-The check passes when, for every epoch from FIRST + 2 to FIRST + 8, the
-anchors that saw its root become final agree on it (all hundred from
-FIRST + 4 on, all ninety of the start before), and its tree holds exactly
-the registrations of that epoch and earlier, without those of the revoked
-issuer from FIRST + 7 on.
+The check passes when no anchor saw a final root of epoch FIRST + 5 and,
+for every other epoch from FIRST + 2 to FIRST + 8, the anchors that saw
+its root become final agree on it (all hundred from FIRST + 4 on, all
+ninety of the start before), and its tree holds exactly the registrations
+of that epoch and earlier, without those of the revoked issuer from
+FIRST + 7 on.
 """
 import re
 import sys
@@ -33,6 +37,7 @@ FIRST = 946_684_800 // E
 REVOKED_FROM = FIRST + 7
 CHECKED = range(FIRST + 2, FIRST + 9)
 ALL_FROM = FIRST + 4
+SPLIT = FIRST + 5
 STOP_S = 9 * E + 60
 
 GRAPH = """\
@@ -127,6 +132,11 @@ def check(registrant, anchors):
             1 for e, revoked, n in regs if n > 0 and e <= k and not (revoked and k >= REVOKED_FROM)
         )
         seen = [r[k] for r in roots if k in r]
+        if k == SPLIT:
+            if seen:
+                problems.append(f"epoch {k - FIRST}: {len(seen)} anchors saw a final root of the split epoch")
+            print(f"epoch {k - FIRST}: split, {len(seen)} anchors saw a final root")
+            continue
         wanted = ANCHORS if k >= ALL_FROM else ANCHORS - LATE
         if len(seen) < wanted:
             problems.append(f"epoch {k - FIRST}: {len(seen)} anchors saw a final root, expected {wanted}")

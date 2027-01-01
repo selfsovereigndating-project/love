@@ -137,6 +137,10 @@ pub fn valid_request(r: &RegistryRequest) -> bool {
         (Some(p), Some(b)) => b <= ID_BITS && (b..ID_BITS).all(|i| !bit(&p, i)),
         _ => true,
     };
+    // `as-of` only on a fetch, for an epoch no later than the one named.
+    let as_of = r
+        .as_of
+        .is_none_or(|a| r.op == op::FETCH && r.epoch.is_some_and(|e| e <= a));
     let shape: &[[bool; 7]] = match r.op {
         op::SUBMIT => &[[true, false, false, false, false, false, false]],
         op::SUM => &[[false, true, true, true, false, false, false]],
@@ -148,7 +152,7 @@ pub fn valid_request(r: &RegistryRequest) -> bool {
         op::VOTE => &[[false, false, false, false, false, true, false]],
         _ => &[[false, true, false, false, false, false, true]],
     };
-    range && shape.contains(&fields)
+    range && as_of && shape.contains(&fields)
 }
 
 /// Whether a response to a request of operation `op` is well formed
@@ -177,8 +181,11 @@ pub fn valid_response(op: u64, r: &RegistryResponse) -> bool {
     fields == shape && leaf
 }
 
-/// Checks a registration's proof at time `now` and returns its entry, which
-/// names the registration's epoch, or `None` if it does not verify.
+/// Checks a registration's proof at time `at` and returns its entry, which
+/// names the registration's epoch, or `None` if it does not verify. An
+/// anchor passes the start of the epoch the registration names, so that
+/// every anchor reaches the same verdict whenever it sees it (LP-31-R9,
+/// R16).
 pub type Verify = Box<dyn Fn(&Registration, Timestamp) -> Option<Entry> + Send>;
 
 /// Signs the root of an epoch as an `epoch-root` record (LP-31-R26). It
@@ -199,7 +206,7 @@ struct Catch {
     /// The latest epoch whose final root differs from this anchor's own.
     epoch: u64,
     /// That root.
-    root: Digest,
+    root: Root,
     /// The epochs fetched.
     epochs: Vec<u64>,
     /// The epochs still being fetched.
@@ -209,6 +216,21 @@ struct Catch {
     /// When it started.
     since: Timestamp,
 }
+
+/// A registration no longer held, kept while a signing record may still
+/// need it: its entry, and the steps at which it was stored and dropped.
+#[derive(Clone, Debug)]
+struct Gone {
+    reg: Registration,
+    entry: Entry,
+    added: u64,
+    removed: u64,
+}
+
+/// How many of the latest open epochs a poll always reconciles: those
+/// not final, signed here or not; each poll adds one older open epoch, in
+/// turn (LP-31-R34).
+pub const OPEN_EPOCHS: usize = 4;
 
 /// A request for another anchor, by its node ID.
 pub type Outgoing = (Digest, RegistryRequest);
@@ -222,7 +244,30 @@ pub struct Anchor {
     regs: BTreeMap<u64, BTreeMap<Digest, Registration>>,
     /// The ID of the registration held for each entry (LP-31-R32).
     by_entry: BTreeMap<Entry, Digest>,
+    /// The entry of each registration held, by ID.
+    ids: BTreeMap<Digest, Entry>,
     signed: BTreeMap<u64, Root>,
+    /// A step counter: it moves on each time a registration is stored.
+    step: u64,
+    /// The step at which each registration held was stored.
+    added: BTreeMap<Digest, u64>,
+    /// Registrations dropped since the earliest signing still kept, by
+    /// epoch and ID: one record for each time it was dropped, so a
+    /// registration dropped, taken again and dropped again stays visible
+    /// to every signing that held it. Each record is seen by a signing
+    /// kept, and the times one registration was held do not overlap, so
+    /// it has at most one record per signing kept.
+    gone: BTreeMap<u64, BTreeMap<Digest, Vec<Gone>>>,
+    /// For each epoch it signed, the step it had reached then, so that it
+    /// can answer with what it held (LP-31-R41).
+    snapshots: BTreeMap<u64, u64>,
+    /// For each epoch it signed, the IDs of the registrations it held of
+    /// open epochs whose entries were active in that epoch: all a catch-up
+    /// to it needs (LP-31-R41).
+    actives: BTreeMap<u64, BTreeSet<Digest>>,
+    /// The older open epoch the last poll reconciled: the next poll
+    /// reconciles the one below it.
+    older: u64,
     catching: Option<Catch>,
     settled: BTreeSet<u64>,
     verify: Verify,
@@ -259,11 +304,8 @@ impl Anchor {
         first: u64,
         (verify, sign, trust): (Verify, Sign, Trust),
     ) -> Self {
-        let mut registry = registry;
-        // Epochs it signed before a restart stay sealed (LP-31-R29).
-        if let Some(&last) = signed.keys().next_back() {
-            registry.seal(last);
-        }
+        // Epochs it signed before a restart stay open until final
+        // (LP-31-R29); the signing record keeps it from signing them again.
         Self {
             me,
             peers: peers.into_iter().filter(|p| *p != me).collect(),
@@ -271,7 +313,14 @@ impl Anchor {
             finality,
             regs: BTreeMap::new(),
             by_entry: BTreeMap::new(),
+            ids: BTreeMap::new(),
             signed,
+            step: 0,
+            added: BTreeMap::new(),
+            gone: BTreeMap::new(),
+            snapshots: BTreeMap::new(),
+            actives: BTreeMap::new(),
+            older: 0,
             catching: None,
             settled: BTreeSet::new(),
             verify,
@@ -328,6 +377,18 @@ impl Anchor {
         self.regs.get(&epoch)
     }
 
+    /// Verifies `reg` at the start of the epoch it names (LP-31-R9, R16).
+    fn check(&self, reg: &Registration) -> Option<Entry> {
+        Self::check_with(&self.verify, &self.registry, reg)
+    }
+
+    fn check_with(verify: &Verify, registry: &Registry, reg: &Registration) -> Option<Entry> {
+        registry
+            .start(reg.epoch)
+            .ok()
+            .and_then(|at| verify(reg, at))
+    }
+
     /// The latest epoch that has started at `now`.
     fn started(&self, now: Timestamp) -> u64 {
         now / self.registry.epoch_len()
@@ -359,24 +420,160 @@ impl Anchor {
     /// Returns whether it is stored now.
     fn keep(&mut self, reg: Registration, e: Entry) -> bool {
         let id = registration_id(&reg);
-        let held = self.regs.entry(reg.epoch).or_default();
         match self.by_entry.get(&e) {
             Some(old) if *old <= id => return false,
             Some(old) => {
-                held.remove(old);
+                let old = *old;
+                self.drop_reg(e.epoch, &old, e);
             }
             None => {}
         }
-        held.insert(id, reg);
+        self.step = self.step.wrapping_add(1);
+        self.added.insert(id, self.step);
+        self.regs.entry(e.epoch).or_default().insert(id, reg);
         self.by_entry.insert(e, id);
+        self.ids.insert(id, e);
         true
+    }
+
+    /// Drops the registration `id` of `epoch`, for `e`, keeping it while a
+    /// signing record may need it (LP-31-R41).
+    fn drop_reg(&mut self, epoch: u64, id: &Digest, e: Entry) {
+        // A step of its own: a signing record from before it still sees it.
+        self.step = self.step.wrapping_add(1);
+        let reg = self.regs.get_mut(&epoch).and_then(|h| h.remove(id));
+        let removed = self.step;
+        // Only one a signing record sees: of the replacements of an entry
+        // between two signings, none is kept.
+        let gone = reg
+            .zip(self.added.remove(id))
+            .map(|(reg, added)| Gone {
+                reg,
+                entry: e,
+                added,
+                removed,
+            })
+            .filter(|g| self.seen(g));
+        if let Some(gone) = gone {
+            self.gone
+                .entry(epoch)
+                .or_default()
+                .entry(*id)
+                .or_default()
+                .push(gone);
+        }
+        self.by_entry.remove(&e);
+        self.ids.remove(id);
+    }
+
+    /// The entry of the registration `id` of `epoch`, held now or dropped
+    /// and kept for a signing record.
+    fn entry(&self, epoch: u64, id: &Digest) -> Option<Entry> {
+        self.ids.get(id).copied().or_else(|| {
+            self.gone
+                .get(&epoch)
+                .and_then(|g| g.get(id))
+                .and_then(|held| held.first())
+                .map(|g| g.entry)
+        })
+    }
+
+    /// How many dropped registrations it keeps for its signing records
+    /// (LP-31-R41).
+    #[must_use]
+    pub fn kept_dropped(&self) -> usize {
+        self.gone
+            .values()
+            .flat_map(BTreeMap::values)
+            .map(Vec::len)
+            .sum()
+    }
+
+    /// The latest epoch with a final root, if any: the head of the chain,
+    /// never superseded itself, and later than every superseded epoch, so
+    /// that "after the latest final epoch on the chain" is after it
+    /// (LP-31-R29, R40).
+    fn latest_final(&self) -> Option<u64> {
+        self.signed
+            .keys()
+            .copied()
+            .chain(self.finality.epochs())
+            .filter(|e| self.final_root(*e).is_some())
+            .max()
+    }
+
+    /// The final epochs `epoch` builds on, itself among them: its base,
+    /// that epoch's base, and so on, as far as their roots are known
+    /// (LP-31-R40).
+    fn chain(&self, epoch: u64) -> BTreeSet<u64> {
+        let mut chain = BTreeSet::from([epoch]);
+        let mut at = epoch;
+        // Each base is earlier than its epoch, so this ends.
+        while let Some(base) = self
+            .final_root(at)
+            .and_then(|r| r.base)
+            .filter(|b| (..at).contains(b))
+            .filter(|b| self.final_root(*b).is_some())
+        {
+            chain.insert(base);
+            at = base;
+        }
+        chain
+    }
+
+    /// Whether `epoch` is final and on the chain of the latest final root,
+    /// so that proofs count from it (LP-31-R40).
+    #[must_use]
+    pub fn canonical(&self, epoch: u64) -> bool {
+        self.latest_final()
+            .is_some_and(|k| self.final_root(epoch).is_some() && self.chain(k).contains(&epoch))
+    }
+
+    /// Whether a signing record kept sees a dropped registration: it was
+    /// held when the anchor signed.
+    fn seen(&self, g: &Gone) -> bool {
+        self.snapshots
+            .values()
+            .any(|at| g.added <= *at && *at < g.removed)
+    }
+
+    /// The registrations of `epoch` held when this anchor signed the root
+    /// of `signed`, by ID, or `None` if it keeps no such record
+    /// (LP-31-R41).
+    fn as_of(&self, signed: u64, epoch: u64) -> Option<BTreeMap<&Digest, &Registration>> {
+        let at = *self.snapshots.get(&signed)?;
+        let live = self
+            .regs
+            .get(&epoch)
+            .into_iter()
+            .flatten()
+            .filter(|(id, _)| self.added.get(*id).is_some_and(|a| *a <= at));
+        let gone = self
+            .gone
+            .get(&epoch)
+            .into_iter()
+            .flatten()
+            .flat_map(|(id, held)| held.iter().map(move |g| (id, g)))
+            .filter(|(_, g)| g.added <= at && at < g.removed)
+            .map(|(id, g)| (id, &g.reg));
+        Some(live.chain(gone).collect())
+    }
+
+    /// The entries of the registrations `held`, from those held now or
+    /// dropped.
+    fn entries_of(
+        &self,
+        epoch: u64,
+        held: &BTreeMap<&Digest, &Registration>,
+    ) -> Vec<(Registration, Entry)> {
+        held.iter()
+            .filter_map(|(id, r)| self.entry(epoch, id).map(|e| ((*r).clone(), e)))
+            .collect()
     }
 
     /// Whether a registration is held.
     fn holds(&self, reg: &Registration) -> bool {
-        self.regs
-            .get(&reg.epoch)
-            .is_some_and(|r| r.contains_key(&registration_id(reg)))
+        self.added.contains_key(&registration_id(reg))
     }
 
     /// Answers a request at time `now`, or `None` to reset the stream
@@ -419,7 +616,9 @@ impl Anchor {
         if reg.encode().len() > MAX_REGISTRATION {
             return Self::status(status::REFUSED);
         }
-        let Some(e) = (self.verify)(reg, now).filter(|e| self.registry.admit(*e, now).is_ok())
+        let Some(e) = self
+            .check(reg)
+            .filter(|e| self.registry.admit(*e, now).is_ok())
         else {
             return Self::status(status::REFUSED);
         };
@@ -446,15 +645,42 @@ impl Anchor {
         }
     }
 
-    /// LP-31-R34: a fetch, as many registrations as fit.
+    /// LP-31-R34: a fetch, as many registrations as fit; with `as-of`, of
+    /// those it held when it signed that epoch's root (LP-31-R37).
     fn serve_fetch(&self, req: &RegistryRequest) -> RegistryResponse {
         let (prefix, bits) = (req.prefix.unwrap_or_default(), req.bits.unwrap_or(0));
-        let rest: Vec<&Registration> = self
-            .regs
-            .get(&req.epoch.unwrap_or(0))
+        let epoch = req.epoch.unwrap_or(0);
+        let held: BTreeMap<&Digest, &Registration> = match req.as_of {
+            None => self.regs.get(&epoch).into_iter().flatten().collect(),
+            Some(as_of) => match self.as_of(as_of, epoch) {
+                Some(held) => held,
+                None => return Self::status(status::REFUSED),
+            },
+        };
+        // The range first: what follows costs only what is asked for.
+        let in_request =
+            |id: &Digest| in_range(id, &prefix, bits) && req.after.is_none_or(|a| *id > a);
+        // With `as-of`: of an open epoch then, only those whose entries
+        // were active, all the final root and state can need, so that a
+        // document with many registrations costs a catch-up one. Of an
+        // epoch up to its base then, sealed since, not those whose entries
+        // it still holds but were not active in the base: what follows from
+        // the active ones is all later epochs can need. Those entries stay
+        // held, for proofs of earlier epochs; one a catch-up dropped since
+        // is sent as held then (LP-31-R41).
+        let wanted = |id: &Digest| {
+            req.as_of.is_none_or(
+                |as_of| match self.signed[&as_of].base.filter(|b| epoch <= *b) {
+                    None => self.actives[&as_of].contains(id),
+                    Some(base) => self.entry(epoch, id).is_some_and(|e| {
+                        !self.registry.holds(&e) || self.registry.active(&e.n_doc, base) == Some(e)
+                    }),
+                },
+            )
+        };
+        let rest: Vec<&Registration> = held
             .into_iter()
-            .flatten()
-            .filter(|(id, _)| in_range(id, &prefix, bits) && req.after.is_none_or(|a| **id > a))
+            .filter(|(id, _)| in_request(id) && wanted(id))
             .map(|(_, reg)| reg)
             .collect();
         let mut regs = Vec::new();
@@ -496,7 +722,11 @@ impl Anchor {
     fn prove(&self, req: &RegistryRequest) -> RegistryResponse {
         let epoch = req.epoch.unwrap_or(0);
         let key = req.key.unwrap_or_default();
-        let Some((root, records)) = self.finality.quorum(epoch, (self.trust)(epoch)) else {
+        let Some((root, records)) = self
+            .finality
+            .quorum(epoch, (self.trust)(epoch))
+            .filter(|_| self.canonical(epoch))
+        else {
             return Self::status(status::NOT_FINAL);
         };
         let tree = match self.registry.tree(epoch) {
@@ -546,6 +776,7 @@ impl Anchor {
             prefix: None,
             bits: None,
             after: None,
+            as_of: None,
             vote: None,
             key: None,
         }
@@ -580,13 +811,54 @@ impl Anchor {
         // Votes of epochs before the network's first or long past are
         // dropped and refused from then on.
         let floor = started.saturating_sub(CATCH_UP_EPOCHS).max(self.first);
+        // Those of the sealed base stay, however old: its certificate and
+        // what this anchor held when it signed it, so that an anchor away
+        // longer can still learn it and catch up to it (LP-31-R28, R41).
+        let sealed = self.registry.sealed();
+        self.finality.keep(sealed);
         self.finality.forget_before(floor);
+        let snapshot = sealed.and_then(|s| self.snapshots.remove_entry(&s));
+        let active = sealed.and_then(|s| self.actives.remove_entry(&s));
+        self.snapshots = self.snapshots.split_off(&floor);
+        self.actives = self.actives.split_off(&floor);
+        self.snapshots.extend(snapshot);
+        self.actives.extend(active);
+        // Dropped registrations no signing record kept can see.
+        let mut gone = core::mem::take(&mut self.gone);
+        for held in gone.values_mut() {
+            for records in held.values_mut() {
+                records.retain(|g| self.seen(g));
+            }
+            held.retain(|_, records| !records.is_empty());
+        }
+        gone.retain(|_, g| !g.is_empty());
+        self.gone = gone;
         let mut out = Vec::new();
-        for epoch in [started, started.saturating_add(1)] {
-            if !self.signed.contains_key(&epoch) {
-                for peer in self.next_peers(RECONCILE) {
-                    out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
-                }
+        // The open epochs: every one after the latest final or settled
+        // one, signed here or not, however long ago, whose registrations
+        // count in the next final root (LP-31-R29, R40). The latest every
+        // poll, the older ones in turn, so that a split of any length
+        // still heals (LP-31-R34, R40).
+        let mut open: Vec<u64> = (self.first..=started.saturating_add(1))
+            .rev()
+            .take_while(|e| !self.settled.contains(e) && self.final_root(*e).is_none())
+            .collect();
+        // The older ones by epoch, the next below the last reconciled and
+        // back to the latest after the earliest, so that each is reached
+        // however many there are and however fast they grow.
+        let older = open.split_off(open.len().min(OPEN_EPOCHS));
+        let next = older
+            .iter()
+            .copied()
+            .find(|e| *e < self.older)
+            .or_else(|| older.first().copied());
+        if let Some(e) = next {
+            open.push(e);
+            self.older = e;
+        }
+        for &epoch in &open {
+            for peer in self.next_peers(RECONCILE) {
+                out.push((peer, Self::range(op::SUM, epoch, [0; 32], 0, None)));
             }
         }
         // Rounded up: never before half an epoch has passed.
@@ -595,20 +867,42 @@ impl Anchor {
             .registry
             .start(started)
             .is_ok_and(|s| now >= s.saturating_add(half));
-        if due && !self.signed.contains_key(&started) {
+        // An epoch already sealed, its final root reached before this
+        // anchor's own signing time, is not signed: its base would be the
+        // epoch itself, which no verifier takes (LP-31-R40).
+        if due
+            && !self.signed.contains_key(&started)
+            && self.registry.sealed().is_none_or(|s| s < started)
+        {
             out.extend(self.sign_epoch(started));
         }
-        // The epochs signed here, and the last one that ended, signed here
-        // or not.
+        // The roots of the epochs signed here, of the last one that ended,
+        // of the ended open epochs reconciled now, and of the base the earliest
+        // known root of the latest chain names, if its root is not known:
+        // an epoch missed while away can be final (LP-31-R37, R40).
         let ended = started.checked_sub(1);
-        let open: Vec<u64> = self
+        let missing = self
+            .latest_final()
+            .and_then(|k| self.chain(k).first().copied())
+            .and_then(|low| self.final_root(low))
+            .and_then(|r| r.base);
+        // Those before the vote window too, but for the epochs signed here:
+        // a certificate is taken whatever its age (LP-31-R28, R36).
+        // The missing base is asked even once settled: a catch-up settles
+        // epochs whose roots it never learned, and without that root the
+        // chain, and so every proof before it, stops there (LP-31-R38).
+        let asked: BTreeSet<u64> = self
             .signed
             .keys()
             .copied()
-            .chain(ended.filter(|e| !self.signed.contains_key(e)))
-            .filter(|e| *e >= floor && !self.settled.contains(e) && self.final_root(*e).is_none())
+            .filter(|e| *e >= floor)
+            .chain(ended)
+            .chain(open.into_iter().filter(|e| *e < started))
+            .filter(|e| !self.settled.contains(e))
+            .chain(missing)
+            .filter(|e| *e >= self.first && self.final_root(*e).is_none())
             .collect();
-        for epoch in open {
+        for epoch in asked {
             for peer in self.next_peers(1) {
                 out.push((
                     peer,
@@ -630,14 +924,29 @@ impl Anchor {
         let tree = self.registry.tree(epoch).unwrap_or_default();
         let root = Root {
             root: tree.root(),
+            state: self.registry.state(epoch).unwrap_or_default(),
             count: tree.len() as u64,
             trust: (self.trust)(epoch),
+            // Built on the last final epoch it settled (LP-31-R40).
+            base: self.registry.sealed(),
         };
         let Some(env) = (self.sign)(epoch, root) else {
             return Vec::new();
         };
         self.signed.insert(epoch, root);
-        self.registry.seal(epoch);
+        // What it held, for a catch-up of another anchor and its own
+        // (LP-31-R37, R41). A step of its own, as each drop takes: a
+        // record never shares a step with a drop.
+        self.step = self.step.wrapping_add(1);
+        self.snapshots.insert(epoch, self.step);
+        let active = self
+            .by_entry
+            .iter()
+            .filter(|(e, _)| root.base.is_none_or(|b| e.epoch > b))
+            .filter(|(e, _)| self.registry.active(&e.n_doc, epoch) == Some(**e))
+            .map(|(_, id)| *id)
+            .collect();
+        self.actives.insert(epoch, active);
         let _ = self.finality.add(&env, epoch);
         let vote = RegistryRequest {
             vote: Some(Bytes(env)),
@@ -660,32 +969,55 @@ impl Anchor {
             return Vec::new();
         }
         self.catching = None;
-        let mut differing = BTreeMap::new();
-        // Votes count only for epochs that have started, and an anchor
-        // signs only those.
-        let epochs: BTreeSet<u64> = self
-            .signed
-            .keys()
-            .copied()
-            .chain(self.finality.epochs())
-            .filter(|e| !self.settled.contains(e))
-            .collect();
-        for epoch in epochs {
-            let Some(root) = self.final_root(epoch) else {
-                continue;
-            };
-            if self.registry.tree(epoch).map(|t| t.root()) == Ok(root.root) {
-                // Final and this anchor's own: nothing more to do for it,
-                // and sealed (LP-31-R29).
-                self.registry.seal(epoch);
-                self.settled.insert(epoch);
-            } else {
-                differing.insert(epoch, root);
-            }
-        }
-        let Some((&epoch, root)) = differing.last_key_value() else {
+        // Only the latest final root counts: the history is the chain of
+        // bases back from it, and a final epoch off that chain is
+        // superseded (LP-31-R40).
+        let Some(epoch) = self.latest_final() else {
             return Vec::new();
         };
+        let Some(root) = self
+            .final_root(epoch)
+            .filter(|_| !self.settled.contains(&epoch))
+        else {
+            return Vec::new();
+        };
+        let root = &root;
+        if self.registry.tree(epoch).map(|t| t.root()) == Ok(root.root)
+            && self.registry.state(epoch) == Ok(root.state)
+        {
+            // Final and this anchor's own: nothing more to do for it, and
+            // sealed (LP-31-R29).
+            self.registry.seal(epoch);
+            self.settled.insert(epoch);
+            return Vec::new();
+        }
+        // Every epoch after the latest one settled on the chain, at most
+        // CATCH_UP_EPOCHS of them: an epoch missed here can have no final
+        // root known. One settled off the chain is fetched again.
+        let chain = self.chain(epoch);
+        let floor = self
+            .settled
+            .iter()
+            .rev()
+            .find(|s| chain.contains(s))
+            .copied();
+        let mut epochs: Vec<u64> = (floor.map_or(self.first, |f| f.saturating_add(1))..=epoch)
+            .rev()
+            .take(usize::try_from(CATCH_UP_EPOCHS).unwrap_or(usize::MAX))
+            .collect();
+        epochs.reverse();
+        // A root it signed itself: what it held then makes it.
+        if self.signed.get(&epoch) == Some(root) {
+            let held: Option<Vec<(Registration, Entry)>> = epochs
+                .iter()
+                .map(|e| self.as_of(epoch, *e).map(|h| self.entries_of(*e, &h)))
+                .collect::<Option<Vec<_>>>()
+                .map(|v| v.into_iter().flatten().collect());
+            // Should it fail, it fetches from another signer (LP-31-R37).
+            if held.is_some_and(|b| self.finish_catch_up(epoch, root, b, &epochs, true)) {
+                return Vec::new();
+            }
+        }
         // Only an anchor that lost its registry has signed the final root
         // and no longer holds it; with no other signer it cannot catch up.
         let signers: Vec<Digest> = self
@@ -698,23 +1030,20 @@ impl Anchor {
             return Vec::new();
         };
         self.tries = self.tries.wrapping_add(1);
-        // Every epoch after the latest one settled before it, at most
-        // CATCH_UP_EPOCHS of them: an epoch missed here can have no final
-        // root known.
-        let mut epochs: Vec<u64> = (self.first..=epoch)
-            .rev()
-            .take_while(|e| !self.settled.contains(e))
-            .take(usize::try_from(CATCH_UP_EPOCHS).unwrap_or(usize::MAX))
-            .collect();
-        epochs.reverse();
         let out = epochs
             .iter()
-            .map(|e| (peer, Self::range(op::FETCH, *e, [0; 32], 0, None)))
+            .map(|e| {
+                let fetch = RegistryRequest {
+                    as_of: Some(epoch),
+                    ..Self::range(op::FETCH, *e, [0; 32], 0, None)
+                };
+                (peer, fetch)
+            })
             .collect();
         self.catching = Some(Catch {
             peer,
             epoch,
-            root: root.root,
+            root: *root,
             waiting: epochs.iter().copied().collect(),
             epochs,
             batch: Vec::new(),
@@ -755,9 +1084,14 @@ impl Anchor {
             op::FETCH => self.fetched(peer, req, resp, now),
             op::ROOTS => {
                 let started = self.started(now);
-                for v in resp.votes.iter().flatten() {
-                    let _ = self.finality.add(&v.0, started);
+                let records: Vec<Vec<u8>> =
+                    resp.votes.iter().flatten().map(|v| v.0.clone()).collect();
+                for r in &records {
+                    let _ = self.finality.add(r, started);
                 }
+                // Records sent together can be a certificate: it stands
+                // even if one of its signers equivocated (LP-31-R28).
+                self.finality.certify(epoch, &records, started);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -810,16 +1144,13 @@ impl Anchor {
             && req.after.is_none_or(|a| ids.first().is_none_or(|f| *f > a));
         let last = ids.last().copied();
         let mut more = sound && resp.more == Some(true) && last.is_some();
-        if let Some(c) = self
-            .catching
-            .as_mut()
-            .filter(|c| c.peer == peer && bits == 0 && c.waiting.contains(&epoch))
-        {
+        if let Some(c) = self.catching.as_mut().filter(|c| {
+            c.peer == peer && bits == 0 && req.as_of == Some(c.epoch) && c.waiting.contains(&epoch)
+        }) {
             // Each page is verified as it comes (LP-31-R34).
-            let verify = &self.verify;
             let checked: Option<Vec<(Registration, Entry)>> = regs
                 .into_iter()
-                .map(|r| verify(&r, now).map(|e| (r, e)))
+                .map(|r| Self::check_with(&self.verify, &self.registry, &r).map(|e| (r, e)))
                 .collect();
             let Some(checked) =
                 checked.filter(|v| sound && c.batch.len() + v.len() <= MAX_CATCH_UP)
@@ -836,14 +1167,20 @@ impl Anchor {
                 let (target, root, batch) = (c.epoch, c.root, core::mem::take(&mut c.batch));
                 let epochs = core::mem::take(&mut c.epochs);
                 self.catching = None;
-                self.finish_catch_up(target, &root, batch, &epochs);
+                // A later final root may have superseded the target since
+                // the catch-up started: then it is not sealed, and the next
+                // poll catches up to the latest instead (LP-31-R40).
+                if self.canonical(target) {
+                    let _ = self.finish_catch_up(target, &root, batch, &epochs, false);
+                }
             }
-        } else if sound && self.final_root(epoch).is_none() {
-            // Outside a catch-up, a final epoch takes no entries from
-            // others (LP-31-R29).
+        } else if sound && self.latest_final().is_none_or(|k| epoch > k) {
+            // Outside a catch-up, an epoch no later than the latest final
+            // one takes no entries from others: one final, or one dropped
+            // before it (LP-31-R29, R40).
             for reg in regs {
                 // Only registrations that verify lead to the next page.
-                let Some(e) = (self.verify)(&reg, now) else {
+                let Some(e) = self.check(&reg) else {
                     more = false;
                     continue;
                 };
@@ -856,31 +1193,62 @@ impl Anchor {
             more = false;
         }
         if more {
-            return vec![(peer, Self::range(op::FETCH, epoch, prefix, bits, last))];
+            let next = RegistryRequest {
+                after: last,
+                ..req.clone()
+            };
+            return vec![(peer, next)];
         }
         Vec::new()
     }
 
-    /// Ends catching up with the registrations fetched, verified
-    /// (LP-31-R29, R37):
-    /// on success every epoch fetched is settled; on failure the next poll
-    /// starts again.
+    /// Ends catching up with the registrations fetched, verified, or with
+    /// those it held itself when it signed (`own`), which no batch limit
+    /// bounds (LP-31-R29, R37): on success every epoch fetched is settled;
+    /// on failure the next poll starts again. Returns whether it succeeded.
     fn finish_catch_up(
         &mut self,
         target: u64,
-        root: &Digest,
+        root: &Root,
         checked: Vec<(Registration, Entry)>,
         epochs: &[u64],
-    ) {
+        own: bool,
+    ) -> bool {
         let entries: Vec<Entry> = checked.iter().map(|(_, e)| *e).collect();
-        if self.registry.catch_up(&entries, target, root).is_ok() {
+        let from = epochs.first().copied().unwrap_or(target);
+        let done = if own {
+            self.registry
+                .restore(&entries, from, target, &root.root, &root.state)
+        } else {
+            self.registry
+                .catch_up(&entries, from, target, &root.root, &root.state)
+                .map(|_| ())
+        };
+        if done.is_ok() {
+            // The registrations of those epochs become those taken. One
+            // held whose entry stays is kept as it is, with the step it was
+            // stored at, so what each signing held is still told
+            // (LP-31-R41); of it and one taken for the same entry, the one
+            // with the lower ID stays (LP-31-R32).
+            let dropped: Vec<(Entry, Digest)> = self
+                .by_entry
+                .iter()
+                .filter(|(e, _)| (from..=target).contains(&e.epoch) && !self.registry.holds(e))
+                .map(|(e, id)| (*e, *id))
+                .collect();
+            for (e, id) in dropped {
+                self.drop_reg(e.epoch, &id, e);
+            }
             for (reg, e) in checked {
                 if self.registry.holds(&e) {
                     self.keep(reg, e);
                 }
             }
+            // One settled off the chain is among these, all of them
+            // settled again: it never goes past the latest final epoch.
             self.settled.extend(epochs);
         }
+        done.is_ok()
     }
 }
 

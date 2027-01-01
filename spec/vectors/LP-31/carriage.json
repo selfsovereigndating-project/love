@@ -274,6 +274,53 @@
       ]
     },
     {
+      "description": "a fetch of what an anchor held when it signed a later epoch",
+      "expected": {
+        "outcome": "accept",
+        "output": {
+          "op": 2
+        }
+      },
+      "id": "LP-31/request-fetch-as-of",
+      "input": {
+        "request_hex": "a5626f70026462697473006561732d6f66086565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a fetch as of an epoch before the one it names",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-fetch-as-of-earlier",
+      "input": {
+        "request_hex": "a5626f70026462697473006561732d6f66066565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
+      "description": "a sum with as-of",
+      "expected": {
+        "error": "invalid-request",
+        "outcome": "reject"
+      },
+      "id": "LP-31/request-sum-as-of",
+      "input": {
+        "request_hex": "a5626f70016462697473006561732d6f66086565706f6368076670726566697858200000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "operation": "registry.request",
+      "spec": [
+        "LP-31-R31"
+      ]
+    },
+    {
       "description": "an integer not in its shortest form",
       "expected": {
         "error": "invalid-request",

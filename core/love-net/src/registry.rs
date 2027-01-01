@@ -454,6 +454,7 @@ pub async fn submit<C: ClassicalSigner>(
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     };

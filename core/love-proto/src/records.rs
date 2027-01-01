@@ -1188,6 +1188,8 @@ pub struct RegistryRequest {
     pub bits: Option<u64>,
     /// Fetch: resume after this registration ID.
     pub after: Option<Digest>,
+    /// Fetch: as held when the anchor signed this epoch's root.
+    pub as_of: Option<u64>,
     /// Vote: a signed epoch-root.
     pub vote: Option<Signed>,
     /// Prove: the n-doc to prove.
@@ -1204,6 +1206,7 @@ impl FromValue for RegistryRequest {
             prefix: r.opt("prefix"),
             bits: r.opt("bits"),
             after: r.opt("after"),
+            as_of: r.opt("as-of"),
             vote: r.opt("vote"),
             key: r.opt("key"),
         };
@@ -1220,6 +1223,7 @@ impl ToValue for RegistryRequest {
             .opt("prefix", self.prefix.as_ref())
             .opt("bits", self.bits.as_ref())
             .opt("after", self.after.as_ref())
+            .opt("as-of", self.as_of.as_ref())
             .opt("vote", self.vote.as_ref())
             .opt("key", self.key.as_ref())
             .finish()
@@ -1237,6 +1241,7 @@ impl Record for RegistryRequest {
             prefix: Some([7; 32]),
             bits: Some(1),
             after: Some([7; 32]),
+            as_of: Some(1),
             vote: Some(Bytes(vec![1, 2, 3])),
             key: Some([7; 32]),
         }
@@ -1487,10 +1492,14 @@ pub struct EpochRoot {
     pub epoch: u64,
     /// The `root` field.
     pub root: Digest,
+    /// State digest of the epoch (LP-31-R42).
+    pub state: Digest,
     /// Leaves in the tree.
     pub count: u64,
     /// Sequence number of the epoch's reference trust-list state (LP-31-R9).
     pub trust: u64,
+    /// The last final epoch this root builds on, absent if none (LP-31-R40).
+    pub base: Option<u64>,
     /// Node ID of the signing anchor (LP-21-R1).
     pub anchor: Digest,
 }
@@ -1502,8 +1511,10 @@ impl FromValue for EpochRoot {
             hdr: r.req("hdr"),
             epoch: r.req("epoch"),
             root: r.req("root"),
+            state: r.req("state"),
             count: r.req("count"),
             trust: r.req("trust"),
+            base: r.opt("base"),
             anchor: r.req("anchor"),
         };
         r.finish(s)
@@ -1516,8 +1527,10 @@ impl ToValue for EpochRoot {
             .field("hdr", &self.hdr)
             .field("epoch", &self.epoch)
             .field("root", &self.root)
+            .field("state", &self.state)
             .field("count", &self.count)
             .field("trust", &self.trust)
+            .opt("base", self.base.as_ref())
             .field("anchor", &self.anchor)
             .finish()
     }
@@ -1531,8 +1544,10 @@ impl Record for EpochRoot {
             hdr: Header::sample(),
             epoch: 1,
             root: [7; 32],
+            state: [7; 32],
             count: 1,
             trust: 1,
+            base: Some(1),
             anchor: [7; 32],
         }
     }

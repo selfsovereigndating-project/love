@@ -227,6 +227,7 @@ fn an_anchor_resets_invalid_requests_and_bounds_what_waits() -> Test {
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     };
@@ -245,6 +246,7 @@ fn an_anchor_resets_invalid_requests_and_bounds_what_waits() -> Test {
             prefix: None,
             bits: None,
             after: None,
+            as_of: None,
             vote: None,
             key: None,
         };
@@ -383,6 +385,7 @@ async fn exchange<C: ClassicalSigner>(
         prefix: None,
         bits: None,
         after: None,
+        as_of: None,
         vote: None,
         key: None,
     };
