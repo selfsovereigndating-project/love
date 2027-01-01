@@ -1436,7 +1436,7 @@ impl Record for RegistryPrecommit {
 /// One request on a registry stream, protocol version 2 (LP-31-R31). `agreement-request` (LP-31).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgreementRequest {
-    /// 0 submit 1 sum 2 fetch 3 propose 4 parts 5 vote 6 votes 7 decided 8 prove 9 evidence 10 state.
+    /// 0 submit 1 sum 2 fetch 3 propose 4 parts 5 vote 6 votes 7 decided 8 prove 9 evidence 10 state 11 newest.
     pub op: u64,
     /// Submit.
     pub reg: Option<Registration>,
@@ -1462,6 +1462,8 @@ pub struct AgreementRequest {
     pub vote: Option<Signed>,
     /// Prove: the n-doc to prove.
     pub key: Option<Digest>,
+    /// Newest: the node ID whose records are asked.
+    pub signer: Option<Digest>,
     /// Decided, prove: whether to include the latest certificate.
     pub cert: Option<bool>,
     /// Decided: whether to include the history peaks before that epoch.
@@ -1472,7 +1474,7 @@ impl FromValue for AgreementRequest {
     fn from_value(v: &Value) -> Result<Self, SchemaError> {
         let mut r = MapReader::new(v);
         let s = Self {
-            op: r.one_of("op", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+            op: r.one_of("op", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
             reg: r.opt("reg"),
             epoch: r.opt("epoch"),
             round: r.opt("round"),
@@ -1485,6 +1487,7 @@ impl FromValue for AgreementRequest {
             proposal: r.opt("proposal"),
             vote: r.opt("vote"),
             key: r.opt("key"),
+            signer: r.opt("signer"),
             cert: r.opt("cert"),
             peaks: r.opt("peaks"),
         };
@@ -1508,6 +1511,7 @@ impl ToValue for AgreementRequest {
             .opt("proposal", self.proposal.as_ref())
             .opt("vote", self.vote.as_ref())
             .opt("key", self.key.as_ref())
+            .opt("signer", self.signer.as_ref())
             .opt("cert", self.cert.as_ref())
             .opt("peaks", self.peaks.as_ref())
             .finish()
@@ -1519,7 +1523,7 @@ impl Record for AgreementRequest {
 
     fn sample() -> Self {
         Self {
-            op: 10,
+            op: 11,
             reg: Some(Registration::sample()),
             epoch: Some(1),
             round: Some(1),
@@ -1532,6 +1536,7 @@ impl Record for AgreementRequest {
             proposal: Some(Bytes(vec![1, 2, 3])),
             vote: Some(Bytes(vec![1, 2, 3])),
             key: Some([7; 32]),
+            signer: Some([7; 32]),
             cert: Some(true),
             peaks: Some(true),
         }
@@ -1553,7 +1558,7 @@ pub struct AgreementResponse {
     pub more: Option<bool>,
     /// Parts: the part's registration IDs, ascending.
     pub ids: Option<Vec<Digest>>,
-    /// Votes: records held; decided, prove: a certificate; evidence: pairs.
+    /// Votes: records held; decided, prove: a certificate; evidence: pairs; newest: the signer's newest.
     pub votes: Option<Vec<Signed>>,
     /// Decided, prove, state: the header of the epoch asked.
     pub value: Option<EpochHeader>,
