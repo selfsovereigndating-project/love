@@ -26,4 +26,5 @@
   - [ADR-0007: dCBOR, COSE and CDDL](adr/0007-wire-format.md)
   - [ADR-0008: licensing and the patent pledge](adr/0008-licensing.md)
   - [ADR-0010: attested anonymous reviewers](adr/0010-attested-anonymous-reviewer.md)
+  - [ADR-0012: BFT registry finality](adr/0012-bft-registry-finality.md)
   - [ADR template](adr/TEMPLATE.md)
