@@ -1,7 +1,7 @@
 # Love: implementation plan
 
 > Companion to [PLAN.md](PLAN.md) (v0.8). PLAN.md says **what and why**; this file says **how, in what order, and when it counts as done**.
-> Status: v0.9, 2026-12-23. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
+> Status: v0.10, 2027-01-01. Build model: volunteer-first (PLAN §13.4). Pace: about 24–30 months to 1.0 (PLAN §16.1); see the capacity check in §8.1 for what that pace requires.
 
 ---
 
@@ -219,7 +219,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.ZK.2 | CSCA master list handling: parse, verify, ship; threshold-signed update format; each issuer certificate's algorithm and curve recorded; suspension of a curve or an issuer | — | M | update with 2-of-3 maintainer signatures accepted, 1-of-3 rejected; documents on a suspended curve fail registration |
 | P1.ZK.3 | Registration circuit π_reg (chain to CSCA, DG1 match, ≥ 18, not expired, N_doc, commitment C, issuing certificate revealed only above the K threshold, otherwise "other") from SPK.2 choice; submission through a relay | ZK.1, ZK.2 | XL (split into one task per signature scheme before starting) | proofs verify; negative tests (expired, under 18, wrong chain, suspended curve) fail; below K the issuer is never revealed |
 | P1.ZK.4 | Personhood registry CRDT (latest-wins per N_doc, 90-day cooldown) and sparse Merkle tree; registrations batched per epoch; hourly epoch roots (15 seconds on mock networks), final at two thirds of the anchors in genesis or policy (LP-31); expiry of entries by issuer certificate. Use mock registration until QA.5 integrates real proofs | DATA.6, NET.2, NET.10, ZK.11 | L | same root on 100 anchors in Shadow after shuffled arrival; revoking an issuer certificate expires exactly its entries |
-| P1.ZK.5 | Binding proof π_bind (membership in the whole registry + N_bind, signal = AID), against a final root at least three epochs newer than the registration | ZK.4 | M | one N_bind → one active card enforced by anchors; both epoch lengths reject pending roots and roots fewer than three epochs newer |
+| P1.ZK.5 | Binding proof π_bind (membership in the whole registry + N_bind, signal = AID), against a final root at least three epochs newer than the registration | ZK.4, ZK.14 | M | one N_bind → one active card enforced by anchors; both epoch lengths reject pending roots and roots fewer than three epochs newer |
 | P1.ZK.6 | RLN: per-scope epochs, message indices, share reveal, secret recovery on overspend, 30-day suspension; device partitioning of indices | ZK.4 | L | double-spend in test recovers the secret and suspends; partitioned devices never collide |
 | P1.ZK.7 | Prover service on device: background proving, precompute while charging, batching, progress events | ZK.3, ZK.6 | M | registration proving runs while onboarding continues (event stream) |
 | P1.ZK.8 | On-device face match selfie vs DG2 (local model, client-attested result) | ZK.1 | M | false-accept / false-reject rates measured and documented |
@@ -228,6 +228,7 @@ Uses the stack chosen in P0.SPK.1. Tasks assume rust-libp2p; rename if iroh won.
 | P1.ZK.11 | Synthetic documents (PLAN §8.5): test CSCA with published key in the genesis, document signer, DG1/SOD generator with the tester's birth date and the derived name; π_reg chains to the genesis trust list; selfie step marked "not checked"; genesis flag `registration: mock` until ZK.3 lands | ZK.2, ID.9, NET.10 | M | fresh install creates a synthetic document and mock registration request in ≤ 2 s without NFC; under-18 dates and mainnet mock requests fail; finality timed separately in APP.1 |
 | P1.ZK.12 | Periodic re-proof against the current trust list for entries grouped as "other" (PLAN §8.3) | ZK.3, ZK.4, ZK.7 | M | an entry whose issuer is suspended loses its active status after the next re-proof round; re-proof runs in the background |
 | P1.ZK.13 | Document-signer snapshot (LP-31 §5, LP-33 §7): build it from the ICAO PKD and national publications; revocation set and suspension list in the trust-list state; root recomputation and leaf checks on every client and anchor; known and unknown chain paths with the hiding commitment, the acceptance window and the sticky cover bit | ZK.2, ZK.3 | L | a client rejects a state with a bad leaf or root; a revoked DSC key, a suspended issuer and a suspended CSCA or DSC curve each fail on both paths, from the first epoch whose reference state includes the change, also when the proof names the previous state's roots inside the grace period; a proof naming previous roots is rejected after a CSCA or leaf removal; records naming a started epoch are dropped; anchors agree on each epoch's reference state; two proofs under one DSC carry unlinkable commitments; the cover bit survives re-proof |
+| P1.ZK.14 | Proposer-based BFT finality for registry epochs (ADR first, then LP-31): registrations gossip to all anchors as a pool; each epoch a rotating proposer proposes the set, or its root and state digest; anchors prevote and precommit with locking; a timeout moves to the next proposer within the epoch; ⌊2n/3⌋ + 1 precommits form a finality certificate. Every epoch ends final; a registration not in the epoch it names is refused and resubmitted by the client. Catch-up fetches final epochs in order; a new anchor syncs from a certified state snapshot. Replaces the leaderless finality of ZK.4 (dropped epochs, base chain, carry-over) | ZK.4, NET.6 | L | ADR decided by the maintainer; safety and liveness under f < n/3 with partial synchrony stated against the protocol followed; in Shadow with 100 anchors, a faulty or silent proposer, a partition that heals, one anchor revealing registrations late every epoch and an anchor away for more than 64 epochs all still reach a final root every epoch; a withheld older registration can never displace a newer one or pass a later revocation |
 
 ### P1.DISC: discovery and locked media (LP-40, LP-41)
 | ID | Task | Needs | Size | Done when |
@@ -476,7 +477,7 @@ The following groups cover the milestone. APP.1 supplies a staging build for OPS
 
 1. P0.SPK.1, P0.SPK.5 and P0.SPK.9. DATA.1–3 and DATA.6, ID.1–2 and ID.9, ZK.2 and DISC.1 supply the foundations.
 2. NET.1–6 and NET.9–11 provide connectivity, anchor roles and network isolation. NET.10 → ZK.11 → SPEC.2 enables browser sign-up.
-3. ZK.11 → ZK.4 → ZK.5 → ZK.9. The signed mock genesis selects 15-second registry epochs, three-epoch delayed binding to a final root and signed budgets (PLAN §8.5). No change to mainnet or budget windows.
+3. ZK.11 → ZK.4 → ZK.14 → ZK.5 → ZK.9. ZK.14 replaces the registry's leaderless finality with proposer-based BFT votes per epoch before binding builds on it. The signed mock genesis selects 15-second registry epochs, three-epoch delayed binding to a final root and signed budgets (PLAN §8.5). No change to mainnet or budget windows.
 4. DISC.2–5 and DISC.9, MSG.1–5, then SAFE.1. Build APP.1 and package OPS.2 and OPS.5 for staging.
 5. QA.4 tests the browser build before public access. OPS.4 opens the network after staging passes. Measure APP.1 on that network while OPS.4 collects availability. Neither task waits for the other's final measurement to begin.
 
@@ -516,13 +517,13 @@ Summing the task sizes at midpoints (S = 1.5, M = 4, L = 9, XL = 16 volunteer-we
 | Phase | Tasks | ≈ volunteer-weeks | Window | Needed per calendar week |
 |---|---|---|---|---|
 | P0 (incl. 9 spikes) | 37 | 108 | 13 weeks | ≈ 8.3 |
-| P1 | 84 | 380.5 | 39 weeks | ≈ 9.8 |
+| P1 | 85 | 389.5 | 39 weeks | ≈ 10.0 |
 | P2 | 33 | 154.5 | 39 weeks (overlaps P1 by 13) | ≈ 4 on top of P1 during the overlap |
 | P3 | 27 | 125.5 | 35 weeks | ≈ 3.6 |
 | P4 | 10 | 25 | ≈ 17 weeks | ≈ 1.5 |
-| **Total** | **191** | **793.5** | | |
+| **Total** | **192** | **802.5** | | |
 
-**The target stays 24–30 months to 1.0.** Holding it takes about 9.8 volunteer-weeks per calendar week in Phase 1 and 13.8 while Phase 2 overlaps it, so **about 10–14 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
+**The target stays 24–30 months to 1.0.** Holding it takes about 10.0 volunteer-weeks per calendar week in Phase 1 and 14.0 while Phase 2 overlaps it, so **about 10–14 people active at once in Phases 1–2**: the 4–6 core maintainers plus grantees and thesis students, as in the table above. The core team alone (4–6 volunteer-weeks per week) would not hold the M-windows.
 
 How the target is protected:
 - **Staffing check at every gate.** Compare the active contributors and measured velocity with the next phase's "needed per calendar week". A shortfall triggers recruiting (grant milestone, thesis topics, hack weekend) before the phase starts, not halfway through.
@@ -566,3 +567,4 @@ Each milestone is sized so one or two contributors can finish it in 2–4 months
 - 2026-12-19 · v0.7 · web testnet MVP: new tasks P0.SPK.9 (browser to an Umbrel anchor), P1.SPEC.2 (testnet-only browser sign-up), P1.OPS.5 (OCI image and Umbrel app for testnet anchors, moved up from P3.OPS.4–5) and P1.APP.1 (web testnet client); §7 names the MVP path; §8.1 counts the new tasks.
 - 2026-12-20 · v0.8 · Separate the Web testnet exit from full Phase 1 integration, add SAFE.1 and QA.5 in Phase 1, reconcile dependencies and recount capacity.
 - 2026-12-23 · v0.9 · lessons from Anthropic's crypto-notes, [note 000001](https://github.com/anthropics/crypto-notes/tree/main/notes/000001-threshold-ml-dsa) (threshold ML-DSA): v1 approvals stay lists of composite signatures, never a threshold ML-DSA scheme (ADR-0002 addendum); new tasks P1.DATA.8 (blank-key refusal), P1.DATA.9 (constant-time and residue checks), P1.DATA.10 (SSBD, DIT and stack wiping) and P1.SPEC.3 (approvals bound to key and signer set); keyholder replacement is a full rotation of K_m and item keys (P1.DISC.8, LP-41); capacity recounted.
+- 2027-01-01 · v0.10 · registry finality: new task P1.ZK.14 (proposer-based BFT votes per epoch, ADR first), decided after #474 and its security reviews showed that leaderless agreement on each epoch's set leaves late reveals (#479) and withheld registrations (#484) open; ZK.5 now needs ZK.14; the MVP path in §7.1 runs ZK.4 → ZK.14 → ZK.5; capacity recounted.
