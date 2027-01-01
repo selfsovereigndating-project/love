@@ -17,10 +17,10 @@ use love_proto::{
 };
 use love_zk::{
     agreement::{
-        self, AgreementError, History, Inclusion, Kind, Position, ProveAnswer, Resume, Step, Vote,
-        certify, check_proposal, check_prove, check_vote, first_epoch, history_prove, history_root,
-        history_verify, inclusion, peer_check, proposer, resume, sign_proposal, sign_vote,
-        value_id,
+        self, AgreementError, History, Inclusion, Kind, PeerCheck, Position, ProveAnswer, Resume,
+        Step, Vote, certify, check_proposal, check_prove, check_vote, first_epoch, history_prove,
+        history_root, history_verify, inclusion, peer_check, proposer, resume, sign_proposal,
+        sign_vote, value_id,
     },
     epoch::AnchorSet,
     smt::{End, Proof, Tree},
@@ -843,26 +843,34 @@ fn the_peer_vote_check_fails_on_a_newer_or_conflicting_record_of_its_own_key() {
     // spec: LP-31-R48
     let (a, b) = (anchor(1), anchor(2));
     let own = set(std::slice::from_ref(&a));
-    let check = |held: &[Vec<u8>], shown: &[Vec<u8>]| peer_check(&own, 0, &NET, held, shown);
+    let check = |held: &[Vec<u8>], shown: &[Vec<u8>]| peer_check(&own, &NET, held, shown);
+    let failing = |held: &[Vec<u8>], shown: &[Vec<u8>]| check(held, shown).failing;
     let pre0 = vote(&a, Kind::Prevote, 0, Some(d(1)));
     let com0 = vote(&a, Kind::Precommit, 0, Some(d(1)));
     let held = vec![pre0.clone(), com0.clone()];
-    // Peers showing nothing, or what it holds: the check passes.
-    assert!(check(&held, &[]).is_empty());
-    assert!(check(&held, &[pre0.clone(), com0.clone()]).is_empty());
+    // Peers showing nothing, or what it holds: the check passes, with
+    // nothing to store.
+    assert_eq!(check(&held, &[]), PeerCheck::default());
+    assert_eq!(
+        check(&held, &[pre0.clone(), com0.clone()]),
+        PeerCheck::default()
+    );
     // A newer record of its own key fails it, a later round as a later step.
     let pre1 = vote(&a, Kind::Prevote, 1, None);
     assert_eq!(
         check(&held, std::slice::from_ref(&pre1)),
-        vec![pre1.clone()]
+        PeerCheck {
+            failing: vec![pre1.clone()],
+            unheld: vec![pre1.clone()],
+        }
     );
     assert_eq!(
-        check(std::slice::from_ref(&pre0), std::slice::from_ref(&com0)),
+        failing(std::slice::from_ref(&pre0), std::slice::from_ref(&com0)),
         vec![com0.clone()]
     );
     let proposal = sign_proposal(&a, &NET, 8, 0, None, header(8)).unwrap();
     assert_eq!(
-        check(&held, std::slice::from_ref(&proposal)),
+        failing(&held, std::slice::from_ref(&proposal)),
         vec![proposal]
     );
     // A different record at the position of one it holds fails it: here the
@@ -870,28 +878,42 @@ fn the_peer_vote_check_fails_on_a_newer_or_conflicting_record_of_its_own_key() {
     let twin = vote(&a, Kind::Precommit, 0, Some(d(1)));
     assert_ne!(twin, com0);
     assert_eq!(
-        check(&held, std::slice::from_ref(&twin)),
+        failing(&held, std::slice::from_ref(&twin)),
         vec![twin.clone()]
     );
     let other = vote(&a, Kind::Prevote, 0, Some(d(2)));
-    assert_eq!(check(&held, std::slice::from_ref(&other)), vec![other]);
-    // An older record it does not hold passes: its durable state covers
-    // a newer position.
-    let older = sign_vote(&a, &NET, Kind::Precommit, 6, 3, None, 0).unwrap();
-    assert!(check(&held, &[older]).is_empty());
+    assert_eq!(failing(&held, std::slice::from_ref(&other)), vec![other]);
+    // An older record it does not hold passes, as its durable state covers
+    // a newer position, but is still to be stored: an unknown precommit
+    // still binds it.
+    let older = sign_vote(&a, &NET, Kind::Precommit, 6, 3, Some(d(3)), 0).unwrap();
+    assert_eq!(
+        check(&held, std::slice::from_ref(&older)),
+        PeerCheck {
+            failing: vec![],
+            unheld: vec![older],
+        }
+    );
     // Once stored as not its own, a record shown again passes.
     let stored = [held.clone(), vec![twin.clone(), pre1.clone()]].concat();
-    assert!(check(&stored, &[twin, pre1.clone()]).is_empty());
+    assert_eq!(check(&stored, &[twin, pre1.clone()]), PeerCheck::default());
     // With nothing held, any record of its key is newer.
-    assert_eq!(check(&[], std::slice::from_ref(&pre0)), vec![pre0]);
-    // Records of other keys, other policies or networks, or garbage, are
-    // ignored, in what it holds and in what it is shown.
-    let b_vote = vote(&b, Kind::Prevote, 5, None);
+    assert_eq!(failing(&[], std::slice::from_ref(&pre0)), vec![pre0]);
+    // A record of its own key under another policy counts, in what it is
+    // shown and in what it holds.
     let policy1 = sign_vote(&a, &NET, Kind::Prevote, 9, 0, None, 1).unwrap();
+    assert_eq!(
+        failing(&held, std::slice::from_ref(&policy1)),
+        vec![policy1.clone()]
+    );
+    assert!(failing(std::slice::from_ref(&policy1), std::slice::from_ref(&com0)).is_empty());
+    // Records of other keys or networks, or garbage, are ignored, in what
+    // it holds and in what it is shown.
+    let b_vote = vote(&b, Kind::Prevote, 5, None);
     let net6 = sign_vote(&a, &[6; 32], Kind::Prevote, 9, 0, None, 0).unwrap();
-    let junk = vec![b_vote, policy1, net6, b"garbage".to_vec()];
-    assert!(check(&held, &junk).is_empty());
-    assert_eq!(check(&junk, std::slice::from_ref(&com0)), vec![com0]);
+    let junk = vec![b_vote, net6, b"garbage".to_vec()];
+    assert_eq!(check(&held, &junk), PeerCheck::default());
+    assert_eq!(failing(&junk, std::slice::from_ref(&com0)), vec![com0]);
 }
 
 #[test]
@@ -899,8 +921,9 @@ fn an_override_resumes_after_every_record_shown_and_takes_their_lock() {
     // spec: LP-31-R48
     let a = anchor(1);
     let own = set(std::slice::from_ref(&a));
+    let me = node(&a);
     let over = |signed: &[Vec<u8>], not_own: &[Vec<u8>], named| {
-        resume(&own, 0, &NET, signed, not_own, named)
+        resume(&own, &NET, signed, not_own, &me, named)
     };
     let signed = vec![
         vote(&a, Kind::Prevote, 0, Some(d(1))),
@@ -918,6 +941,14 @@ fn an_override_resumes_after_every_record_shown_and_takes_their_lock() {
             after: at(7, 2, Step::Prevote),
             lock: Some((7, 1, d(2))),
         })
+    );
+    // Peers keep the newest record and the newest value precommit of a
+    // key: the earlier precommit binds the anchor though a nil prevote
+    // came after it. An override naming another node ID is refused.
+    let b = node(&anchor(2));
+    assert_eq!(
+        resume(&own, &NET, &signed, &not_own, &b, at(7, 2, Step::Prevote)),
+        Err(AgreementError::Override)
     );
     // An override naming another record, or with nothing marked as not its
     // own, is refused.

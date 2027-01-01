@@ -703,6 +703,8 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
     let held = vec![pre0.clone(), com0.clone()];
     let stored = vec![pre0.clone(), com0.clone(), com1.clone(), pre2.clone()];
     let stranger = cert_vote(keys, 1, Kind::Prevote, NET, 5, None, 0);
+    let policy1 = cert_vote(keys, 0, Kind::Prevote, NET, 4, None, 1);
+    let old = sign_vote(&keys[0], &NET, Kind::Precommit, 8, 3, Some(d(8)), 0).unwrap();
     let cases = [
         (
             "restart-nothing-newer",
@@ -731,7 +733,7 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
         (
             "restart-other-key",
             "A newer record of another key is ignored",
-            held,
+            held.clone(),
             vec![stranger],
         ),
         (
@@ -739,6 +741,18 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
             "After an override, a peer shows a record newer than every record held: the override does not apply",
             stored,
             vec![pre3],
+        ),
+        (
+            "restart-older-precommit",
+            "An older precommit of its own key it does not hold passes the check but is stored",
+            held.clone(),
+            vec![hex::encode(old)],
+        ),
+        (
+            "restart-other-policy",
+            "A newer record of its own key under another policy counts: the check fails",
+            held,
+            vec![policy1],
         ),
     ];
     let key = anchor_hex(&keys[0]);
@@ -751,25 +765,44 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
         .collect()
 }
 
+/// The node ID of `k`.
+#[cfg(test)]
+fn node_hex(k: &Anchor) -> String {
+    h(node_id(
+        &CompositeKey::decode(&hex::decode(anchor_hex(k)).unwrap()).unwrap(),
+    ))
+}
+
 #[cfg(test)]
 fn override_vectors(keys: &[Anchor]) -> Vec<Value> {
     let [pre0, com0, _, com1, pre2, _] = restart_records(keys);
     let key = anchor_hex(&keys[0]);
-    let input = |named: Value| json!({"net_hex": h(NET), "key_hex": key, "signed": [pre0, com0], "not_own": [com1, pre2], "named": named});
+    let input = |node: String, named: Value| json!({"net_hex": h(NET), "key_hex": key, "signed": [pre0, com0], "not_own": [com1, pre2], "node_hex": node, "named": named});
+    let newest = json!({"epoch": 9, "round": 2, "step": "prevote"});
     vec![
         vector(
             "override-resume",
-            "An override after a failed check resumes after the records shown and takes the lock they imply",
+            "An override after peers showed a later nil prevote and, as the key's newest precommit for a value, an earlier one: it resumes after the prevote and takes the precommit's lock",
             R48,
             "restart.override",
-            &input(json!({"epoch": 9, "round": 2, "step": "prevote"})),
+            &input(node_hex(&keys[0]), newest.clone()),
         ),
         vector(
             "override-other-record",
             "An override naming another record than the newest shown is refused",
             R48,
             "restart.override",
-            &input(json!({"epoch": 9, "round": 1, "step": "precommit"})),
+            &input(
+                node_hex(&keys[0]),
+                json!({"epoch": 9, "round": 1, "step": "precommit"}),
+            ),
+        ),
+        vector(
+            "override-other-node",
+            "An override naming another anchor's node ID is refused",
+            R48,
+            "restart.override",
+            &input(node_hex(&keys[1]), newest),
         ),
     ]
 }
@@ -893,13 +926,18 @@ fn the_agreement_vectors_say_what_the_spec_requires() {
         .iter()
         .map(|v| v["expected"]["output"]["passed"].as_bool().unwrap())
         .collect();
-    assert_eq!(passed, [true, false, false, true, true, false]);
+    assert_eq!(passed, [true, false, false, true, true, false, true, false]);
+    assert_eq!(
+        restart_vectors(&keys)[6]["expected"]["output"]["store"],
+        json!([0])
+    );
     let overrides = override_vectors(&keys);
     assert_eq!(
         overrides[0]["expected"]["output"],
         json!({"after": {"epoch": 9, "round": 2, "step": "prevote"}, "lock": {"epoch": 9, "round": 1, "value_hex": h(d(2))}})
     );
     assert_eq!(overrides[1]["expected"]["error"], "wrong-override");
+    assert_eq!(overrides[2]["expected"]["error"], "wrong-override");
     // spec: LP-31-R52
     let outcomes: Vec<Value> = inclusion_vectors()
         .iter()
@@ -974,7 +1012,7 @@ fn malformed_agreement_inputs_are_invalid() {
         ),
         (
             "restart.override",
-            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "named": {"epoch": 0, "round": 0, "step": "proposal"}}),
+            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "node_hex": z, "named": {"epoch": 0, "round": 0, "step": "proposal"}}),
         ),
         (
             "inclusion.check",
@@ -1024,7 +1062,7 @@ fn malformed_agreement_inputs_are_invalid() {
     ] {
         invalid(
             "restart.override",
-            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "named": named}),
+            json!({"net_hex": z, "key_hex": key, "signed": [], "not_own": [], "node_hex": z, "named": named}),
         );
     }
 }

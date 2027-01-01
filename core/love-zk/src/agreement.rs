@@ -495,6 +495,16 @@ pub fn check_vote(
     net: &NetworkId,
     envelope: &[u8],
 ) -> Result<Vote, AgreementError> {
+    read_vote(set, Some(policy), net, envelope)
+}
+
+/// As [`check_vote`], with the policy checked only if `policy` is given.
+fn read_vote(
+    set: &AnchorSet,
+    policy: Option<u64>,
+    net: &NetworkId,
+    envelope: &[u8],
+) -> Result<Vote, AgreementError> {
     let typ = cose::unverified_type(envelope).map_err(|_| AgreementError::Malformed)?;
     let payload = cose::unverified_payload(envelope).map_err(|_| AgreementError::Malformed)?;
     let (kind, name, hdr, vote) = if typ == RegistryPrevote::NAME {
@@ -520,7 +530,7 @@ pub fn check_vote(
     if !header_ok(&hdr, net) {
         return Err(AgreementError::Header);
     }
-    if vote_policy != policy {
+    if policy.is_some_and(|p| p != vote_policy) {
         return Err(AgreementError::Policy);
     }
     let key = set.key(&anchor).ok_or(AgreementError::Stranger)?;
@@ -530,7 +540,7 @@ pub fn check_vote(
         epoch,
         round,
         value,
-        policy,
+        policy: vote_policy,
         anchor,
     })
 }
@@ -791,16 +801,15 @@ pub struct Position {
 }
 
 /// The position of `envelope` and the value ID it names (`None` for a nil
-/// vote), if it is a proposal or vote of policy `policy` on `net` that
-/// verifies under a key of `own`, the set holding the anchor's own key
-/// alone.
+/// vote), if it is a proposal or vote on `net` that verifies under a key
+/// of `own`, the set holding the anchor's own key alone, whatever policy
+/// it names.
 fn own_record(
     own: &AnchorSet,
-    policy: u64,
     net: &NetworkId,
     envelope: &[u8],
 ) -> Option<(Position, Option<Digest>)> {
-    if let Ok(v) = check_vote(own, policy, net, envelope) {
+    if let Ok(v) = read_vote(own, None, net, envelope) {
         let step = match v.kind {
             Kind::Prevote => Step::Prevote,
             Kind::Precommit => Step::Precommit,
@@ -825,48 +834,54 @@ fn own_record(
 /// anchor's own, as [`own_record`] finds them.
 fn own_records<'a>(
     own: &'a AnchorSet,
-    policy: u64,
     net: &'a NetworkId,
     records: &'a [Vec<u8>],
 ) -> impl Iterator<Item = (Position, Option<Digest>, &'a Vec<u8>)> + 'a {
     records
         .iter()
-        .filter_map(move |r| own_record(own, policy, net, r).map(|(p, v)| (p, v, r)))
+        .filter_map(move |r| own_record(own, net, r).map(|(p, v)| (p, v, r)))
 }
 
-/// The peer vote check (LP-31-R48): of `shown`, the records peers
-/// answered with, those that fail it, empty if it passes. `own` is the set
-/// holding the anchor's own key alone, `policy` that of its set, and
+/// What the peer vote check found (LP-31-R48).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PeerCheck {
+    /// The shown records that fail the check: it passes if there is none.
+    pub failing: Vec<Vec<u8>>,
+    /// Every shown record of the anchor's key it does not hold, failing or
+    /// not, to store as not its own.
+    pub unheld: Vec<Vec<u8>>,
+}
+
+/// The peer vote check (LP-31-R48) over `shown`, the records peers
+/// answered with. `own` is the set holding the anchor's own key alone and
 /// `held` every record of its key it holds in durable storage, its own and
 /// those marked as not its own. A shown record fails if it verifies under
-/// the anchor's key, is not one it holds, and is either newer than every
-/// record it holds or at the position of one it holds. Records that do
-/// not verify under its key are ignored.
+/// the anchor's key, whatever policy it names, is not one it holds, and
+/// is either newer than every record it holds or at the position of one it
+/// holds. Records that do not verify under its key are ignored.
 #[must_use]
 pub fn peer_check(
     own: &AnchorSet,
-    policy: u64,
     net: &NetworkId,
     held: &[Vec<u8>],
     shown: &[Vec<u8>],
-) -> Vec<Vec<u8>> {
-    let held_positions: Vec<Position> = own_records(own, policy, net, held)
-        .map(|(p, _, _)| p)
-        .collect();
+) -> PeerCheck {
+    let held_positions: Vec<Position> = own_records(own, net, held).map(|(p, _, _)| p).collect();
     let newest = held_positions.iter().max().copied();
-    own_records(own, policy, net, shown)
-        .filter(|&(p, _, r)| {
-            // Newer than every held record, or at the position of one
-            // (the newest among them), fails; older passes unless held
-            // positions include it.
-            !held.contains(r)
-                && match newest.map(|n| p.cmp(&n)) {
-                    Some(core::cmp::Ordering::Less) => held_positions.contains(&p),
-                    _ => true,
-                }
-        })
-        .map(|(_, _, r)| r.clone())
-        .collect()
+    let mut check = PeerCheck::default();
+    for (p, _, r) in own_records(own, net, shown).filter(|&(_, _, r)| !held.contains(r)) {
+        // Newer than every held record, or at the position of one (the
+        // newest among them), fails; older fails only at a held position.
+        let fails = match newest.map(|n| p.cmp(&n)) {
+            Some(core::cmp::Ordering::Less) => held_positions.contains(&p),
+            _ => true,
+        };
+        if fails {
+            check.failing.push(r.clone());
+        }
+        check.unheld.push(r.clone());
+    }
+    check
 }
 
 /// Where an anchor resumes after an override (LP-31-R48).
@@ -883,30 +898,30 @@ pub struct Resume {
 
 /// Where an anchor whose peer vote check failed resumes on its operator's
 /// override (LP-31-R48). `own` is the set holding its own key alone,
-/// `policy` that of its set, `signed` the records of its key it holds as
-/// its own, `not_own` those marked as not its own, and `named` the
-/// position the override names. The caller runs [`peer_check`] again over
-/// both first: the override does not apply if that check fails.
+/// `signed` the records of its key it holds as its own, `not_own` those
+/// marked as not its own, and `node` and `named` the node ID and position
+/// the override names. The caller runs [`peer_check`] again over both
+/// first, storing its unheld records as not its own: the override does
+/// not apply if that check fails.
 ///
 /// # Errors
-/// [`AgreementError::Override`] if `named` is not the newest position of
-/// `not_own`, or `not_own` holds no record of the key.
+/// [`AgreementError::Override`] if `node` is not the node ID of the key of
+/// `own`, or `named` is not the newest position of `not_own`, or
+/// `not_own` holds no record of the key.
 pub fn resume(
     own: &AnchorSet,
-    policy: u64,
     net: &NetworkId,
     signed: &[Vec<u8>],
     not_own: &[Vec<u8>],
+    node: &Digest,
     named: Position,
 ) -> Result<Resume, AgreementError> {
-    let newest_not_own = own_records(own, policy, net, not_own)
-        .map(|(p, _, _)| p)
-        .max();
-    if newest_not_own != Some(named) {
+    let newest_not_own = own_records(own, net, not_own).map(|(p, _, _)| p).max();
+    if own.key(node).is_none() || newest_not_own != Some(named) {
         return Err(AgreementError::Override);
     }
-    let all: Vec<(Position, Option<Digest>)> = own_records(own, policy, net, signed)
-        .chain(own_records(own, policy, net, not_own))
+    let all: Vec<(Position, Option<Digest>)> = own_records(own, net, signed)
+        .chain(own_records(own, net, not_own))
         .map(|(p, v, _)| (p, v))
         .collect();
     // `named` is among them, so there is a newest position.

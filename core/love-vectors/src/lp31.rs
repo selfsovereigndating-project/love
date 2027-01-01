@@ -59,11 +59,11 @@
 //!   [`AgreementError::code`] (LP-31-R26).
 //! - `restart.check`: input `{"net_hex", "key_hex", "held": [hex], "shown":
 //!   [hex]}`, the anchor's own key and the records of it it holds durably
-//!   and is shown, in policy 0; output `{"passed", "failing": [index]}`,
-//!   the positions in `shown` of the records that fail the peer vote check
-//!   (LP-31-R48).
+//!   and is shown; output `{"passed", "failing": [index], "store":
+//!   [index]}`, the positions in `shown` of the records that fail the peer
+//!   vote check and of those of its key it does not hold (LP-31-R48).
 //! - `restart.override`: input `{"net_hex", "key_hex", "signed": [hex],
-//!   "not_own": [hex], "named": {"epoch", "round", "step"}}`, `step` one
+//!   "not_own": [hex], "node_hex", "named": {"epoch", "round", "step"}}`, `step` one
 //!   of `proposal`, `prevote` and `precommit`; output `{"after": {"epoch",
 //!   "round", "step"}, "lock"}`, `lock` `null` or `{"epoch", "round",
 //!   "value_hex"}`, else the error `wrong-override` (LP-31-R48).
@@ -508,17 +508,22 @@ fn records(input: &Value, name: &str) -> Result<Vec<Vec<u8>>, String> {
 
 fn restart_check(input: &Value) -> Result<Value, String> {
     let shown = records(input, "shown")?;
-    let failing = agreement::peer_check(
+    let check = agreement::peer_check(
         &own_set(input)?,
-        0,
         &digest(input, "net_hex")?,
         &records(input, "held")?,
         &shown,
     );
-    let indices: Vec<usize> = (0..shown.len())
-        .filter(|&i| failing.contains(&shown[i]))
-        .collect();
-    Ok(json!({ "passed": indices.is_empty(), "failing": indices }))
+    let at = |found: &[Vec<u8>]| -> Vec<usize> {
+        (0..shown.len())
+            .filter(|&i| found.contains(&shown[i]))
+            .collect()
+    };
+    Ok(json!({
+        "passed": check.failing.is_empty(),
+        "failing": at(&check.failing),
+        "store": at(&check.unheld),
+    }))
 }
 
 fn position_json(p: Position) -> Value {
@@ -541,10 +546,10 @@ fn restart_override(input: &Value) -> Result<Value, String> {
     let named = position(input.get("named").ok_or_else(invalid)?)?;
     let r = agreement::resume(
         &own_set(input)?,
-        0,
         &digest(input, "net_hex")?,
         &records(input, "signed")?,
         &records(input, "not_own")?,
+        &digest(input, "node_hex")?,
         named,
     )
     .map_err(agreement_code)?;
