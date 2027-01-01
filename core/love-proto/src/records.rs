@@ -1448,8 +1448,10 @@ pub struct AgreementRequest {
     pub prefix: Option<Digest>,
     /// Sum, fetch, state: how many bits of prefix count, 0 to 256.
     pub bits: Option<u64>,
-    /// Fetch, state: resume after this registration ID.
+    /// Fetch, state: resume after this registration ID; votes, evidence: after this node ID.
     pub after: Option<Digest>,
+    /// Votes: 0 the proposal, 1 prevotes, 2 precommits.
+    pub kind: Option<u64>,
     /// Parts: the digest of the ID list (an epoch-header's set).
     pub set: Option<Digest>,
     /// Parts: which part of that list.
@@ -1475,6 +1477,7 @@ impl FromValue for AgreementRequest {
             prefix: r.opt("prefix"),
             bits: r.opt("bits"),
             after: r.opt("after"),
+            kind: r.opt("kind"),
             set: r.opt("set"),
             part: r.opt("part"),
             proposal: r.opt("proposal"),
@@ -1496,6 +1499,7 @@ impl ToValue for AgreementRequest {
             .opt("prefix", self.prefix.as_ref())
             .opt("bits", self.bits.as_ref())
             .opt("after", self.after.as_ref())
+            .opt("kind", self.kind.as_ref())
             .opt("set", self.set.as_ref())
             .opt("part", self.part.as_ref())
             .opt("proposal", self.proposal.as_ref())
@@ -1518,6 +1522,7 @@ impl Record for AgreementRequest {
             prefix: Some([7; 32]),
             bits: Some(1),
             after: Some([7; 32]),
+            kind: Some(1),
             set: Some([7; 32]),
             part: Some(1),
             proposal: Some(Bytes(vec![1, 2, 3])),
@@ -1539,7 +1544,7 @@ pub struct AgreementResponse {
     pub sum: Option<Digest>,
     /// Fetch, state: in ID order.
     pub regs: Option<Vec<Registration>>,
-    /// Fetch, state: whether the range holds more after these.
+    /// Fetch, state, votes, evidence: whether more follow these.
     pub more: Option<bool>,
     /// Parts: the part's registration IDs, ascending.
     pub ids: Option<Vec<Digest>>,
