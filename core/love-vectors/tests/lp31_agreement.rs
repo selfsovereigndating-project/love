@@ -705,6 +705,8 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
     let stranger = cert_vote(keys, 1, Kind::Prevote, NET, 5, None, 0);
     let policy1 = cert_vote(keys, 0, Kind::Prevote, NET, 4, None, 1);
     let old = sign_vote(&keys[0], &NET, Kind::Precommit, 8, 3, Some(d(8)), 0).unwrap();
+    let [_, _, conflict_again, com1_again, pre2_own, _] = restart_records(keys);
+    let stored_again = stored.clone();
     let cases = [
         (
             "restart-nothing-newer",
@@ -747,6 +749,18 @@ fn restart_vectors(keys: &[Anchor]) -> Vec<Value> {
             "An older precommit of its own key it does not hold passes the check but is stored",
             held.clone(),
             vec![hex::encode(old)],
+        ),
+        (
+            "restart-same-height",
+            "An older precommit of its own key it does not hold, in the epoch of its newest record: the check fails",
+            vec![held[0].clone(), held[1].clone(), pre2_own.clone()],
+            vec![com1_again.clone()],
+        ),
+        (
+            "override-then-conflict",
+            "After an override, a peer shows a record of its own key at a position it holds, with another value: the override does not apply",
+            stored_again,
+            vec![conflict_again],
         ),
         (
             "restart-other-policy",
@@ -926,7 +940,12 @@ fn the_agreement_vectors_say_what_the_spec_requires() {
         .iter()
         .map(|v| v["expected"]["output"]["passed"].as_bool().unwrap())
         .collect();
-    assert_eq!(passed, [true, false, false, true, true, false, true, false]);
+    assert_eq!(
+        passed,
+        [
+            true, false, false, true, true, false, true, false, false, false
+        ]
+    );
     assert_eq!(
         restart_vectors(&keys)[6]["expected"]["output"]["store"],
         json!([0])

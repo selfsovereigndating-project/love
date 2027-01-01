@@ -894,6 +894,12 @@ fn the_peer_vote_check_fails_on_a_newer_or_conflicting_record_of_its_own_key() {
             unheld: vec![older],
         }
     );
+    // An older record it does not hold in the epoch of its newest fails:
+    // durable storage holds every record of that height it signed.
+    let com1 = vote(&a, Kind::Precommit, 1, Some(d(2)));
+    let pre2 = vote(&a, Kind::Prevote, 2, None);
+    let later = [held.clone(), vec![pre2]].concat();
+    assert_eq!(failing(&later, std::slice::from_ref(&com1)), vec![com1]);
     // Once stored as not its own, a record shown again passes.
     let stored = [held.clone(), vec![twin.clone(), pre1.clone()]].concat();
     assert_eq!(check(&stored, &[twin, pre1.clone()]), PeerCheck::default());

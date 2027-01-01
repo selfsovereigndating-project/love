@@ -857,8 +857,8 @@ pub struct PeerCheck {
 /// `held` every record of its key it holds in durable storage, its own and
 /// those marked as not its own. A shown record fails if it verifies under
 /// the anchor's key, whatever policy it names, is not one it holds, and
-/// is either newer than every record it holds or at the position of one it
-/// holds. Records that do not verify under its key are ignored.
+/// is either newer than every record it holds, in the epoch of the newest,
+/// or at the position of one it holds. Records that do not verify under its key are ignored.
 #[must_use]
 pub fn peer_check(
     own: &AnchorSet,
@@ -871,9 +871,13 @@ pub fn peer_check(
     let mut check = PeerCheck::default();
     for (p, _, r) in own_records(own, net, shown).filter(|&(_, _, r)| !held.contains(r)) {
         // Newer than every held record, or at the position of one (the
-        // newest among them), fails; older fails only at a held position.
-        let fails = match newest.map(|n| p.cmp(&n)) {
-            Some(core::cmp::Ordering::Less) => held_positions.contains(&p),
+        // newest among them), fails; older fails in the newest record's
+        // epoch, whose records durable storage holds all, or at a held
+        // position.
+        let fails = match newest.map(|n| (p.cmp(&n), n.epoch)) {
+            Some((core::cmp::Ordering::Less, epoch)) => {
+                p.epoch == epoch || held_positions.contains(&p)
+            }
             _ => true,
         };
         if fails {
